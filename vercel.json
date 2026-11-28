@@ -5,15 +5,11 @@
       "root": "packages/backend",
       "framework": "express",
       "entrypoint": "src/app.ts",
+      "maxDuration": 30,
       "buildCommand": "pnpm install --prod=false && prisma generate --schema=prisma/schema.prisma && tsc && tsc-alias",
-      "outputDirectory": "dist",
+      "outputDirectory": ".",
       "devCommand": "pnpm dev",
-      "installCommand": "pnpm install --prod=false",
-      "functions": {
-        "dist/server.js": {
-          "maxDuration": 30
-        }
-      }
+      "installCommand": "pnpm install --prod=false"
     },
     "frontend": {
       "root": "packages/frontend",
