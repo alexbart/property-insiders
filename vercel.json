@@ -9,7 +9,7 @@
       "devCommand": "pnpm dev",
       "installCommand": "pnpm install --prod=false",
       "functions": {
-        "src/server.ts": {
+        "dist/server.js": {
           "maxDuration": 30
         }
       }
