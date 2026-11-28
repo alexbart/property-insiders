@@ -1,6 +1,7 @@
 import type { AxiosInstance, AxiosError, AxiosRequestConfig, InternalAxiosRequestConfig } from 'axios';
 import axios from 'axios';
 import { env } from './env';
+import { supabase } from '@/lib/supabase/client';
 
 export interface ApiErrorResponse {
   error: {
@@ -40,12 +41,26 @@ class ApiClient {
     this.client.defaults.baseURL = baseURL;
   }
 
+  private async getAccessToken(): Promise<string | null> {
+    if (!supabase) return null;
+    const { data: { session } } = await supabase.auth.getSession();
+    return session?.access_token ?? null;
+  }
+
   private setupInterceptors(): void {
     this.client.interceptors.request.use(
-      (config: InternalAxiosRequestConfig) => {
+      async (config: InternalAxiosRequestConfig) => {
+        // Add request ID if available
         if (this.requestId) {
           config.headers['X-Request-ID'] = this.requestId;
         }
+
+        // Add Supabase access token for authenticated requests
+        const token = await this.getAccessToken();
+        if (token) {
+          config.headers.Authorization = `Bearer ${token}`;
+        }
+
         return config;
       },
       (error) => Promise.reject(error)
