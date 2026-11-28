@@ -4,10 +4,10 @@
     "backend": {
       "root": "packages/backend",
       "framework": "express",
-      "buildCommand": "pnpm install --filter=@property-insiders/backend --prod=false && prisma generate --schema=prisma/schema.prisma && tsc && tsc-alias",
+      "buildCommand": "pnpm install --prod=false && prisma generate --schema=prisma/schema.prisma && tsc && tsc-alias",
       "outputDirectory": "dist",
       "devCommand": "pnpm dev",
-      "installCommand": "pnpm install --filter=@property-insiders/backend --prod=false",
+      "installCommand": "pnpm install --prod=false",
       "functions": {
         "src/server.ts": {
           "maxDuration": 30
@@ -17,10 +17,10 @@
     "frontend": {
       "root": "packages/frontend",
       "framework": "vite",
-      "buildCommand": "pnpm install --filter=@property-insiders/frontend --prod=false && pnpm build",
+      "buildCommand": "pnpm install --prod=false && pnpm build",
       "outputDirectory": "dist",
       "devCommand": "pnpm dev",
-      "installCommand": "pnpm install --filter=@property-insiders/frontend --prod=false",
+      "installCommand": "pnpm install --prod=false",
       "bindings": [
         {
           "type": "service",
