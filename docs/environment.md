@@ -1,0 +1,199 @@
+# Environment Variables Reference
+
+## Overview
+
+This document describes all environment variables used in the Property Insiders platform, their purpose, default values, and required contexts.
+
+## Variable Categories
+
+- **Required**: Must be set for the application to start
+- **Optional**: Has sensible defaults, can be overridden
+- **Secret**: Contains sensitive data, never commit to version control
+- **Shared**: Used by both frontend and backend
+
+## Backend Variables (`packages/backend/.env`)
+
+### Required Variables
+
+| Variable | Description | Example | Secret |
+|----------|-------------|---------|--------|
+| `DATABASE_URL` | PostgreSQL connection string | `postgresql://user:pass@host:5432/db` | Yes |
+| `NODE_ENV` | Runtime environment | `development` \| `production` \| `test` | No |
+
+### Optional Variables
+
+| Variable | Description | Default | Example |
+|----------|-------------|---------|---------|
+| `PORT` | HTTP server port | `3001` | `3001` |
+| `LOG_LEVEL` | Pino log level | `info` | `debug` \| `info` \| `warn` \| `error` |
+| `CORS_ORIGIN` | Allowed CORS origin | `http://localhost:5173` | `https://app.example.com` |
+| `API_PREFIX` | API route prefix | `/api` | `/api` |
+
+### Validation Rules
+
+All variables are validated at startup using Zod schemas in `src/config/env.ts`. Invalid configuration will cause the application to exit with a descriptive error message.
+
+### Environment-Specific Values
+
+#### Development (`.env`)
+
+```env
+NODE_ENV=development
+PORT=3001
+DATABASE_URL="postgresql://postgres:postgres@localhost:5432/property_insiders?schema=public"
+LOG_LEVEL=debug
+CORS_ORIGIN=http://localhost:5173
+API_PREFIX=/api
+```
+
+#### Production (Vercel Environment Variables)
+
+```env
+NODE_ENV=production
+PORT=3001
+DATABASE_URL="postgresql://user:pass@host:5432/db?sslmode=require"
+LOG_LEVEL=info
+CORS_ORIGIN=https://propertyinsiders.com
+API_PREFIX=/api
+```
+
+#### Test (`.env.test`)
+
+```env
+NODE_ENV=test
+PORT=3001
+DATABASE_URL="postgresql://postgres:postgres@localhost:5432/property_insiders_test?schema=public"
+LOG_LEVEL=error
+CORS_ORIGIN=http://localhost:5173
+API_PREFIX=/api
+```
+
+## Frontend Variables (`packages/frontend/.env`)
+
+### Required Variables
+
+| Variable | Description | Example |
+|----------|-------------|---------|
+| `VITE_API_URL` | Backend API base URL | `http://localhost:3001/api` |
+
+### Optional Variables
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `VITE_APP_NAME` | Application display name | `Property Insiders` |
+| `VITE_APP_VERSION` | Application version | `0.0.1` |
+
+### Environment-Specific Values
+
+#### Development (`.env`)
+
+```env
+VITE_API_URL=http://localhost:3001/api
+VITE_APP_NAME=Property Insiders
+VITE_APP_VERSION=0.0.1
+```
+
+#### Production (Vercel Environment Variables)
+
+```env
+VITE_API_URL=https://api.propertyinsiders.com/api
+VITE_APP_NAME=Property Insiders
+VITE_APP_VERSION=1.0.0
+```
+
+## Vercel Deployment Variables
+
+### Frontend Project
+
+Configure in Vercel Dashboard → Project Settings → Environment Variables:
+
+| Variable | Preview | Production |
+|----------|---------|------------|
+| `VITE_API_URL` | `https://api-preview.propertyinsiders.com/api` | `https://api.propertyinsiders.com/api` |
+
+### Backend Project
+
+| Variable | Preview | Production |
+|----------|---------|------------|
+| `DATABASE_URL` | Preview DB connection string | Production DB connection string |
+| `NODE_ENV` | `production` | `production` |
+| `LOG_LEVEL` | `info` | `info` |
+| `CORS_ORIGIN` | Preview frontend URL | `https://propertyinsiders.com` |
+| `API_PREFIX` | `/api` | `/api` |
+
+## Security Guidelines
+
+### Never Commit Secrets
+
+- `.env` files are in `.gitignore`
+- Use `.env.example` for documentation
+- Vercel environment variables for deployment
+
+### Secret Rotation
+
+- Rotate database passwords quarterly
+- Use connection pooling (PgBouncer) in production
+- Enable SSL for database connections (`sslmode=require`)
+
+### CORS Configuration
+
+- Development: `http://localhost:5173`
+- Preview: Specific preview deployment URL
+- Production: Exact production domain only
+
+## Validation at Runtime
+
+The backend validates all environment variables at startup in `src/config/env.ts`:
+
+```typescript
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  PORT: z.coerce.number().default(3001),
+  DATABASE_URL: z.string().url().min(1),
+  LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal']).default('info'),
+  CORS_ORIGIN: z.string().url().default('http://localhost:5173'),
+  API_PREFIX: z.string().default('/api'),
+});
+```
+
+If validation fails, the application logs the specific errors and exits with code 1.
+
+## Accessing in Code
+
+### Backend
+
+```typescript
+import { env } from '@/config/env';
+
+// Type-safe access
+const port = env.PORT;
+const dbUrl = env.DATABASE_URL;
+```
+
+### Frontend
+
+```typescript
+import { env } from '@/lib/api/env';
+
+// Type-safe access
+const apiUrl = env.VITE_API_URL;
+const appName = env.VITE_APP_NAME;
+```
+
+## Troubleshooting
+
+### Common Issues
+
+| Issue | Cause | Solution |
+|-------|-------|----------|
+| `DATABASE_URL` invalid | Wrong format | Use `postgresql://user:pass@host:port/db?schema=public` |
+| CORS errors | Wrong origin | Match exact frontend URL including protocol |
+| Port in use | Another process | Change `PORT` or kill existing process |
+| Validation error | Missing required var | Check all required variables are set |
+
+### Debugging
+
+```bash
+# Print validated config (backend)
+cd packages/backend && node -e "require('./dist/config/env').getEnv()"
+```

@@ -1,0 +1,201 @@
+openapi: 3.0.0
+info:
+  title: Property Insiders API
+  version: 0.0.1
+  description: API for Property Insiders Commercial Agency Ltd.
+  contact:
+    name: Property Insiders
+    email: api@propertyinsiders.com
+servers:
+  - url: http://localhost:3001/api
+    description: Development server
+  - url: https://api.propertyinsiders.com/api
+    description: Production server
+tags:
+  - name: Health
+    description: Health check endpoints
+  - name: Audit
+    description: Audit logging endpoints (internal)
+paths:
+  /health:
+    get:
+      tags:
+        - Health
+      summary: Liveness probe
+      description: Returns 200 OK if the service is running
+      operationId: getHealth
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [ok]
+                  timestamp:
+                    type: string
+                    format: date-time
+                  uptime:
+                    type: number
+                    description: Process uptime in seconds
+              example:
+                status: ok
+                timestamp: '2026-01-15T10:30:00.000Z'
+                uptime: 3600
+  /health/ready:
+    get:
+      tags:
+        - Health
+      summary: Readiness probe
+      description: Checks database connectivity and returns service readiness
+      operationId: getReadiness
+      responses:
+        '200':
+          description: Service is ready
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [ok]
+                  checks:
+                    type: object
+                    properties:
+                      database:
+                        type: object
+                        properties:
+                          status:
+                            type: string
+                            enum: [ok, degraded]
+                          latency:
+                            type: string
+                  timestamp:
+                    type: string
+                    format: date-time
+        '503':
+          description: Service is not ready
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [degraded]
+                  checks:
+                    type: object
+                    properties:
+                      database:
+                        type: object
+                        properties:
+                          status:
+                            type: string
+                            enum: [down]
+                          error:
+                            type: string
+                  timestamp:
+                    type: string
+                    format: date-time
+components:
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              type: object
+            requestId:
+              type: string
+              format: uuid
+      example:
+        error:
+          code: VALIDATION_ERROR
+          message: Request validation failed
+          details:
+            fieldErrors:
+              email: Invalid email format
+          requestId: 550e8400-e29b-41d4-a716-446655440000
+    AuditLog:
+      type: object
+      properties:
+        id:
+          type: string
+        requestId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          nullable: true
+        actorType:
+          type: string
+          enum: [USER, SYSTEM, ANONYMOUS]
+        action:
+          type: string
+        entity:
+          type: string
+        entityId:
+          type: string
+          nullable: true
+        oldValues:
+          type: object
+          nullable: true
+        newValues:
+          type: object
+          nullable: true
+        metadata:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+  parameters:
+    RequestId:
+      name: X-Request-ID
+      in: header
+      description: Request correlation ID
+      required: false
+      schema:
+        type: string
+        format: uuid
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Unauthorized
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Forbidden
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

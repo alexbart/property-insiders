@@ -1,0 +1,374 @@
+# API Documentation Guide
+
+## Overview
+
+Property Insiders API documentation is built with OpenAPI 3.0 specification and served via Swagger UI. The documentation is generated from a YAML source file and kept in sync with the implementation.
+
+## Accessing Documentation
+
+### Development
+
+- **Swagger UI**: http://localhost:3001/api/docs
+- **OpenAPI JSON**: http://localhost:3001/api/openapi.json
+- **OpenAPI YAML**: `packages/backend/openapi.yaml`
+
+### Production
+
+- **Swagger UI**: https://api.propertyinsiders.com/api/docs
+- **OpenAPI JSON**: https://api.propertyinsiders.com/api/openapi.json
+
+## OpenAPI Specification
+
+### Source File
+
+The canonical OpenAPI specification is maintained in `packages/backend/openapi.yaml`. This file is:
+
+- Version controlled
+- Human readable
+- Used to generate both Swagger UI and JSON endpoint
+
+### Structure
+
+```yaml
+openapi: 3.0.0
+info:
+  title: Property Insiders API
+  version: 0.0.1
+  description: API for Property Insiders Commercial Agency Ltd.
+servers:
+  - url: http://localhost:3001/api
+    description: Development server
+tags:
+  - name: Health
+    description: Health check endpoints
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Liveness probe
+      responses:
+        '200':
+          description: Service is healthy
+components:
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string }
+            message: { type: string }
+            requestId: { type: string, format: uuid }
+```
+
+## API Conventions
+
+### Base URL
+
+All API endpoints are prefixed with `/api` (configurable via `API_PREFIX`):
+
+```
+http://localhost:3001/api/health
+```
+
+### Response Format
+
+#### Success Response
+
+```json
+{
+  "data": {},
+  "meta": {
+    "requestId": "550e8400-e29b-41d4-a716-446655440000"
+  }
+}
+```
+
+#### Error Response
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Request validation failed",
+    "details": {},
+    "requestId": "550e8400-e29b-41d4-a716-446655440000"
+  }
+}
+```
+
+### HTTP Status Codes
+
+| Code | Description |
+|------|-------------|
+| 200 | Success |
+| 201 | Created |
+| 400 | Bad Request (validation) |
+| 401 | Unauthorized |
+| 403 | Forbidden |
+| 404 | Not Found |
+| 409 | Conflict |
+| 422 | Unprocessable Entity |
+| 500 | Internal Server Error |
+
+### Headers
+
+| Header | Description |
+|--------|-------------|
+| `X-Request-ID` | Request correlation ID (UUID v4) |
+| `Content-Type` | `application/json` |
+
+### Error Codes
+
+| Code | HTTP Status | Description |
+|------|-------------|-------------|
+| `VALIDATION_ERROR` | 400 | Request body/query validation failed |
+| `UNAUTHORIZED` | 401 | Authentication required |
+| `FORBIDDEN` | 403 | Insufficient permissions |
+| `NOT_FOUND` | 404 | Resource not found |
+| `CONFLICT` | 409 | Resource conflict |
+| `INTERNAL_ERROR` | 500 | Unexpected server error |
+
+## Current Endpoints
+
+### Health Check
+
+#### Liveness Probe
+
+```
+GET /api/health
+```
+
+**Response (200):**
+```json
+{
+  "status": "ok",
+  "timestamp": "2026-01-15T10:30:00.000Z",
+  "uptime": 3600
+}
+```
+
+#### Readiness Probe
+
+```
+GET /api/health/ready
+```
+
+**Response (200):**
+```json
+{
+  "status": "ok",
+  "checks": {
+    "database": {
+      "status": "ok",
+      "latency": "5ms"
+    }
+  },
+  "timestamp": "2026-01-15T10:30:00.000Z"
+}
+```
+
+**Response (503):**
+```json
+{
+  "status": "degraded",
+  "checks": {
+    "database": {
+      "status": "down",
+      "error": "Connection failed"
+    }
+  },
+  "timestamp": "2026-01-15T10:30:00.000Z"
+}
+```
+
+## Adding New Endpoints
+
+### 1. Update OpenAPI Spec
+
+Add the endpoint to `packages/backend/openapi.yaml`:
+
+```yaml
+paths:
+  /properties:
+    get:
+      tags: [Properties]
+      summary: List properties
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: List of properties
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Property'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+```
+
+### 2. Add Components
+
+```yaml
+components:
+  schemas:
+    Property:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        address: { type: string }
+        createdAt: { type: string, format: date-time }
+    PaginationMeta:
+      type: object
+      properties:
+        page: { type: integer }
+        limit: { type: integer }
+        total: { type: integer }
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, default: 1 }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, default: 20 }
+```
+
+### 3. Implement Route
+
+Create route handler in `packages/backend/src/routes/`:
+
+```typescript
+import { Router } from 'express';
+import { z } from 'zod';
+
+const router = Router();
+
+const listSchema = z.object({
+  query: z.object({
+    page: z.coerce.number().int().positive().default(1),
+    limit: z.coerce.number().int().positive().max(100).default(20),
+  }),
+});
+
+router.get('/properties', async (req, res, next) => {
+  try {
+    const { page, limit } = listSchema.parse(req);
+    // Implementation
+    res.json({ data: [], meta: { page, limit, total: 0 } });
+  } catch (error) {
+    next(error);
+  }
+});
+
+export { router as propertiesRouter };
+```
+
+### 4. Register Route
+
+In `packages/backend/src/app.ts`:
+
+```typescript
+import { propertiesRouter } from './routes/properties';
+
+app.use(`${apiPrefix}/properties`, propertiesRouter);
+```
+
+### 5. Validate
+
+Run the OpenAPI validation in CI:
+
+```bash
+npx @redocly/openapi-cli@latest lint openapi.yaml
+```
+
+## Client Generation
+
+### TypeScript Client
+
+Generate TypeScript types and client from OpenAPI spec:
+
+```bash
+# Install generator
+pnpm add -D openapi-typescript
+
+# Generate types
+npx openapi-typescript packages/backend/openapi.yaml -o packages/frontend/src/lib/api/types.ts
+```
+
+### Or use Orval
+
+```bash
+pnpm add -D orval
+npx orval --config orval.config.js
+```
+
+## Validation in CI
+
+The CI pipeline validates the OpenAPI specification:
+
+```yaml
+- name: Validate OpenAPI spec
+  run: |
+    npx @redocly/openapi-cli@latest lint openapi.yaml
+```
+
+## Best Practices
+
+### Documentation
+
+- Keep spec in sync with implementation
+- Document all parameters, responses, and error codes
+- Use examples for complex objects
+- Group endpoints with tags
+
+### Versioning
+
+- Use semantic versioning in `info.version`
+- Maintain backward compatibility
+- Deprecate endpoints with `deprecated: true`
+
+### Security
+
+Document authentication when implemented:
+
+```yaml
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+security:
+  - BearerAuth: []
+```
+
+## Troubleshooting
+
+### Spec Not Loading
+
+1. Check YAML syntax: `npx yaml-lint openapi.yaml`
+2. Verify file path in `openapi.ts`
+3. Check server logs for errors
+
+### Swagger UI Not Rendering
+
+1. Check browser console for errors
+2. Verify `/api/openapi.json` returns valid JSON
+3. Check CORS headers
+
+### Validation Errors
+
+```bash
+# Detailed validation
+npx @redocly/openapi-cli@latest lint openapi.yaml --format=verbose
+```

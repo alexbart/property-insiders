@@ -1,0 +1,38 @@
+// Prisma Schema for Property Insiders
+// This is the initial schema with only the audit model for Milestone 001
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ActorType {
+  USER
+  SYSTEM
+  ANONYMOUS
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  requestId String
+  userId    String?
+  actorType ActorType @default(SYSTEM)
+  action    String
+  entity    String
+  entityId  String?
+  oldValues Json?
+  newValues Json?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([requestId])
+  @@index([userId])
+  @@index([entity, entityId])
+  @@index([userId, createdAt])
+  @@index([requestId, createdAt])
+  @@index([createdAt])
+}

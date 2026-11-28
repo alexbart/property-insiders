@@ -1,0 +1,78 @@
+import { createApp } from './app';
+import { env } from './config/env';
+import { logger } from './middleware/logger';
+import { disconnectPrisma } from './lib/prisma';
+
+const app = createApp();
+
+let server: ReturnType<typeof app.listen> | null = null;
+
+async function start(): Promise<void> {
+  try {
+    logger.info('Starting Property Insiders API server...');
+    logger.info({ env: env.NODE_ENV, port: env.PORT }, 'Configuration loaded');
+
+    server = app.listen(env.PORT, () => {
+      logger.info({ port: env.PORT, env: env.NODE_ENV }, `Server listening on port ${env.PORT}`);
+    });
+
+    server.on('error', (error: NodeJS.ErrnoException) => {
+      if (error.code === 'EADDRINUSE') {
+        logger.error({ port: env.PORT }, 'Port already in use');
+      } else {
+        logger.error({ error }, 'Server error');
+      }
+      process.exit(1);
+    });
+  } catch (error) {
+    logger.fatal({ error }, 'Failed to start server');
+    process.exit(1);
+  }
+}
+
+async function shutdown(signal: string): Promise<void> {
+  logger.info({ signal }, 'Shutdown signal received');
+
+  if (server) {
+    server.close(async () => {
+      logger.info('HTTP server closed');
+
+      try {
+        await disconnectPrisma();
+        logger.info('Database disconnected');
+      } catch (error) {
+        logger.error({ error }, 'Error disconnecting database');
+      }
+
+      logger.info('Graceful shutdown complete');
+      process.exit(0);
+    });
+
+    setTimeout(() => {
+      logger.error('Forced shutdown after timeout');
+      process.exit(1);
+    }, 10000);
+  } else {
+    try {
+      await disconnectPrisma();
+    } catch {
+      // Ignore
+    }
+    process.exit(0);
+  }
+}
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
+
+process.on('uncaughtException', (error) => {
+  logger.fatal({ error }, 'Uncaught exception');
+  shutdown('uncaughtException');
+});
+
+process.on('unhandledRejection', (reason) => {
+  logger.fatal({ reason }, 'Unhandled rejection');
+  shutdown('unhandledRejection');
+});
+
+start();
