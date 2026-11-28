@@ -4,7 +4,7 @@
     "backend": {
       "root": "packages/backend",
       "framework": "express",
-      "buildCommand": "pnpm build",
+      "buildCommand": "pnpm install && prisma generate && tsc && tsc-alias",
       "outputDirectory": "dist",
       "devCommand": "pnpm dev",
       "installCommand": "pnpm install",
@@ -17,7 +17,7 @@
     "frontend": {
       "root": "packages/frontend",
       "framework": "vite",
-      "buildCommand": "pnpm build",
+      "buildCommand": "pnpm install && pnpm build",
       "outputDirectory": "dist",
       "devCommand": "pnpm dev",
       "installCommand": "pnpm install",
