@@ -54,3 +54,7 @@ export function createApp(): express.Application {
 
   return app;
 }
+
+// Vercel's Express runtime looks for an exported application in app.ts.
+const app = createApp();
+export default app;
