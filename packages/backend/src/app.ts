@@ -9,6 +9,9 @@ import { logger } from './middleware/logger';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { healthRouter } from './routes/health';
 import { openApiRouter } from './routes/openapi';
+import { authRouter } from './modules/auth/auth-routes';
+import { userRouter } from './modules/users/user-routes';
+import { roleRouter } from './modules/roles/role-routes';
 
 export function createApp(): express.Application {
   const app = express();
@@ -48,6 +51,9 @@ export function createApp(): express.Application {
 
   app.use(`${apiPrefix}/health`, healthRouter);
   app.use(`${apiPrefix}`, openApiRouter);
+  app.use(`${apiPrefix}/auth`, authRouter);
+  app.use(`${apiPrefix}/users`, userRouter);
+  app.use(`${apiPrefix}/roles`, roleRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

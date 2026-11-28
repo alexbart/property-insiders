@@ -30,6 +30,7 @@ export default defineConfig({
       '@routes': path.resolve(__dirname, 'src/routes'),
       '@modules': path.resolve(__dirname, 'src/modules'),
       '@lib': path.resolve(__dirname, 'src/lib'),
+      '@security': path.resolve(__dirname, 'src/security'),
     },
   },
 });

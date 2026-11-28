@@ -15,7 +15,6 @@ function loadOpenApiSpec(): Record<string, unknown> {
   }
 
   try {
-    // openapi.yaml is in the package root (packages/backend/)
     const specPath = join(process.cwd(), 'openapi.yaml');
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const loaded = YAML.load(specPath);

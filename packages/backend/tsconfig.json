@@ -11,7 +11,8 @@
       "@middleware/*": ["src/middleware/*"],
       "@routes/*": ["src/routes/*"],
       "@modules/*": ["src/modules/*"],
-      "@lib/*": ["src/lib/*"]
+      "@lib/*": ["src/lib/*"],
+      "@security/*": ["src/security/*"]
     },
     "tsBuildInfoFile": "dist/tsconfig.tsbuildinfo"
   },
