@@ -20,7 +20,7 @@
       "buildCommand": "pnpm install --prod=false && pnpm build",
       "outputDirectory": "dist",
       "devCommand": "pnpm dev",
-      "installCommand": "pnpm install --prod=false",
+      "installCommand": "echo 'using root install' && exit 0",
       "bindings": [
         {
           "type": "service",
