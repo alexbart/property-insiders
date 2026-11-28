@@ -1,0 +1,48 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "backend": {
+      "root": "packages/backend",
+      "framework": "express",
+      "buildCommand": "pnpm build",
+      "outputDirectory": "dist",
+      "devCommand": "pnpm dev",
+      "installCommand": "pnpm install",
+      "functions": {
+        "src/server.ts": {
+          "maxDuration": 30
+        }
+      }
+    },
+    "frontend": {
+      "root": "packages/frontend",
+      "framework": "vite",
+      "buildCommand": "pnpm build",
+      "outputDirectory": "dist",
+      "devCommand": "pnpm dev",
+      "installCommand": "pnpm install",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "backend",
+          "format": "url",
+          "env": "VITE_API_URL"
+        }
+      ]
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "frontend"
+      }
+    }
+  ]
+}
