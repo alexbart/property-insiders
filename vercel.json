@@ -17,7 +17,7 @@
     "frontend": {
       "root": "packages/frontend",
       "framework": "vite",
-      "buildCommand": "pnpm install && pnpm build",
+      "buildCommand": "pnpm install --filter=@property-insiders/frontend --prod=false && pnpm build",
       "outputDirectory": "dist",
       "devCommand": "pnpm dev",
       "installCommand": "pnpm install --filter=@property-insiders/frontend --prod=false",
