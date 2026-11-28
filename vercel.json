@@ -4,7 +4,7 @@
     "backend": {
       "root": "packages/backend",
       "framework": "express",
-      "buildCommand": "pnpm install && prisma generate && tsc && tsc-alias",
+      "buildCommand": "pnpm install --filter=@property-insiders/backend --prod=false && prisma generate --schema=prisma/schema.prisma && tsc && tsc-alias",
       "outputDirectory": "dist",
       "devCommand": "pnpm dev",
       "installCommand": "pnpm install --filter=@property-insiders/backend --prod=false",
