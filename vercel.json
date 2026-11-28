@@ -7,7 +7,7 @@
       "buildCommand": "pnpm install && prisma generate && tsc && tsc-alias",
       "outputDirectory": "dist",
       "devCommand": "pnpm dev",
-      "installCommand": "pnpm install",
+      "installCommand": "pnpm install --filter=@property-insiders/backend --prod=false",
       "functions": {
         "src/server.ts": {
           "maxDuration": 30
@@ -20,7 +20,7 @@
       "buildCommand": "pnpm install && pnpm build",
       "outputDirectory": "dist",
       "devCommand": "pnpm dev",
-      "installCommand": "pnpm install",
+      "installCommand": "pnpm install --filter=@property-insiders/frontend --prod=false",
       "bindings": [
         {
           "type": "service",
