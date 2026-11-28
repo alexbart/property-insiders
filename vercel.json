@@ -5,7 +5,6 @@
       "root": "packages/backend",
       "framework": "express",
       "entrypoint": "src/app.ts",
-      "maxDuration": 30,
       "buildCommand": "pnpm install --prod=false && prisma generate --schema=prisma/schema.prisma && tsc && tsc-alias",
       "outputDirectory": ".",
       "devCommand": "pnpm dev",
