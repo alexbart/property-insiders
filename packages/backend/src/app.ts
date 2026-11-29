@@ -14,6 +14,8 @@ import { userRouter } from './modules/users/user-routes';
 import { roleRouter } from './modules/roles/role-routes';
 import { landlordRouter } from './modules/landlords/landlord-routes';
 import { propertyRouter } from './modules/properties/property-routes';
+import { buildingRouter } from './modules/buildings/building-routes';
+import { unitRouter, buildingUnitRouter } from './modules/units/unit-routes';
 
 export function createApp(): express.Application {
   const app = express();
@@ -58,6 +60,11 @@ export function createApp(): express.Application {
   app.use(`${apiPrefix}/roles`, roleRouter);
   app.use(`${apiPrefix}/landlords`, landlordRouter);
   app.use(`${apiPrefix}/properties`, propertyRouter);
+  app.use(`${apiPrefix}/properties/:propertyId/buildings`, buildingRouter);
+  app.use(`${apiPrefix}/properties/buildings`, buildingRouter);
+  app.use(`${apiPrefix}/properties/:propertyId/units`, unitRouter);
+  app.use(`${apiPrefix}/properties/units`, unitRouter);
+  app.use(`${apiPrefix}/buildings/:buildingId/units`, buildingUnitRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -62,6 +62,40 @@ enum PropertyStatus {
   ARCHIVED
 }
 
+enum BuildingStatus {
+  ACTIVE
+  INACTIVE
+  UNDER_MAINTENANCE
+  ARCHIVED
+}
+
+enum UnitType {
+  SINGLE_ROOM
+  BEDSITTER
+  STUDIO
+  ONE_BEDROOM
+  TWO_BEDROOM
+  THREE_BEDROOM
+  FOUR_BEDROOM
+  FIVE_PLUS_BEDROOM
+  APARTMENT
+  HOUSE
+  VILLA
+  OFFICE
+  SHOP
+  WAREHOUSE
+  OTHER
+}
+
+enum UnitStatus {
+  AVAILABLE
+  OCCUPIED
+  RESERVED
+  UNDER_MAINTENANCE
+  INACTIVE
+  ARCHIVED
+}
+
 model AuditLog {
   id        String   @id @default(cuid())
   requestId String
@@ -246,6 +280,8 @@ model Property {
   media           PropertyMedia[]
   createdByUser   User?    @relation("PropertyCreatedBy", fields: [createdBy], references: [id], onDelete: SetNull)
   updatedByUser   User?    @relation("PropertyUpdatedBy", fields: [updatedBy], references: [id], onDelete: SetNull)
+  buildings       Building[]
+  units           Unit[]
 
   @@index([classification])
   @@index([type])
@@ -296,4 +332,74 @@ model PropertyMedia {
 
   @@index([propertyId])
   @@map("property_media")
+}
+
+model Building {
+  id          String   @id @default(cuid())
+  propertyId  String   @map("property_id")
+  name        String
+  reference   String?  @map("reference")
+  description String?
+  floors      Int?
+  address     String?
+  latitude    Decimal? @db.Decimal(10, 8)
+  longitude   Decimal? @db.Decimal(11, 8)
+  status      BuildingStatus @default(ACTIVE)
+  notes       String?
+
+  createdBy   String?  @map("created_by")
+  updatedBy   String?  @map("updated_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  property    Property @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  units       Unit[]
+
+  @@unique([propertyId, reference])
+  @@index([propertyId])
+  @@index([status])
+  @@map("buildings")
+}
+
+model Unit {
+  id              String   @id @default(cuid())
+  propertyId      String   @map("property_id")
+  buildingId      String?  @map("building_id")
+
+  reference       String
+  name            String?
+  unitType        UnitType
+  floor           Int?
+  roomNumber      String?  @map("room_number")
+
+  bedrooms        Int?
+  bathrooms       Int?
+  selfContained   Boolean  @default(false) @map("self_contained")
+  hasGarden       Boolean  @default(false) @map("has_garden")
+  genderNeutral   Boolean  @default(true) @map("gender_neutral")
+  studentsAllowed Boolean  @default(false) @map("students_allowed")
+
+  description     String?
+  monthlyRent     Decimal  @db.Decimal(12, 2) @map("monthly_rent")
+  depositAmount   Decimal? @db.Decimal(12, 2) @map("deposit_amount")
+
+  status          UnitStatus @default(AVAILABLE)
+  latitude        Decimal? @db.Decimal(10, 8)
+  longitude       Decimal? @db.Decimal(11, 8)
+  notes           String?
+
+  createdBy       String?  @map("created_by")
+  updatedBy       String?  @map("updated_by")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  property        Property @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  building        Building? @relation(fields: [buildingId], references: [id], onDelete: Restrict)
+
+  @@unique([propertyId, reference])
+  @@index([propertyId])
+  @@index([buildingId])
+  @@index([status])
+  @@index([unitType])
+  @@map("units")
 }

@@ -24,6 +24,14 @@ import { PropertiesPage } from '@/features/properties/PropertiesPage';
 import { PropertyDetailPage } from '@/features/properties/PropertyDetailPage';
 import { PropertyCreatePage } from '@/features/properties/PropertyCreatePage';
 import { PropertyEditPage } from '@/features/properties/PropertyEditPage';
+import { BuildingsPage } from '@/features/buildings/components/BuildingsPage';
+import { BuildingDetailPage } from '@/features/buildings/components/BuildingDetailPage';
+import { BuildingCreatePage } from '@/features/buildings/components/BuildingCreatePage';
+import { BuildingEditPage } from '@/features/buildings/components/BuildingEditPage';
+import { UnitsPage } from '@/features/units/components/UnitsPage';
+import { UnitDetailPage } from '@/features/units/components/UnitDetailPage';
+import { UnitCreatePage } from '@/features/units/components/UnitCreatePage';
+import { UnitEditPage } from '@/features/units/components/UnitEditPage';
 
 export function App(): JSX.Element {
   return (
@@ -78,6 +86,21 @@ export function App(): JSX.Element {
               <Route path="/properties/:id" element={<PropertyDetailPage />} />
               <Route path="/properties/:id/edit" element={<PropertyEditPage />} />
 
+              {/* Buildings - nested under property */}
+              <Route path="/properties/:propertyId/buildings" element={<BuildingsPage />} />
+              <Route path="/properties/:propertyId/buildings/create" element={<BuildingCreatePage />} />
+              <Route path="/properties/:propertyId/buildings/:id" element={<BuildingDetailPage />} />
+              <Route path="/properties/:propertyId/buildings/:id/edit" element={<BuildingEditPage />} />
+
+              {/* Units - nested under property */}
+              <Route path="/properties/:propertyId/units" element={<UnitsPage />} />
+              <Route path="/properties/:propertyId/units/create" element={<UnitCreatePage />} />
+              <Route path="/properties/:propertyId/units/:id" element={<UnitDetailPage />} />
+              <Route path="/properties/:propertyId/units/:id/edit" element={<UnitEditPage />} />
+
+              {/* Units - nested under building */}
+              <Route path="/properties/:propertyId/buildings/:buildingId/units" element={<UnitsPage />} />
+              <Route path="/properties/:propertyId/buildings/:buildingId/units/create" element={<UnitCreatePage />} />
             </Route>
 
             {/* Landlords - requires landlord:read */}

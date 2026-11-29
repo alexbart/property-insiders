@@ -466,6 +466,107 @@ paths:
         '403': { description: Insufficient permissions }
         '400': { description: Invalid request }
         '404': { description: Resource not found }
+  /properties/{propertyId}/buildings:
+    get:
+      operationId: listBuildings
+      tags: [buildings]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: BUILDING_LIST'
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '404': { description: Resource not found }
+    post:
+      operationId: createBuilding
+      tags: [buildings]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: BUILDING_CREATE'
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '201': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /properties/buildings/{id}:
+    get:
+      operationId: getBuilding
+      tags: [buildings]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: BUILDING_READ'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '404': { description: Resource not found }
+    patch:
+      operationId: updateBuilding
+      tags: [buildings]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: BUILDING_UPDATE'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /properties/buildings/{id}/status:
+    patch:
+      operationId: updateBuildingStatus
+      tags: [buildings]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: BUILDING_MANAGE'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
   /users:
     get:
       operationId: listUsers
@@ -578,6 +679,125 @@ paths:
         '403': { description: Insufficient permissions }
         '400': { description: Invalid request }
         '404': { description: Resource not found }
+  /properties/{propertyId}/units:
+    get:
+      operationId: listUnits
+      tags: [units]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: UNIT_LIST'
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '404': { description: Resource not found }
+    post:
+      operationId: createUnit
+      tags: [units]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: UNIT_CREATE'
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '201': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /properties/units/{id}:
+    get:
+      operationId: getUnit
+      tags: [units]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: UNIT_READ'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '404': { description: Resource not found }
+    patch:
+      operationId: updateUnit
+      tags: [units]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: UNIT_UPDATE'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /properties/units/{id}/status:
+    patch:
+      operationId: updateUnitStatus
+      tags: [units]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: UNIT_MANAGE'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /buildings/{buildingId}/units:
+    get:
+      operationId: listUnitsByBuilding
+      tags: [units]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: UNIT_LIST'
+      parameters:
+        - name: buildingId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '404': { description: Resource not found }
+
 components:
   securitySchemes:
     bearerAuth:
