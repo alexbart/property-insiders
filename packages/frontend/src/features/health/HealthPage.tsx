@@ -1,186 +1,201 @@
 import { useState, useEffect } from 'react';
-import { Card, CardHeader, CardTitle, CardContent, Badge, Alert, Spinner } from '@/components/ui';
-import type { HealthStatus } from './api';
-import { fetchHealth, fetchReadiness } from './api';
-
-function StatusBadge({ status }: { status: 'ok' | 'degraded' | 'down' | 'unknown' }) {
-  const variants: Record<string, 'success' | 'danger' | 'warning' | 'default'> = {
-    ok: 'success',
-    degraded: 'warning',
-    down: 'danger',
-    unknown: 'default',
-  };
-
-  return <Badge variant={variants[status] || 'default'}>{status.toUpperCase()}</Badge>;
-}
-
-function CheckCard({ title, status, latency, error }: { title: string; status: 'ok' | 'degraded' | 'down' | 'unknown'; latency?: string | undefined; error?: string | undefined }) {
-  return (
-    <Card variant="outlined" padding="md">
-      <div className="flex items-center justify-between">
-        <div>
-          <h4 className="font-medium text-gray-900">{title}</h4>
-          <StatusBadge status={status} />
-        </div>
-        <div className="text-right text-sm text-gray-500">
-          {latency && <p>Latency: {latency}</p>}
-          {error && <p className="text-accent-600">{error}</p>}
-        </div>
-      </div>
-    </Card>
-  );
-}
+import { useAuth } from '@/features/auth/AuthContext';
+import { Card } from '@/components/ui/Card';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Alert } from '@/components/ui/Alert';
+import { RefreshCw } from 'lucide-react';
+import { fetchHealth, fetchReadiness, type HealthStatus } from './api';
 
 export function HealthPage(): JSX.Element {
-  const [health, setHealth] = useState<HealthStatus | null>(null);
+  const { hasPermission } = useAuth();
+  const [liveness, setLiveness] = useState<HealthStatus | null>(null);
   const [readiness, setReadiness] = useState<HealthStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadData = async () => {
-    setLoading(true);
-    setError(null);
+  const canRead = hasPermission('system:admin');
+
+  const fetchHealthData = async () => {
+    if (!canRead) return;
     try {
-      const [healthData, readinessData] = await Promise.all([fetchHealth(), fetchReadiness()]);
-      setHealth(healthData);
+      setLoading(true);
+      setError(null);
+      const [livenessData, readinessData] = await Promise.all([
+        fetchHealth(),
+        fetchReadiness(),
+      ]);
+      setLiveness(livenessData);
       setReadiness(readinessData);
     } catch (err) {
-      setError('Failed to load health data');
-      console.error(err);
+      setError(err instanceof Error ? err.message : 'Failed to fetch health data');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadData();
-    const interval = setInterval(loadData, 30000);
-    return () => clearInterval(interval);
-  }, []);
+    fetchHealthData();
+  }, [fetchHealthData]);
 
-  if (loading && !health) {
+  const getStatusBadge = (status: string) => {
+    switch (status.toLowerCase()) {
+      case 'ok':
+      case 'healthy':
+        return <Badge variant="success">OK</Badge>;
+      case 'degraded':
+        return <Badge variant="warning">Degraded</Badge>;
+      case 'down':
+      case 'unhealthy':
+        return <Badge variant="danger">Down</Badge>;
+      default:
+        return <Badge variant="default">{status}</Badge>;
+    }
+  };
+
+  const formatTimestamp = (timestamp: string) => {
+    return new Date(timestamp).toLocaleString();
+  };
+
+  const formatLatency = (ms?: number | string) => {
+    if (typeof ms === 'number') return `${ms}ms`;
+    if (typeof ms === 'string') return ms;
+    return 'N/A';
+  };
+
+  if (!canRead) {
     return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <Spinner size="lg" />
+      <div className="text-center py-12">
+        <Lock className="w-12 h-12 text-gray-300 mx-auto mb-4" />
+        <h3 className="text-lg font-medium text-gray-900">Access Denied</h3>
+        <p className="text-gray-500 mt-1">You don't have permission to view system health.</p>
       </div>
     );
   }
-
-  if (error) {
-    return (
-      <Alert variant="danger" title="Error Loading Health Data">
-        {error}
-      </Alert>
-    );
-  }
-
-  const overallStatus = health?.status || 'unknown';
-  const readinessStatus = readiness?.status || 'unknown';
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold text-gray-900">System Health</h1>
-        <p className="mt-1 text-gray-600">Monitor the health and readiness of the Property Insiders API</p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900">System Health</h1>
+          <p className="mt-1 text-gray-600">Monitor the health and readiness of the Property Insiders API</p>
+        </div>
+        <Button variant="outline" onClick={fetchHealthData} disabled={loading}>
+          <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
+          Refresh
+        </Button>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle>Liveness Probe</CardTitle>
-              <StatusBadge status={overallStatus} />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3 text-sm">
-              <div className="flex justify-between">
-                <span className="text-gray-600">Status</span>
-                <span className="font-medium capitalize">{overallStatus}</span>
+      {error && (
+        <Alert variant="danger" className="mb-6" dismissible onDismiss={() => setError(null)}>
+          {error}
+        </Alert>
+      )}
+
+      {loading ? (
+        <div className="grid gap-4 md:grid-cols-2">
+          <Card className="p-6 animate-pulse">
+            <div className="h-6 bg-gray-200 rounded w-3/4 mb-4" />
+            <div className="h-4 bg-gray-200 rounded w-1/2" />
+          </Card>
+          <Card className="p-6 animate-pulse">
+            <div className="h-6 bg-gray-200 rounded w-3/4 mb-4" />
+            <div className="h-4 bg-gray-200 rounded w-1/2" />
+          </Card>
+        </div>
+      ) : (
+        <>
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card className="p-6">
+              <div className="mb-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-lg font-semibold text-gray-900">Liveness Probe</h3>
+                  {liveness && getStatusBadge(liveness.status)}
+                </div>
               </div>
-              {health && (
-                <>
+              {liveness && (
+                <div className="space-y-3 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Status</span>
+                    <span className="font-medium capitalize">{liveness.status}</span>
+                  </div>
                   <div className="flex justify-between">
                     <span className="text-gray-600">Timestamp</span>
-                    <span className="font-medium">{new Date(health.timestamp).toLocaleString()}</span>
+                    <span className="font-medium">{formatTimestamp(liveness.timestamp)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-gray-600">Uptime</span>
-                    <span className="font-medium">{health.uptime ? `${Math.floor(health.uptime)}s` : 'N/A'}</span>
+                    <span className="font-medium">{liveness.uptime}s</span>
                   </div>
-                </>
+                </div>
               )}
-            </div>
-          </CardContent>
-        </Card>
+            </Card>
 
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle>Readiness Probe</CardTitle>
-              <StatusBadge status={readinessStatus} />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3 text-sm">
-              <div className="flex justify-between">
-                <span className="text-gray-600">Status</span>
-                <span className="font-medium capitalize">{readinessStatus}</span>
+            <Card className="p-6">
+              <div className="mb-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-lg font-semibold text-gray-900">Readiness Probe</h3>
+                  {readiness && getStatusBadge(readiness.status)}
+                </div>
               </div>
-{readiness?.checks && (
-            <>
-              {Object.entries(readiness.checks).map(([key, check]) => {
-                if (!check) return null;
-                return (
-                  <div key={key} className="flex justify-between">
-                    <span className="text-gray-600 capitalize">{key}</span>
-                    <span className="font-medium">
-                      <StatusBadge status={check.status} />
-                      {check.latency && ` (${check.latency})`}
-                    </span>
+              {readiness && (
+                <div className="space-y-3 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Status</span>
+                    <span className="font-medium capitalize">{readiness.status}</span>
                   </div>
-                );
-              })}
-            </>
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Timestamp</span>
+                    <span className="font-medium">{formatTimestamp(readiness.timestamp)}</span>
+                  </div>
+                  {readiness.checks && (
+                    <>
+                      {Object.entries(readiness.checks).map(([name, check]) => {
+                        if (!check) return null;
+                        return (
+                          <div key={name} className="flex justify-between">
+                            <span className="text-gray-600 capitalize">{name}</span>
+                            <span className="font-medium">
+                              {getStatusBadge(check.status)}
+                              {check.latency && <span className="ml-2 text-gray-500">({formatLatency(check.latency)})</span>}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </>
+                  )}
+                </div>
+              )}
+            </Card>
+          </div>
+
+          {readiness?.checks && (
+            <Card className="p-6">
+              <h3 className="text-lg font-semibold text-gray-900 mb-4">Detailed Checks</h3>
+              <div className="grid gap-4 md:grid-cols-2">
+                {Object.entries(readiness.checks).map(([name, check]) => {
+                  if (!check) return null;
+                  return (
+                    <Card key={name} variant="outlined" className="p-4">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h4 className="font-medium text-gray-900 capitalize">{name}</h4>
+                          <p className="text-sm text-gray-500">Status: {check.status}</p>
+                        </div>
+                        <div className="text-right text-sm text-gray-500">
+                          <p>Latency: {check.latency || 'N/A'}</p>
+                        </div>
+                      </div>
+                    </Card>
+                  );
+                })}
+              </div>
+            </Card>
           )}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {readiness?.checks && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Detailed Checks</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid gap-4 md:grid-cols-2">
-              {Object.entries(readiness.checks).map(([key, check]) => {
-                if (!check) return null;
-                return (
-                  <CheckCard
-                    key={key}
-                    title={key.charAt(0).toUpperCase() + key.slice(1)}
-                    status={check.status}
-                    latency={check.latency}
-                    error={check.error}
-                  />
-                );
-              })}
-            </div>
-          </CardContent>
-        </Card>
+        </>
       )}
-
-      <div className="flex justify-end">
-        <button
-          onClick={loadData}
-          disabled={loading}
-          className="text-sm text-primary-600 hover:text-primary-700 disabled:opacity-50"
-        >
-          {loading ? 'Refreshing...' : 'Refresh'}
-        </button>
-      </div>
     </div>
   );
 }
+
+import { Lock } from 'lucide-react';

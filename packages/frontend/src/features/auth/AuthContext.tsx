@@ -1,0 +1,151 @@
+import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
+import type { AuthMeResponse } from './types';
+import { fetchCurrentUser, logout as apiLogout, updateProfile as apiUpdateProfile } from './api';
+import { supabase, onAuthStateChange, signInWithPassword, signOut as supabaseSignOut } from '@/lib/supabase/client';
+
+interface AuthContextValue {
+  user: AuthMeResponse | null;
+  loading: boolean;
+  error: Error | null;
+  login: (email: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
+  refreshUser: () => Promise<void>;
+  updateProfile: (data: { email?: string; password?: string; currentPassword?: string }) => Promise<void>;
+  isAuthenticated: boolean;
+  hasRole: (role: string) => boolean;
+  hasPermission: (permission: string) => boolean;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }): JSX.Element {
+  const [user, setUser] = useState<AuthMeResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<Error | null>(null);
+
+  const refreshUser = useCallback(async () => {
+    try {
+      setLoading(true);
+      const userData = await fetchCurrentUser();
+      setUser(userData);
+      setError(null);
+    } catch (err) {
+      setUser(null);
+      setError(err as Error);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const login = useCallback(async (email: string, password: string) => {
+    try {
+      setLoading(true);
+      setError(null);
+      
+      // Sign in with Supabase
+      const { error: signInError } = await signInWithPassword(email, password);
+      
+      if (signInError) {
+        throw new Error(signInError.message);
+      }
+      
+      // Fetch user profile from backend
+      await refreshUser();
+    } catch (err) {
+      setError(err as Error);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, [refreshUser]);
+
+  const logout = useCallback(async () => {
+    try {
+      setLoading(true);
+      // Sign out from Supabase
+      await supabaseSignOut();
+      // Notify backend
+      await apiLogout();
+      setUser(null);
+    } catch (err) {
+      setError(err as Error);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const updateProfile = useCallback(async (data: { email?: string; password?: string; currentPassword?: string }) => {
+    try {
+      setLoading(true);
+      setError(null);
+      const updatedUser = await apiUpdateProfile(data);
+      setUser(updatedUser);
+    } catch (err) {
+      setError(err as Error);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    // Initial session check
+    let mounted = true;
+    
+    const initAuth = async () => {
+      try {
+        const session = await supabase?.auth.getSession();
+        if (session?.data?.session) {
+          await refreshUser();
+        } else {
+          setLoading(false);
+        }
+      } catch {
+        setLoading(false);
+      }
+    };
+
+    void initAuth();
+
+    // Listen for auth state changes
+    const { data: { subscription } } = onAuthStateChange((_event, session) => {
+      if (!mounted) return;
+      
+      if (session) {
+        void refreshUser();
+      } else {
+        setUser(null);
+        setLoading(false);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, [refreshUser]);
+
+  const isAuthenticated = user !== null;
+
+  const hasRole = useCallback((role: string) => {
+    return user?.roles.includes(role) ?? false;
+  }, [user]);
+
+  const hasPermission = useCallback((permission: string) => {
+    return user?.permissions.includes(permission) ?? false;
+  }, [user]);
+
+  return (
+    <AuthContext.Provider value={{ user, loading, error, login, logout, refreshUser, updateProfile, isAuthenticated, hasRole, hasPermission }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth(): AuthContextValue {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return context;
+}
