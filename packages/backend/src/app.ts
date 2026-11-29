@@ -14,6 +14,7 @@ import { userRouter } from './modules/users/user-routes';
 import { roleRouter } from './modules/roles/role-routes';
 import { tenantRouter } from './modules/tenants/tenant-routes';
 import { leaseRouter, relatedLeaseRouter } from './modules/leases/lease-routes';
+import { portfolioRouter } from './modules/portfolio/portfolio-routes';
 import { landlordRouter } from './modules/landlords/landlord-routes';
 import { propertyRouter } from './modules/properties/property-routes';
 import { buildingRouter } from './modules/buildings/building-routes';
@@ -69,6 +70,7 @@ export function createApp(): express.Application {
   app.use(`${apiPrefix}/buildings/:buildingId/units`, buildingUnitRouter);
 
   app.use(apiPrefix, relatedLeaseRouter);
+  app.use(apiPrefix, portfolioRouter);
   app.use(`${apiPrefix}/tenants`, tenantRouter);
   app.use(`${apiPrefix}/leases`, leaseRouter);
 

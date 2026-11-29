@@ -1,0 +1,377 @@
+import { randomUUID } from 'node:crypto';
+import type { NextFunction, Request, Response } from 'express';
+import request from 'supertest';
+import { describe, expect, it, vi } from 'vitest';
+import { createApp } from '../src/app';
+import { prisma } from '../src/lib/prisma';
+import { nairobiDate } from '../src/lib/yearly-reference';
+import { UnauthorizedError } from '../src/middleware/error-handler';
+import { csvCell } from '../src/modules/portfolio/portfolio-export';
+import {
+  exportLimit,
+  report,
+} from '../src/modules/portfolio/portfolio-service';
+import { query } from '../src/modules/portfolio/portfolio-validation';
+
+vi.mock('@middleware/authenticate', () => ({
+  authenticate: async (req: Request, _res: Response, next: NextFunction) => {
+    const id = req.header('x-test-user');
+    if (!id) throw new UnauthorizedError();
+    req.user = { id, supabaseId: id, email: '' };
+    next();
+  },
+}));
+
+describe('Portfolio reporting', () => {
+  it.each(['=SUM(A1)', ' +1', '@lookup', '-1+2', '\tvalue', '\rvalue'])(
+    'escapes spreadsheet cell %j',
+    (value) => {
+      expect(csvCell(value)).toBe('"' + "'" + value + '"');
+    }
+  );
+
+  it('bounds the export row set while retaining the real filtered count', async () => {
+    const key = 'export-' + randomUUID();
+    await prisma.property.createMany({
+      data: Array.from({ length: exportLimit + 1 }, (_, index) => ({
+        reference: `${key}-${index}`,
+        name: key,
+      })),
+    });
+    try {
+      const start = performance.now();
+      const result = await report(
+        'properties',
+        {},
+        query.parse({ search: key, page: 2, limit: 1 }),
+        true
+      );
+      expect(result.total).toBe(exportLimit + 1);
+      expect(result.rows).toHaveLength(exportLimit);
+      console.info(
+        `Portfolio bounded export query, ${result.total} matching synthetic properties: ${Math.round(performance.now() - start)} ms`
+      );
+    } finally {
+      await prisma.property.deleteMany({ where: { name: key } });
+    }
+  }, 20000);
+
+  it('calculates live metrics and isolates dashboards, filters, totals and exports by role', async () => {
+    const app = createApp();
+    const key = randomUUID();
+    const requestId = randomUUID();
+    const at = (days: number) =>
+      new Date(new Date(nairobiDate()).getTime() + days * 86400000);
+    const roles = [
+      'ADMIN',
+      'LANDLORD',
+      'LANDLORD',
+      'TENANT',
+      'PROPERTY_MANAGER',
+    ] as const;
+    const users = [];
+    for (const [i, name] of roles.entries()) {
+      const role = await prisma.role.upsert({
+        where: { name },
+        create: { name },
+        update: {},
+      });
+      users.push(
+        await prisma.user.create({
+          data: {
+            supabaseId: randomUUID(),
+            email: `${i}-${key}@example.test`,
+            userRoles: { create: { roleId: role.id } },
+          },
+        })
+      );
+    }
+    const [admin, landlord, other, portal, manager] = users;
+    const get = (path: string, userId = admin!.id) =>
+      request(app)
+        .get(`/api${path}`)
+        .set({ 'x-test-user': userId, 'x-request-id': requestId });
+    const [property, outside, empty] = await Promise.all(
+      ['=Example', 'Outside', 'Empty'].map((name, i) =>
+        prisma.property.create({
+          data: { name, status: 'ACTIVE', reference: `${key}-${i}` },
+        })
+      )
+    );
+    const owners = await Promise.all(
+      [landlord!, other!].map((user, i) =>
+        prisma.landlord.create({
+          data: {
+            name: `Owner ${i}-${key}`,
+            type: 'INDIVIDUAL',
+            userId: user.id,
+          },
+        })
+      )
+    );
+    await prisma.ownershipShare.createMany({
+      data: [
+        {
+          propertyId: property!.id,
+          landlordId: owners[0]!.id,
+          percentage: 60,
+          startDate: at(-10),
+        },
+        {
+          propertyId: property!.id,
+          landlordId: owners[1]!.id,
+          percentage: 20,
+          startDate: at(-10),
+        },
+        {
+          propertyId: property!.id,
+          landlordId: owners[1]!.id,
+          percentage: 20,
+          startDate: at(10),
+        },
+        {
+          propertyId: outside!.id,
+          landlordId: owners[0]!.id,
+          percentage: 100,
+          startDate: at(-30),
+          endDate: at(-1),
+        },
+      ],
+    });
+    const tenant = await prisma.tenant.create({
+      data: {
+        reference: key,
+        firstName: 'Test',
+        lastName: 'Tenant',
+        phoneNumber: '+254700000000',
+        identificationNumber: 'REDACT-ME',
+        userId: portal!.id,
+      },
+    });
+    const [occupied, physical, available, inactive, archived, outsideUnit] =
+      await Promise.all(
+        (
+          [
+            'OCCUPIED',
+            'PENDING_VACATION',
+            'AVAILABLE',
+            'INACTIVE',
+            'ARCHIVED',
+            'OCCUPIED',
+          ] as const
+        ).map((status, i) =>
+          prisma.unit.create({
+            data: {
+              propertyId: i === 5 ? outside!.id : property!.id,
+              reference: `Unit-${i}`,
+              unitType: 'ONE_BEDROOM',
+              monthlyRent: i === 2 ? '8000.05' : '30000',
+              status,
+            },
+          })
+        )
+      );
+    const leases = await Promise.all(
+      [
+        {
+          unitId: occupied!.id,
+          reference: key + '-current',
+          endDate: at(7),
+          monthlyRent: '10000.05',
+        },
+        {
+          unitId: outsideUnit!.id,
+          reference: key + '-outside',
+          endDate: null,
+          monthlyRent: '20000.05',
+        },
+      ].map((data) =>
+        prisma.lease.create({
+          data: {
+            ...data,
+            tenantId: tenant.id,
+            startDate: at(-7),
+            status: 'ACTIVE',
+            leaseType: data.endDate ? 'FIXED_TERM' : 'PERIODIC',
+            rentDueDay: 31,
+            depositAmount: '0.00',
+          },
+        })
+      )
+    );
+    await prisma.lease.create({
+      data: {
+        tenantId: tenant.id,
+        unitId: occupied!.id,
+        reference: key + '-historical',
+        startDate: at(-60),
+        endDate: at(-8),
+        status: 'TERMINATED',
+        leaseType: 'FIXED_TERM',
+        rentDueDay: 1,
+        monthlyRent: '9999',
+        depositAmount: '0',
+      },
+    });
+
+    try {
+      await request(app).get('/api/dashboard/summary').expect(401);
+      const main = await get('/dashboard/summary')
+        .query({ propertyId: property!.id })
+        .expect(200);
+      expect(main.body.metrics).toMatchObject({
+        units: 4,
+        operational: 3,
+        contractual: 1,
+        physical: 2,
+        available: 1,
+        inactive: 1,
+        occupancy_rate: 33.3,
+        contractual_rent: '10000.05',
+        available_asking_rent: '8000.05',
+      });
+      expect(main.body.expiryBuckets).toEqual({
+        days_0_7: 1,
+        days_8_30: 0,
+        days_31_60: 0,
+        days_61_90: 0,
+      });
+      const zero = await get('/dashboard/summary')
+        .query({ propertyId: empty!.id })
+        .expect(200);
+      expect(zero.body.metrics).toMatchObject({
+        units: 0,
+        occupancy_rate: null,
+        availability_rate: null,
+      });
+      const vacancies = await get('/portfolio/vacancies')
+        .query({ propertyId: property!.id })
+        .expect(200);
+      expect(vacancies.body.rows).toEqual([
+        expect.objectContaining({ id: available!.id }),
+      ]);
+      const projections = await get('/portfolio/ownership-projections')
+        .query({ propertyId: property!.id })
+        .expect(200);
+      expect(projections.body.rows).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            landlord_id: owners[0]!.id,
+            percentage: '60.00',
+            projected_share: '6000.03',
+          }),
+          expect.objectContaining({
+            landlord: null,
+            projected_share: '2000.01',
+          }),
+        ])
+      );
+      const expiry = await get('/portfolio/lease-expiries')
+        .query({ window: 7 })
+        .expect(200);
+      expect(expiry.body.rows).toEqual([
+        expect.objectContaining({ id: leases[0]!.id, days_until_expiry: 7 }),
+      ]);
+
+      const own = await get('/me/portfolio', landlord!.id).expect(200);
+      expect(own.body.metrics).toMatchObject({
+        properties: 1,
+        projected_share: '6000.03',
+      });
+      expect(own.body.ownership.rows).toEqual([
+        expect.objectContaining({ landlord_id: owners[0]!.id }),
+      ]);
+      expect(own.body.metrics).not.toHaveProperty('tenants');
+      const filters = await get('/portfolio/options', landlord!.id).expect(200);
+      expect(filters.body.properties).toEqual([
+        { id: property!.id, name: '=Example' },
+      ]);
+      expect(filters.body.landlords).toEqual([]);
+      await get('/portfolio/properties', landlord!.id)
+        .query({ landlordId: owners[1]!.id })
+        .expect(403);
+      const guessed = await get('/portfolio/properties', landlord!.id)
+        .query({ propertyId: outside!.id })
+        .expect(200);
+      expect(guessed.body).toMatchObject({ rows: [], total: 0 });
+      await get('/portfolio/data-quality', landlord!.id).expect(403);
+      await get('/portfolio/exports/tenants', landlord!.id).expect(403);
+      await get('/portfolio/properties', manager!.id).expect(403);
+      expect(
+        (await get('/dashboard/summary', manager!.id).expect(200)).body
+      ).toEqual({ role: 'PROPERTY_MANAGER', assignmentConfigured: false });
+      const tenantData = await get('/me/tenancies', portal!.id).expect(200);
+      expect(tenantData.body.total).toBe(2);
+      expect(JSON.stringify(tenantData.body)).not.toContain('REDACT-ME');
+      await get('/me/tenancies', landlord!.id).expect(403);
+
+      const report = await get('/portfolio/data-quality')
+        .query({ propertyId: property!.id, search: 'OWNERSHIP_UNDERALLOCATED' })
+        .expect(200);
+      expect(report.body.rows).toEqual([
+        expect.objectContaining({
+          id: property!.id,
+          issue: 'OWNERSHIP_UNDERALLOCATED',
+        }),
+      ]);
+      const file = await get(
+        '/portfolio/exports/properties',
+        landlord!.id
+      ).expect(200);
+      expect(file.headers['content-type']).toContain('text/csv');
+      expect(file.text).toContain("'=Example");
+      expect(file.text).not.toContain('Outside');
+      expect(file.text).not.toContain('REDACT-ME');
+      expect(
+        await prisma.auditLog.count({
+          where: { requestId, action: 'PORTFOLIO_EXPORTED' },
+        })
+      ).toBe(1);
+      expect(
+        await prisma.auditLog.count({
+          where: { requestId, action: 'PORTFOLIO_DATA_QUALITY_VIEWED' },
+        })
+      ).toBe(1);
+      await get('/portfolio/units').query({ limit: 101 }).expect(400);
+      const next = await get('/portfolio/units')
+        .query({ propertyId: property!.id, page: 2, limit: 1 })
+        .expect(200);
+      expect(next.body).toMatchObject({
+        page: 2,
+        limit: 1,
+        total: 5,
+        rows: [expect.objectContaining({ id: physical!.id })],
+      });
+    } finally {
+      await prisma.auditLog.deleteMany({ where: { requestId } });
+      await prisma.lease.deleteMany({ where: { tenantId: tenant.id } });
+      await prisma.unit.deleteMany({
+        where: {
+          id: {
+            in: [
+              occupied!,
+              physical!,
+              available!,
+              inactive!,
+              archived!,
+              outsideUnit!,
+            ].map((unit) => unit.id),
+          },
+        },
+      });
+      await prisma.ownershipShare.deleteMany({
+        where: { landlordId: { in: owners.map((owner) => owner.id) } },
+      });
+      await prisma.landlord.deleteMany({
+        where: { id: { in: owners.map((owner) => owner.id) } },
+      });
+      await prisma.property.deleteMany({
+        where: { id: { in: [property!.id, outside!.id, empty!.id] } },
+      });
+      await prisma.tenant.delete({ where: { id: tenant.id } });
+      await prisma.user.deleteMany({
+        where: { id: { in: users.map((user) => user.id) } },
+      });
+    }
+  }, 40000);
+});

@@ -1,3 +1,4 @@
+import { PortfolioPanel } from '@/features/portfolio/PortfolioPanel';
 import { LeaseDirectory } from '@/features/leases/LeasesPage';
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
@@ -553,6 +554,7 @@ export function PropertyDetailPage(): JSX.Element {
         loading={endingOwnership}
       />
       <LeaseDirectory embedded resource={`/properties/${property.id}/leases`} />
+      <PortfolioPanel kind="properties" propertyId={property.id} heading="Property portfolio summary" />
     </div>
   );
 }

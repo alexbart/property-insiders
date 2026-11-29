@@ -80,6 +80,17 @@ export enum Permission {
   LEASE_DOCUMENT_READ = 'lease_document:read',
   LEASE_DOCUMENT_MANAGE = 'lease_document:manage',
 
+  // Portfolio reporting
+  DASHBOARD_READ = 'dashboard:read',
+  PORTFOLIO_READ = 'portfolio:read',
+  PORTFOLIO_OCCUPANCY_READ = 'portfolio:occupancy_read',
+  PORTFOLIO_VACANCY_READ = 'portfolio:vacancy_read',
+  PORTFOLIO_LEASE_EXPIRY_READ = 'portfolio:lease_expiry_read',
+  PORTFOLIO_RENTAL_PROJECTION_READ = 'portfolio:rental_projection_read',
+  PORTFOLIO_OWNERSHIP_PROJECTION_READ = 'portfolio:ownership_projection_read',
+  PORTFOLIO_DATA_QUALITY_READ = 'portfolio:data_quality_read',
+  PORTFOLIO_EXPORT = 'portfolio:export',
+
   // Authentication
   AUTH_LOGIN = 'auth:login',
   AUTH_LOGOUT = 'auth:logout',
@@ -152,6 +163,15 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     Permission.UNIT_LIST,
     Permission.UNIT_MANAGE,
     Permission.TENANT_CREATE,
+    Permission.DASHBOARD_READ,
+    Permission.PORTFOLIO_READ,
+    Permission.PORTFOLIO_OCCUPANCY_READ,
+    Permission.PORTFOLIO_VACANCY_READ,
+    Permission.PORTFOLIO_LEASE_EXPIRY_READ,
+    Permission.PORTFOLIO_RENTAL_PROJECTION_READ,
+    Permission.PORTFOLIO_OWNERSHIP_PROJECTION_READ,
+    Permission.PORTFOLIO_DATA_QUALITY_READ,
+    Permission.PORTFOLIO_EXPORT,
     Permission.TENANT_READ,
     Permission.TENANT_UPDATE,
     Permission.TENANT_DELETE,
@@ -178,6 +198,7 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     Permission.SYSTEM_ADMIN,
   ],
   [RoleName.PROPERTY_MANAGER]: [
+    Permission.DASHBOARD_READ,
     Permission.USER_READ,
     Permission.USER_LIST,
     Permission.USER_UPDATE,
@@ -211,6 +232,12 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     Permission.AUDIT_READ,
   ],
   [RoleName.LANDLORD]: [
+    Permission.DASHBOARD_READ,
+    Permission.PORTFOLIO_READ,
+    Permission.PORTFOLIO_OCCUPANCY_READ,
+    Permission.PORTFOLIO_LEASE_EXPIRY_READ,
+    Permission.PORTFOLIO_OWNERSHIP_PROJECTION_READ,
+    Permission.PORTFOLIO_EXPORT,
     Permission.LEASE_READ,
     Permission.LEASE_LIST,
     Permission.USER_READ,
@@ -224,6 +251,7 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     Permission.AUTH_ME,
   ],
   [RoleName.TENANT]: [
+    Permission.DASHBOARD_READ,
     Permission.LEASE_READ,
     Permission.LEASE_LIST,
     Permission.USER_READ,

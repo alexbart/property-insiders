@@ -1,5 +1,48 @@
 # API Documentation Guide
 
+## Portfolio reporting
+
+Under the configured API prefix, use `/dashboard/summary`, `/me/portfolio`,
+`/me/tenancies`, and `/portfolio/{reportType}`. Report types are properties,
+landlords, units, occupancy, vacancies, tenants, lease-expiries,
+rental-projections, ownership-projections, and data-quality. Use
+`/portfolio/options` for authorised filter options and
+`/portfolio/exports/{reportType}` for CSV. Reports return the Nairobi business
+date and pagination totals for the authorised, filtered dataset.
+
+- **Operational units** exclude archived and inactive units. **Contractual
+  occupancy** counts distinct operational units with an effective active lease,
+  divided by operational units. A zero denominator returns null.
+- **Physical occupancy** counts units marked occupied or pending vacation.
+  Pending inspection means vacancy was confirmed. **Available** requires an
+  available unit, active property and building (where applicable), and no
+  effective lease. Reservations and unavailable operational units are separate.
+- **Gross contractual rent** sums agreed monthly KES rent on current effective
+  leases. Available-unit asking rent and future scheduled terms are separate.
+  Scheduled terms sum the monthly figures of selected future contracts, not a
+  single month of revenue. No projection represents revenue collected or money due.
+- **Ownership projections** apply shares effective at the report timestamp to property contractual rent
+  using PostgreSQL decimal arithmetic. Administrative reports show unallocated
+  shares separately. Landlords see their own rows and the full rent of their
+  authorised properties. Individual shares are rounded to the nearest cent.
+- **Expiry** defaults to 30 days, supports 7, 60 and 90 days or custom dates,
+  and excludes open-ended contracts. Dashboard buckets are 0–7, 8–30, 31–60
+  and 61–90 inclusive days. Reports never advance the lease lifecycle.
+
+Administrators have organisation-wide access. Landlords are restricted to
+current ownership and tenants to their own linked tenancies. Property managers
+have an unassigned dashboard because property assignments are not configured.
+Tenant lease files and management contact details follow the existing portal
+policy. Private file delivery and management contact configuration are unavailable.
+
+Exports use the same filters and permissions, neutralise spreadsheet formulas,
+and reject results above 5,000 rows. Exports and administrator data quality
+reads are audited without row contents. Filter dropdowns return up to 100
+authorised records per type. Reports run live database aggregation with
+bounded pages. Text search scans the authorised report projection, so
+large-portfolio performance should be evaluated against representative data.
+No new tables, caches, indexes or migration are required.
+
 ## Lease and occupancy management
 
 The lease API uses the configured API prefix (default `/api/v1`). Start in the
