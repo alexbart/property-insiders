@@ -90,6 +90,8 @@ enum UnitType {
 enum UnitStatus {
   AVAILABLE
   OCCUPIED
+  PENDING_VACATION
+  PENDING_INSPECTION
   RESERVED
   UNDER_MAINTENANCE
   INACTIVE
@@ -130,6 +132,8 @@ model User {
   updatedAt             DateTime     @updatedAt @map("updated_at")
 
   userRoles             UserRole[]
+  createdLeases         Lease[] @relation("LeaseCreator")
+  updatedLeases         Lease[] @relation("LeaseUpdater")
   landlord              Landlord?
   tenant                Tenant?
   createdLandlords      Landlord[]          @relation("LandlordCreatedBy")
@@ -425,6 +429,7 @@ model Tenant {
 
   user                      User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
   documents                 TenantDocument[]
+  leases                    Lease[]
 
   @@index([firstName, lastName])
   @@index([phoneNumber])
@@ -459,6 +464,7 @@ model TenantReferenceCounter {
 }
 
 model Unit {
+  leases          Lease[]
   id              String   @id @default(cuid())
   propertyId      String   @map("property_id")
   buildingId      String?  @map("building_id")
@@ -499,4 +505,92 @@ model Unit {
   @@index([status])
   @@index([unitType])
   @@map("units")
+}
+
+enum LeaseType {
+  FIXED_TERM
+  PERIODIC
+}
+
+enum LeaseStatus {
+  DRAFT
+  SCHEDULED
+  ACTIVE
+  EXPIRED
+  TERMINATED
+  CANCELLED
+}
+
+enum LeaseDocumentType {
+  SIGNED_AGREEMENT
+  RENEWAL_AGREEMENT
+  AMENDMENT
+  HANDOVER
+  TERMINATION_AGREEMENT
+  OTHER
+}
+
+model Lease {
+  id                 String @id @default(cuid())
+  reference          String @unique
+  tenantId           String @map("tenant_id")
+  unitId             String @map("unit_id")
+  leaseType          LeaseType @map("lease_type")
+  status             LeaseStatus @default(DRAFT)
+  startDate          DateTime @db.Date @map("start_date")
+  endDate            DateTime? @db.Date @map("end_date")
+  actualEndDate      DateTime? @db.Date @map("actual_end_date")
+  moveInDate         DateTime? @db.Date @map("move_in_date")
+  signedDate         DateTime? @db.Date @map("signed_date")
+  monthlyRent        Decimal @db.Decimal(12, 2) @map("monthly_rent")
+  depositAmount      Decimal @db.Decimal(12, 2) @map("deposit_amount")
+  rentDueDay         Int @map("rent_due_day")
+  currency           String @default("KES")
+  activatedAt        DateTime? @map("activated_at")
+  terminatedAt       DateTime? @map("terminated_at")
+  terminationReason  String? @map("termination_reason")
+  cancellationReason String? @map("cancellation_reason")
+  previousLeaseId    String? @unique @map("previous_lease_id")
+  notes              String?
+  terms              String?
+  createdBy          String? @map("created_by")
+  updatedBy          String? @map("updated_by")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  unit Unit @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  previousLease Lease? @relation("LeaseRenewal", fields: [previousLeaseId], references: [id], onDelete: Restrict)
+  renewedLease Lease? @relation("LeaseRenewal")
+  creator User? @relation("LeaseCreator", fields: [createdBy], references: [id], onDelete: SetNull)
+  updater User? @relation("LeaseUpdater", fields: [updatedBy], references: [id], onDelete: SetNull)
+  documents LeaseDocument[]
+
+  @@index([tenantId])
+  @@index([unitId])
+  @@index([status, startDate, endDate])
+  @@map("leases")
+}
+
+model LeaseDocument {
+  id String @id @default(cuid())
+  leaseId String @map("lease_id")
+  documentType LeaseDocumentType @map("document_type")
+  fileName String @map("file_name")
+  storageKey String @map("storage_key")
+  contentType String @map("content_type")
+  sizeBytes Int @map("size_bytes")
+  uploadedBy String @map("uploaded_by")
+  createdAt DateTime @default(now()) @map("created_at")
+  lease Lease @relation(fields: [leaseId], references: [id], onDelete: Restrict)
+
+  @@index([leaseId])
+  @@map("lease_documents")
+}
+
+model LeaseReferenceCounter {
+  year Int @id
+  value Int
+
+  @@map("lease_reference_counters")
 }

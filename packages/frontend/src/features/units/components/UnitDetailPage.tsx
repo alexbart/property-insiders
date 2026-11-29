@@ -1,3 +1,5 @@
+import { UnitLeaseHandover } from '@/features/leases/UnitLeaseHandover';
+import { LeaseDirectory } from '@/features/leases/LeasesPage';
 import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Edit, Trash2, Bed, Bath, DollarSign, Building2 } from 'lucide-react';
@@ -232,6 +234,8 @@ export function UnitDetailPage() {
           </div>
         </div>
       </Card>
+      <UnitLeaseHandover id={unit.id} status={unit.status} />
+      <LeaseDirectory embedded resource={`/units/${unit.id}/leases`} />
     </div>
   );
 }

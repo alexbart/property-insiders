@@ -18,6 +18,9 @@ const api = vi.hoisted(() => ({
   linkAccount: vi.fn(),
 }));
 vi.mock('@/features/tenants/api', () => ({ tenantsApi: api }));
+vi.mock('@/features/auth/AuthContext', () => ({
+  useAuth: () => ({ hasPermission: () => false, hasRole: () => true }),
+}));
 vi.mock('@/features/users/api', () => ({
   listUsers: async () => ({
     users: [{ id: 'user-1', email: 'portal@example.test' }],

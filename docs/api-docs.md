@@ -1,5 +1,44 @@
 # API Documentation Guide
 
+## Lease and occupancy management
+
+The lease API uses the configured API prefix (default `/api/v1`). Start in the
+lease directory, save a draft, and invoke `POST /leases/{id}/activate` to
+schedule or activate it. `GET /leases/availability` previews availability for a
+unit and dates. Activation rechecks availability in its own transaction.
+
+- Contractual dates use `YYYY-MM-DD` and Nairobi business dates. End dates are
+  inclusive. A consecutive lease can start the following day. Open-ended
+  periodic leases block later bookings until they have an actual end.
+- Rent and deposit are independently agreed KES decimal strings. A zero deposit
+  is valid and does not indicate payment. The due day is 1–31. The proposed
+  short-month fallback is the last calendar day when rent generation is added.
+- A draft does not reserve the unit. A future commitment reserves a vacant unit,
+  while an effective lease occupies it. Expiry and termination move the unit to
+  pending vacation. Confirm vacancy and inspection in order at
+  `POST /units/{id}/lease-handover` with `vacated` and then `ready`.
+- Renewal creates a successor draft and preserves the previous lease. A directly
+  linked renewal can carry occupancy forward after contractual expiry. A
+  terminated lease requires handover before another lease can activate.
+- Administrators can manually run `POST /leases/process` to expire ended
+  contracts and activate due leases that pass readiness checks. No scheduler is
+  configured. Blocked rows remain scheduled and are reported to the caller.
+- `GET /leases/legacy-occupied` reports occupied units without an active lease.
+  The migration preserves their status and adds no synthetic lease history.
+- Administrators manage leases. Tenant and landlord reads are scoped to their
+  linked tenant record or current property ownership, respectively, and omit
+  tenant contact details and internal terms. Staff property assignments are not
+  configured, so property managers receive no general lease access.
+- Document operations manage metadata for existing private files only. Upload,
+  download and signed URLs require a configured private storage provider.
+  Responses omit storage keys.
+
+The additive lease migration requires PostgreSQL's `btree_gist` extension.
+The GiST exclusion constraint protects inclusive committed date ranges even
+when a write bypasses the API. The service also locks the unit row during
+booking and checks physical readiness. See the Swagger reference for routes,
+filters, schemas and permission requirements.
+
 ## Tenant management
 
 The tenant API uses the configured API prefix. The application default is

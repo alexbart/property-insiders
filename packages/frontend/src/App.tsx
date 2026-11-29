@@ -15,6 +15,9 @@ import { DashboardPage } from '@/features/dashboard/DashboardPage';
 import { ForbiddenPage } from '@/pages/ForbiddenPage';
 import { NotFoundPage } from '@/components/ui/NotFoundPage';
 import { ComingSoonPage } from '@/pages/ComingSoonPage';
+import { LeasesPage } from '@/features/leases/LeasesPage';
+import { LeaseDetailPage } from '@/features/leases/LeaseDetailPage';
+import { LeaseCreatePage, LeaseEditPage, LeaseRenewalPage } from '@/features/leases/LeaseForm';
 import { DollarSign, Wrench, Eye, Home, ClipboardList, Settings } from 'lucide-react';
 import { LandlordsPage } from '@/features/landlords/LandlordsPage';
 import { LandlordDetailPage } from '@/features/landlords/LandlordDetailPage';
@@ -127,6 +130,22 @@ export function App(): JSX.Element {
             </Route>
 
             {/* Finance - requires finance:read */}
+            <Route element={<PermissionRoute permission="lease:list" />}>
+              <Route path="/leases" element={<LeasesPage />} />
+            </Route>
+            <Route element={<PermissionRoute permission="lease:read" />}>
+              <Route path="/leases/:id" element={<LeaseDetailPage />} />
+            </Route>
+            <Route element={<PermissionRoute permission="lease:create" role="ADMIN" />}>
+              <Route path="/leases/create" element={<LeaseCreatePage />} />
+            </Route>
+            <Route element={<PermissionRoute permission="lease:update" role="ADMIN" />}>
+              <Route path="/leases/:id/edit" element={<LeaseEditPage />} />
+            </Route>
+            <Route element={<PermissionRoute permission="lease:renew" role="ADMIN" />}>
+              <Route path="/leases/:id/renew" element={<LeaseRenewalPage />} />
+            </Route>
+
             <Route element={<PermissionRoute permission="finance:read" />}>
               <Route path="/finance" element={<ComingSoonPage
                 title="Finance"

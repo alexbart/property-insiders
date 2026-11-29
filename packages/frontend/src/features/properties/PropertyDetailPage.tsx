@@ -1,3 +1,4 @@
+import { LeaseDirectory } from '@/features/leases/LeasesPage';
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -551,6 +552,7 @@ export function PropertyDetailPage(): JSX.Element {
         variant="danger"
         loading={endingOwnership}
       />
+      <LeaseDirectory embedded resource={`/properties/${property.id}/leases`} />
     </div>
   );
 }
