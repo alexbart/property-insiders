@@ -1,0 +1,633 @@
+import { useState, useEffect, useCallback } from 'react';
+import { useAuth } from '@/features/auth/AuthContext';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Card } from '@/components/ui/Card';
+import { Badge } from '@/components/ui/Badge';
+import { Modal, ConfirmModal } from '@/components/ui/Modal';
+import { SkeletonTable } from '@/components/ui/LoadingStates';
+import { Search, Plus, ChevronLeft, ChevronRight, Edit, UserX, Shield, Mail, Phone, CheckCircle, AlertCircle } from 'lucide-react';
+import type { User, UserListParams, UserListResponse } from './types';
+import { listUsers, updateUserStatus, assignRoles } from './api';
+
+export function UsersPage(): JSX.Element {
+  const { hasPermission } = useAuth();
+  const [users, setUsers] = useState<User[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
+  const [filters, setFilters] = useState<UserListParams>({ page: 1, limit: 10 });
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ACTIVE' | 'INACTIVE' | 'PENDING' | ''>('');
+  const [roleFilter, setRoleFilter] = useState<string>('');
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [showRolesModal, setShowRolesModal] = useState(false);
+  const [selectedUser, setSelectedUser] = useState<User | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [confirmModal, setConfirmModal] = useState<{ open: boolean; user: User; action: 'activate' | 'deactivate' } | null>(null);
+  const [availableRoles, setAvailableRoles] = useState<string[]>([]);
+
+  const canCreate = hasPermission('user:create');
+  const canUpdate = hasPermission('user:update');
+  const canActivate = hasPermission('user:activate');
+  const canDeactivate = hasPermission('user:deactivate');
+  const canAssignRoles = hasPermission('user:assign_roles');
+  const canRead = hasPermission('user:read');
+
+  const fetchUsers = useCallback(async () => {
+    if (!canRead) return;
+    
+    try {
+      setLoading(true);
+      setError(null);
+      const params: UserListParams = {
+        page: pagination.page,
+        limit: pagination.limit,
+        ...(searchQuery && { search: searchQuery }),
+        ...(statusFilter && { status: statusFilter }),
+        ...(roleFilter && { role: roleFilter }),
+      };
+      
+      const response: UserListResponse = await listUsers(params);
+      setUsers(response.users);
+      setPagination(prev => ({
+        ...prev,
+        total: response.total,
+        totalPages: Math.ceil(response.total / response.limit),
+      }));
+      
+      // Extract unique roles from users for filter dropdown
+      const roles = Array.from(new Set(response.users.flatMap(u => u.roles))).sort();
+      setAvailableRoles(roles);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch users');
+    } finally {
+      setLoading(false);
+    }
+  }, [pagination.page, pagination.limit, searchQuery, statusFilter, roleFilter, canRead]);
+
+  useEffect(() => {
+    fetchUsers();
+  }, [fetchUsers]);
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    setPagination(prev => ({ ...prev, page: 1 }));
+    setFilters(prev => ({ ...prev, search: searchQuery, page: 1 }));
+  };
+
+  const handleFilterChange = () => {
+    setPagination(prev => ({ ...prev, page: 1 }));
+    setFilters(prev => ({ ...prev, page: 1 }));
+  };
+
+  const handleCreateUser = async () => {
+    try {
+      setSaving(true);
+      await listUsers({ ...filters, page: 1 });
+      setShowCreateModal(false);
+      fetchUsers();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create user');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleUpdateUser = async () => {
+    if (!selectedUser) return;
+    
+    try {
+      setSaving(true);
+      await updateUserStatus(selectedUser.id, { status: selectedUser.status });
+      setShowEditModal(false);
+      fetchUsers();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update user');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleAssignRoles = async (roles: string[]) => {
+    if (!selectedUser) return;
+    
+    try {
+      setSaving(true);
+      await assignRoles(selectedUser.id, { roles });
+      setShowRolesModal(false);
+      fetchUsers();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to assign roles');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleStatusChange = async (user: User, action: 'activate' | 'deactivate') => {
+    try {
+      setSaving(true);
+      await updateUserStatus(user.id, { status: action === 'activate' ? 'ACTIVE' : 'INACTIVE' });
+      fetchUsers();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `Failed to ${action} user`);
+    } finally {
+      setSaving(false);
+      setConfirmModal(null);
+    }
+  };
+
+  const getStatusVariant = (status: string) => {
+    switch (status) {
+      case 'ACTIVE': return 'success';
+      case 'INACTIVE': return 'danger';
+      case 'PENDING': return 'warning';
+      default: return 'default';
+    }
+  };
+
+  const formatDate = (dateString: string | null) => {
+    if (!dateString) return 'Never';
+    return new Date(dateString).toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  };
+
+  if (!canRead) {
+    return (
+      <div className="text-center py-12">
+        <AlertCircle className="w-12 h-12 text-gray-300 mx-auto mb-4" />
+        <h3 className="text-lg font-medium text-gray-900">Access Denied</h3>
+        <p className="text-gray-500 mt-1">You don't have permission to view users.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Users</h1>
+          <p className="text-gray-600 mt-1">Manage user accounts and permissions</p>
+        </div>
+        {canCreate && (
+          <Button onClick={() => setShowCreateModal(true)} size="lg">
+            <Plus className="w-4 h-4" />
+            Add User
+          </Button>
+        )}
+      </div>
+
+      {/* Filters */}
+      <Card className="p-4">
+        <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-4">
+          <div className="relative flex-1 max-w-md">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+            <Input
+              type="search"
+              placeholder="Search users..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-10"
+              leftIcon={null}
+            />
+          </div>
+          
+          <select
+            value={statusFilter}
+            onChange={(e: React.ChangeEvent<HTMLSelectElement>) => { setStatusFilter(e.target.value as 'ACTIVE' | 'INACTIVE' | 'PENDING' | ''); handleFilterChange(); }}
+            className="w-full sm:w-40 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-sm"
+          >
+            <option value="">All Status</option>
+            <option value="ACTIVE">Active</option>
+            <option value="INACTIVE">Inactive</option>
+            <option value="PENDING">Pending</option>
+          </select>
+
+          <select
+            value={roleFilter}
+            onChange={(e) => { setRoleFilter(e.target.value); handleFilterChange(); }}
+            className="w-full sm:w-48 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-sm"
+          >
+            <option value="">All Roles</option>
+            {availableRoles.map(role => (
+              <option key={role} value={role}>{role}</option>
+            ))}
+          </select>
+        </form>
+      </Card>
+
+      {/* Users Table */}
+      <Card padding="none">
+        {loading ? (
+          <SkeletonTable rows={5} columns={7} />
+        ) : error ? (
+          <div className="p-8 text-center">
+            <AlertCircle className="w-12 h-12 text-accent-500 mx-auto mb-4" />
+            <h3 className="text-lg font-medium text-gray-900">Failed to load users</h3>
+            <p className="text-gray-500 mt-1">{error}</p>
+            <Button variant="outline" onClick={fetchUsers} className="mt-4">
+              Retry
+            </Button>
+          </div>
+        ) : users.length === 0 ? (
+          <div className="p-8 text-center">
+            <UserX className="w-12 h-12 text-gray-300 mx-auto mb-4" />
+            <h3 className="text-lg font-medium text-gray-900">No users found</h3>
+            <p className="text-gray-500 mt-1">
+              {searchQuery || statusFilter || roleFilter ? 'Try adjusting your filters' : 'Get started by adding a new user'}
+            </p>
+            {canCreate && (
+              <Button onClick={() => setShowCreateModal(true)} className="mt-4">
+                <Plus className="w-4 h-4" />
+                Add User
+              </Button>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-gray-50 border-b border-gray-200">
+                  <tr>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">User</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Contact</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Roles</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Last Login</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Created</th>
+                    <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-200">
+                  {users.map(user => (
+                    <tr key={user.id} className="hover:bg-gray-50">
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="flex items-center">
+                          <div className="w-10 h-10 rounded-full bg-primary-100 flex items-center justify-center">
+                            <Mail className="w-5 h-5 text-primary-600" />
+                          </div>
+                          <div className="ml-4">
+                            <div className="text-sm font-medium text-gray-900">{user.email}</div>
+                            {user.fullName && (
+                              <div className="text-sm text-gray-500">{user.fullName}</div>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="text-sm text-gray-900">
+                          {user.phone ? (
+                            <div className="flex items-center gap-1">
+                              <Phone className="w-4 h-4 text-gray-400" />
+                              {user.phone}
+                            </div>
+                          ) : (
+                            <span className="text-gray-400">—</span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <Badge variant={getStatusVariant(user.status)}>
+                          {user.status}
+                        </Badge>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="flex flex-wrap gap-1">
+                          {user.roles.length > 0 ? (
+                            user.roles.map(role => (
+                              <Badge key={role} variant="primary" size="sm">
+                                {role}
+                              </Badge>
+                            ))
+                          ) : (
+                            <span className="text-sm text-gray-400">No roles</span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        {formatDate(user.lastLoginAt)}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        {formatDate(user.createdAt)}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                        <div className="flex items-center justify-end gap-2">
+                          {canUpdate && (
+                            <button
+                              onClick={() => { setSelectedUser(user); setShowEditModal(true); }}
+                              className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+                              aria-label="Edit user"
+                            >
+                              <Edit className="w-4 h-4" />
+                            </button>
+                          )}
+                          {canAssignRoles && (
+                            <button
+                              onClick={() => { setSelectedUser(user); setShowRolesModal(true); }}
+                              className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+                              aria-label="Assign roles"
+                            >
+                              <Shield className="w-4 h-4" />
+                            </button>
+                          )}
+                          {(canActivate || canDeactivate) && user.status !== 'PENDING' && (
+                            <button
+                              onClick={() => setConfirmModal({ open: true, user, action: user.status === 'ACTIVE' ? 'deactivate' : 'activate' })}
+                              className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+                              aria-label={user.status === 'ACTIVE' ? 'Deactivate user' : 'Activate user'}
+                            >
+                              {user.status === 'ACTIVE' ? (
+                                <UserX className="w-4 h-4" />
+                              ) : (
+                                <CheckCircle className="w-4 h-4" />
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Pagination */}
+            {pagination.totalPages > 1 && (
+              <div className="px-6 py-4 border-t border-gray-200 flex items-center justify-between">
+                <div className="text-sm text-gray-500">
+                  Showing {(pagination.page - 1) * pagination.limit + 1} to {Math.min(pagination.page * pagination.limit, pagination.total)} of {pagination.total} results
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPagination(prev => ({ ...prev, page: prev.page - 1 }))}
+                    disabled={pagination.page === 1}
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    Previous
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPagination(prev => ({ ...prev, page: prev.page + 1 }))}
+                    disabled={pagination.page === pagination.totalPages}
+                  >
+                    Next
+                    <ChevronRight className="w-4 h-4" />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </Card>
+
+      {/* Create User Modal */}
+      <CreateUserModal
+        isOpen={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        onSubmit={handleCreateUser}
+        loading={saving}
+        availableRoles={availableRoles}
+      />
+
+      {/* Edit User Modal */}
+      <EditUserModal
+        isOpen={showEditModal}
+        onClose={() => setShowEditModal(false)}
+        user={selectedUser}
+        onSubmit={handleUpdateUser}
+        loading={saving}
+      />
+
+      {/* Assign Roles Modal */}
+      <AssignRolesModal
+        isOpen={showRolesModal}
+        onClose={() => setShowRolesModal(false)}
+        user={selectedUser}
+        onSubmit={handleAssignRoles}
+        loading={saving}
+        availableRoles={availableRoles}
+      />
+
+      {/* Confirm Status Change Modal */}
+      <ConfirmModal
+        isOpen={confirmModal?.open ?? false}
+        onClose={() => setConfirmModal(null)}
+        onConfirm={() => confirmModal && handleStatusChange(confirmModal.user, confirmModal.action)}
+        title={confirmModal?.action === 'activate' ? 'Activate User' : 'Deactivate User'}
+        message={confirmModal?.action === 'activate' 
+          ? `Are you sure you want to activate ${confirmModal?.user?.email}?`
+          : `Are you sure you want to deactivate ${confirmModal?.user?.email}? They will no longer be able to access the system.`}
+        confirmText={confirmModal?.action === 'activate' ? 'Activate' : 'Deactivate'}
+        variant={confirmModal?.action === 'activate' ? 'primary' : 'danger'}
+        loading={saving}
+      />
+    </div>
+  );
+}
+
+// Create User Modal Component
+interface CreateUserModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onSubmit: () => Promise<void>;
+  loading: boolean;
+  availableRoles: string[];
+}
+
+function CreateUserModal({ isOpen, onClose, onSubmit, loading, availableRoles }: CreateUserModalProps): JSX.Element {
+  const [formData, setFormData] = useState<{ email: string; fullName: string; phone: string; roles: string[] }>({ email: '', fullName: '', phone: '', roles: [] });
+  const [errors, setErrors] = useState<{ email?: string; fullName?: string }>({});
+
+  const validate = () => {
+    const newErrors: { email?: string; fullName?: string } = {};
+    if (!formData.email) newErrors.email = 'Email is required';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) newErrors.email = 'Invalid email format';
+    if (!formData.fullName) newErrors.fullName = 'Full name is required';
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validate()) return;
+    await onSubmit();
+  };
+
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} title="Add New User" size="lg">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <Input
+          label="Email"
+          type="email"
+          value={formData.email}
+          onChange={e => setFormData(prev => ({ ...prev, email: e.target.value }))}
+          error={errors.email || ''}
+          placeholder="user@example.com"
+          required
+        />
+        <Input
+          label="Full Name"
+          value={formData.fullName}
+          onChange={e => setFormData(prev => ({ ...prev, fullName: e.target.value }))}
+          error={errors.fullName || ''}
+          placeholder="John Doe"
+          required
+        />
+        <Input
+          label="Phone"
+          type="tel"
+          value={formData.phone}
+          onChange={e => setFormData(prev => ({ ...prev, phone: e.target.value }))}
+          placeholder="+1 (555) 123-4567"
+        />
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Roles</label>
+          <div className="space-y-2">
+            {availableRoles.map(role => (
+              <label key={role} className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={formData.roles.includes(role)}
+                  onChange={e => setFormData(prev => ({
+                    ...prev,
+                    roles: e.target.checked ? [...prev.roles, role] : prev.roles.filter(r => r !== role)
+                  }))}
+                  className="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                />
+                <span className="text-sm text-gray-700">{role}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+        <div className="flex justify-end gap-3 pt-4">
+          <Button type="button" variant="outline" onClick={onClose} disabled={loading}>Cancel</Button>
+          <Button type="submit" loading={loading} disabled={loading}>Create User</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+// Edit User Modal Component
+interface EditUserModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  user: User | null;
+  onSubmit: () => Promise<void>;
+  loading: boolean;
+}
+
+function EditUserModal({ isOpen, onClose, user, onSubmit, loading }: EditUserModalProps): React.ReactElement | null {
+  const [formData, setFormData] = useState<{ fullName: string; phone: string }>({ fullName: '', phone: '' });
+
+  useEffect(() => {
+    if (user) {
+      setFormData({ fullName: user.fullName || '', phone: user.phone || '' });
+    }
+  }, [user]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await onSubmit();
+  };
+
+  if (!user) return null;
+
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} title="Edit User" size="lg">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="text-center mb-4">
+          <div className="w-20 h-20 mx-auto rounded-full bg-primary-100 flex items-center justify-center">
+            <Mail className="w-10 h-10 text-primary-600" />
+          </div>
+          <h3 className="mt-2 text-lg font-medium text-gray-900">{user.email}</h3>
+          <Badge variant={user.status === 'ACTIVE' ? 'success' : user.status === 'INACTIVE' ? 'danger' : 'warning'} className="mt-1">
+            {user.status}
+          </Badge>
+        </div>
+        <Input
+          label="Full Name"
+          value={formData.fullName}
+          onChange={e => setFormData(prev => ({ ...prev, fullName: e.target.value }))}
+        />
+        <Input
+          label="Phone"
+          type="tel"
+          value={formData.phone}
+          onChange={e => setFormData(prev => ({ ...prev, phone: e.target.value }))}
+        />
+        <div className="flex justify-end gap-3 pt-4">
+          <Button type="button" variant="outline" onClick={onClose} disabled={loading}>Cancel</Button>
+          <Button type="submit" loading={loading} disabled={loading}>Save Changes</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+// Assign Roles Modal Component
+interface AssignRolesModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  user: User | null;
+  onSubmit: (roles: string[]) => Promise<void>;
+  loading: boolean;
+  availableRoles: string[];
+}
+
+function AssignRolesModal({ isOpen, onClose, user, onSubmit, loading, availableRoles }: AssignRolesModalProps): React.ReactElement | null {
+  const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (user) {
+      setSelectedRoles(user.roles);
+    }
+  }, [user]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await onSubmit(selectedRoles);
+  };
+
+  if (!user) return null;
+
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} title="Assign Roles" size="lg">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <p className="text-sm text-gray-600">Assign roles to <strong>{user.email}</strong></p>
+        <div className="space-y-2 max-h-60 overflow-y-auto">
+          {availableRoles.map(role => (
+            <label key={role} className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg">
+              <input
+                type="checkbox"
+                checked={selectedRoles.includes(role)}
+                onChange={e => setSelectedRoles(prev => 
+                  e.target.checked ? [...prev, role] : prev.filter(r => r !== role)
+                )}
+                className="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+              />
+              <div>
+                <p className="font-medium text-gray-900">{role}</p>
+                <p className="text-sm text-gray-500">System role with predefined permissions</p>
+              </div>
+            </label>
+          ))}
+        </div>
+        <div className="flex justify-end gap-3 pt-4">
+          <Button type="button" variant="outline" onClick={onClose} disabled={loading}>Cancel</Button>
+          <Button type="submit" loading={loading} disabled={loading}>Save Roles</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

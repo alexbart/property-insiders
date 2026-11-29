@@ -69,6 +69,14 @@ class ApiClient {
     this.client.interceptors.response.use(
       (response) => response,
       (error: AxiosError<ApiErrorResponse>) => {
+        // Handle 401 - Session expired
+        if (error.response?.status === 401) {
+          // Dispatch custom event for session expiration
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('session:expired'));
+          }
+        }
+
         if (error.response?.data.error) {
           const apiError = new Error(error.response.data.error.message) as Error & {
             code: string;

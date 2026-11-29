@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
 import type { AuthMeResponse } from './types';
-import { fetchCurrentUser, logout as apiLogout } from './api';
+import { fetchCurrentUser, logout as apiLogout, updateProfile as apiUpdateProfile } from './api';
 import { supabase, onAuthStateChange, signInWithPassword, signOut as supabaseSignOut } from '@/lib/supabase/client';
 
 interface AuthContextValue {
@@ -10,6 +10,7 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  updateProfile: (data: { email?: string; password?: string; currentPassword?: string }) => Promise<void>;
   isAuthenticated: boolean;
   hasRole: (role: string) => boolean;
   hasPermission: (permission: string) => boolean;
@@ -73,6 +74,20 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
     }
   }, []);
 
+  const updateProfile = useCallback(async (data: { email?: string; password?: string; currentPassword?: string }) => {
+    try {
+      setLoading(true);
+      setError(null);
+      const updatedUser = await apiUpdateProfile(data);
+      setUser(updatedUser);
+    } catch (err) {
+      setError(err as Error);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     // Initial session check
     let mounted = true;
@@ -121,7 +136,7 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
   }, [user]);
 
   return (
-    <AuthContext.Provider value={{ user, loading, error, login, logout, refreshUser, isAuthenticated, hasRole, hasPermission }}>
+    <AuthContext.Provider value={{ user, loading, error, login, logout, refreshUser, updateProfile, isAuthenticated, hasRole, hasPermission }}>
       {children}
     </AuthContext.Provider>
   );

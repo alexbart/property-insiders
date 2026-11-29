@@ -29,6 +29,12 @@ export interface AuthMeResponse {
   createdAt: string;
 }
 
+export interface UpdateProfileRequest {
+  email?: string;
+  password?: string;
+  currentPassword?: string;
+}
+
 export interface PasswordRecoveryRequest {
   email: string;
 }
