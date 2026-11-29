@@ -4,6 +4,7 @@ import { useAuth } from '@/features/auth/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { confirmDialog } from '@/lib/dialog';
+import { FinancialSummary } from '@/features/finance/FinancialLedgerPage';
 import {
   leaseApi,
   message,
@@ -18,6 +19,7 @@ const tabs = [
   'Tenant',
   'Unit',
   'Financial Terms',
+  'Financial Summary',
   'Documents',
   'Lease History',
   'Audit',
@@ -178,6 +180,7 @@ export function LeaseDetailPage() {
     (name) =>
       (name !== 'Audit' || canAudit) &&
       (name !== 'Documents' || canDocuments) &&
+      (name !== 'Financial Summary' || hasPermission('finance:summary_read')) &&
       (name !== 'Tenant' || staff)
   );
   const unactivated = lease.status === 'DRAFT' || lease.status === 'SCHEDULED';
@@ -339,6 +342,9 @@ export function LeaseDetailPage() {
               <dd>{lease.rentDueDay}</dd>
             </div>
           </dl>
+        )}
+        {tab === 'Financial Summary' && hasPermission('finance:summary_read') && (
+          <FinancialSummary path={`/leases/${lease.id}/financial-summary`} />
         )}
         {tab === 'Documents' && (
           <>

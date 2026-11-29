@@ -13,8 +13,9 @@ export function nairobiDate(now = new Date()): string {
 export async function yearlyReference(
   prefix: string,
   year: number,
-  increment: (year: number) => Promise<{ value: number }>
+  increment: (year: number) => Promise<{ value: number }>,
+  digits = 4
 ) {
   const counter = await increment(year);
-  return `${prefix}-${year}-${String(counter.value).padStart(4, '0')}`;
+  return `${prefix}-${year}-${String(counter.value).padStart(digits, '0')}`;
 }

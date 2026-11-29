@@ -116,6 +116,27 @@ describe('OpenAPI Documentation', () => {
     expect(response.body.paths).toBeDefined();
   });
 
+  it('documents all seven read-only financial endpoints and resolves their schema references', async () => {
+    const { body: spec } = await request(app).get('/api/openapi.json').expect(200);
+    const paths = [
+      '/finance/summary', '/finance/ledger', '/finance/rent-charges', '/finance/rent-charges/{id}',
+      '/finance/payments', '/finance/payments/{id}', '/leases/{id}/financial-summary',
+    ];
+    const operations = paths.map((path) => {
+      const methods = spec.paths[path];
+      expect(Object.keys(methods)).toEqual(['get']);
+      expect(methods.get.security).toEqual([{ bearerAuth: [] }]);
+      const schema = methods.get.responses['200'].content['application/json'].schema;
+      expect(spec.components.schemas[schema.$ref.split('/').at(-1)]).toBeDefined();
+      for (const parameter of methods.get.parameters) expect(parameter.schema.type).toBeDefined();
+      return methods.get.operationId;
+    });
+    expect(new Set(operations).size).toBe(paths.length);
+    for (const ref of JSON.stringify(spec.components.schemas.FinancialEntry).matchAll(/#\/components\/schemas\/(\w+)/g)) {
+      expect(spec.components.schemas[ref[1]!]).toBeDefined();
+    }
+  });
+
   it('GET /api/docs should serve Swagger UI', async () => {
     const response = await request(app)
       .get('/api/docs')
