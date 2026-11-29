@@ -14,3 +14,7 @@ export * from './landlords/landlord-service';
 export * from './landlords/landlord-controller';
 export * from './landlords/landlord-routes';
 export * from './landlords/landlord-schemas';
+export * from './properties/property-service';
+export * from './properties/property-controller';
+export * from './properties/property-routes';
+export * from './properties/property-schemas';

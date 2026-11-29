@@ -33,6 +33,35 @@ enum LandlordStatus {
   INACTIVE
 }
 
+enum PropertyClassification {
+  RESIDENTIAL
+  COMMERCIAL
+  MIXED_USE
+  LAND
+  INDUSTRIAL
+}
+
+enum PropertyType {
+  APARTMENT
+  HOUSE
+  VILLA
+  TOWNHOUSE
+  CONDOMINIUM
+  OFFICE
+  RETAIL
+  WAREHOUSE
+  LAND_PARCEL
+  OTHER
+}
+
+enum PropertyStatus {
+  ACTIVE
+  INACTIVE
+  UNDER_MAINTENANCE
+  PENDING_VERIFICATION
+  ARCHIVED
+}
+
 model AuditLog {
   id        String   @id @default(cuid())
   requestId String
@@ -70,6 +99,9 @@ model User {
   landlord              Landlord?
   createdLandlords      Landlord[]          @relation("LandlordCreatedBy")
   updatedLandlords      Landlord[]          @relation("LandlordUpdatedBy")
+  createdProperties     Property[]          @relation("PropertyCreatedBy")
+  updatedProperties     Property[]          @relation("PropertyUpdatedBy")
+  createdOwnershipShares OwnershipShare[]   @relation("OwnershipShareCreatedBy")
 
   @@index([supabaseId])
   @@index([email])
@@ -163,6 +195,7 @@ model Landlord {
   user            User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
   createdByUser   User?         @relation("LandlordCreatedBy", fields: [createdBy], references: [id], onDelete: SetNull)
   updatedByUser   User?         @relation("LandlordUpdatedBy", fields: [updatedBy], references: [id], onDelete: SetNull)
+  ownershipShares OwnershipShare[]
 
   @@index([type])
   @@index([status])
@@ -170,4 +203,97 @@ model Landlord {
   @@index([identification])
   @@index([registrationNo])
   @@map("landlords")
+}
+
+model Property {
+  id              String   @id @default(cuid())
+  reference       String   @unique @map("reference")
+  name            String
+  description     String?
+  classification  PropertyClassification @default(RESIDENTIAL)
+  type            PropertyType @default(APARTMENT)
+
+  // Physical address
+  addressLine1    String?  @map("address_line1")
+  addressLine2    String?  @map("address_line2")
+  city            String?
+  county          String?
+  subCounty       String?  @map("sub_county")
+  postalCode      String?  @map("postal_code")
+  country         String?  @default("Kenya")
+
+  // Postal address (if different)
+  postalAddressLine1 String? @map("postal_address_line1")
+  postalAddressLine2 String? @map("postal_address_line2")
+  postalCity          String? @map("postal_city")
+  postalCounty        String? @map("postal_county")
+  postalPostalCode    String? @map("postal_postal_code")
+  postalCountry       String? @map("postal_country") @default("Kenya")
+
+  // GPS coordinates
+  latitude        Decimal? @db.Decimal(10, 8)
+  longitude       Decimal? @db.Decimal(11, 8)
+
+  status          PropertyStatus @default(PENDING_VERIFICATION)
+  notes           String?
+
+  createdBy       String?  @map("created_by")
+  updatedBy       String?  @map("updated_by")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  ownershipShares OwnershipShare[]
+  media           PropertyMedia[]
+  createdByUser   User?    @relation("PropertyCreatedBy", fields: [createdBy], references: [id], onDelete: SetNull)
+  updatedByUser   User?    @relation("PropertyUpdatedBy", fields: [updatedBy], references: [id], onDelete: SetNull)
+
+  @@index([classification])
+  @@index([type])
+  @@index([status])
+  @@index([county])
+  @@index([subCounty])
+  @@index([city])
+  @@index([reference])
+  @@map("properties")
+}
+
+model OwnershipShare {
+  id            String   @id @default(cuid())
+  propertyId    String   @map("property_id")
+  landlordId    String   @map("landlord_id")
+  percentage    Decimal  @db.Decimal(5, 2)
+  startDate     DateTime @map("start_date")
+  endDate       DateTime? @map("end_date")
+  notes         String?
+
+  createdBy     String?  @map("created_by")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  property      Property @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  landlord      Landlord @relation(fields: [landlordId], references: [id], onDelete: Restrict)
+  createdByUser User?    @relation("OwnershipShareCreatedBy", fields: [createdBy], references: [id], onDelete: SetNull)
+
+  @@unique([propertyId, landlordId, startDate])
+  @@index([propertyId])
+  @@index([landlordId])
+  @@index([startDate])
+  @@index([endDate])
+  @@map("ownership_shares")
+}
+
+model PropertyMedia {
+  id          String   @id @default(cuid())
+  propertyId  String   @map("property_id")
+  storageKey  String   @map("storage_key")
+  fileName    String   @map("file_name")
+  contentType String   @map("content_type")
+  sizeBytes   Int      @map("size_bytes")
+  isPrimary   Boolean  @default(false) @map("is_primary")
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  property    Property @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+
+  @@index([propertyId])
+  @@map("property_media")
 }

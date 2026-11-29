@@ -13,6 +13,7 @@ import { authRouter } from './modules/auth/auth-routes';
 import { userRouter } from './modules/users/user-routes';
 import { roleRouter } from './modules/roles/role-routes';
 import { landlordRouter } from './modules/landlords/landlord-routes';
+import { propertyRouter } from './modules/properties/property-routes';
 
 export function createApp(): express.Application {
   const app = express();
@@ -56,6 +57,7 @@ export function createApp(): express.Application {
   app.use(`${apiPrefix}/users`, userRouter);
   app.use(`${apiPrefix}/roles`, roleRouter);
   app.use(`${apiPrefix}/landlords`, landlordRouter);
+  app.use(`${apiPrefix}/properties`, propertyRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

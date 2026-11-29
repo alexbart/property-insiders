@@ -233,6 +233,188 @@ paths:
         '403': { description: Insufficient permissions }
         '400': { description: Invalid request }
         '404': { description: Resource not found }
+  /properties:
+    get:
+      operationId: listProperties
+      tags: [properties]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: PROPERTY_LIST'
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+    post:
+      operationId: createProperty
+      tags: [properties]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: PROPERTY_CREATE'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '201': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+  /properties/{id}:
+    get:
+      operationId: getProperty
+      tags: [properties]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: PROPERTY_READ'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '404': { description: Resource not found }
+    patch:
+      operationId: updateProperty
+      tags: [properties]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: PROPERTY_UPDATE'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /properties/{id}/status:
+    patch:
+      operationId: updatePropertyStatus
+      tags: [properties]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: PROPERTY_MANAGE'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /properties/{id}/owners:
+    get:
+      operationId: listOwnershipShares
+      tags: [properties]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: OWNERSHIP_LIST'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '404': { description: Resource not found }
+    post:
+      operationId: addOwnershipShare
+      tags: [properties]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: OWNERSHIP_CREATE'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '201': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /properties/{id}/owners/{ownershipId}:
+    patch:
+      operationId: updateOwnershipShare
+      tags: [properties]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: OWNERSHIP_UPDATE'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: ownershipId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /properties/{id}/owners/{ownershipId}/end:
+    patch:
+      operationId: endOwnershipShare
+      tags: [properties]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: OWNERSHIP_DELETE'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: ownershipId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
   /roles:
     get:
       operationId: listRoles

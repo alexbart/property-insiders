@@ -17,7 +17,7 @@ export const CreateLandlordRequestSchema = z.object({
   postalCode: z.string().max(20).optional(),
   country: z.string().max(100).optional(),
   notes: z.string().optional(),
-  userId: z.string().uuid().optional(),
+  userId: z.string().cuid().or(z.string().uuid()).optional(),
 }).refine((data) => {
   if (data.type === 'CORPORATE' && !data.registrationNo) {
     return false;
@@ -44,7 +44,7 @@ export const UpdateLandlordRequestSchema = z.object({
   postalCode: z.string().max(20).optional(),
   country: z.string().max(100).optional(),
   notes: z.string().optional(),
-  userId: z.string().uuid().optional(),
+  userId: z.string().cuid().or(z.string().uuid()).optional(),
 });
 
 export const UpdateLandlordStatusRequestSchema = z.object({
@@ -60,7 +60,7 @@ export const LandlordListParamsSchema = z.object({
 });
 
 export const LandlordResponseSchema = z.object({
-  id: z.string().uuid(),
+  id: z.string().cuid().or(z.string().uuid()),
   type: LandlordTypeEnum,
   name: z.string(),
   email: z.string().nullable(),

@@ -20,6 +20,10 @@ import { LandlordsPage } from '@/features/landlords/LandlordsPage';
 import { LandlordDetailPage } from '@/features/landlords/LandlordDetailPage';
 import { LandlordCreatePage } from '@/features/landlords/LandlordCreatePage';
 import { LandlordEditPage } from '@/features/landlords/LandlordEditPage';
+import { PropertiesPage } from '@/features/properties/PropertiesPage';
+import { PropertyDetailPage } from '@/features/properties/PropertyDetailPage';
+import { PropertyCreatePage } from '@/features/properties/PropertyCreatePage';
+import { PropertyEditPage } from '@/features/properties/PropertyEditPage';
 
 export function App(): JSX.Element {
   return (
@@ -29,7 +33,7 @@ export function App(): JSX.Element {
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/health" element={<HealthPage />} />
           <Route path="/api/docs" element={<Navigate to="/api/docs" replace />} />
-          
+
           {/* Public routes */}
           <Route element={<PublicOnlyRoute />}>
             <Route path="/login" element={<LoginPage />} />
@@ -40,24 +44,24 @@ export function App(): JSX.Element {
           <Route element={<ProtectedRoute />}>
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/profile" element={<ProfilePage />} />
-            
+
             {/* User Management - requires user:read */}
             <Route element={<PermissionRoute permission="user:read" />}>
               <Route path="/users" element={<UsersPage />} />
               <Route path="/users/:id" element={<UserDetailPage />} />
               <Route path="/users/:id/edit" element={<UserEditPage />} />
             </Route>
-            
+
             {/* Roles & Permissions - requires role:read */}
             <Route element={<PermissionRoute permission="role:read" />}>
               <Route path="/roles" element={<RolesPage />} />
               <Route path="/roles/:id" element={<RoleDetailPage />} />
             </Route>
-            
+
             {/* Settings - requires system:admin */}
             <Route element={<PermissionRoute permission="system:admin" />}>
-              <Route path="/settings" element={<ComingSoonPage 
-                title="Settings" 
+              <Route path="/settings" element={<ComingSoonPage
+                title="Settings"
                 description="System configuration, preferences, and global settings. This module is restricted to system administrators."
                 icon={<Settings className="w-8 h-8" />}
                 permission="system:admin"
@@ -67,6 +71,15 @@ export function App(): JSX.Element {
 
           {/* Protected routes for Property Management modules - placeholder pages */}
           <Route element={<ProtectedRoute />}>
+            {/* Properties - requires property:read */}
+            <Route element={<PermissionRoute permission="property:read" />}>
+              <Route path="/properties" element={<PropertiesPage />} />
+              <Route path="/properties/create" element={<PropertyCreatePage />} />
+              <Route path="/properties/:id" element={<PropertyDetailPage />} />
+              <Route path="/properties/:id/edit" element={<PropertyEditPage />} />
+
+            </Route>
+
             {/* Landlords - requires landlord:read */}
             <Route element={<PermissionRoute permission="landlord:read" />}>
               <Route path="/landlords" element={<LandlordsPage />} />
@@ -74,51 +87,51 @@ export function App(): JSX.Element {
               <Route path="/landlords/:id" element={<LandlordDetailPage />} />
               <Route path="/landlords/:id/edit" element={<LandlordEditPage />} />
             </Route>
-            
+
             {/* Finance - requires finance:read */}
             <Route element={<PermissionRoute permission="finance:read" />}>
-              <Route path="/finance" element={<ComingSoonPage 
-                title="Finance" 
+              <Route path="/finance" element={<ComingSoonPage
+                title="Finance"
                 description="Financial reporting and accounting. Track income, expenses, generate reports, and manage budgets."
                 icon={<DollarSign className="w-8 h-8" />}
                 permission="finance:read"
               />} />
             </Route>
-            
+
             {/* Maintenance - requires maintenance:read */}
             <Route element={<PermissionRoute permission="maintenance:read" />}>
-              <Route path="/maintenance" element={<ComingSoonPage 
-                title="Maintenance" 
+              <Route path="/maintenance" element={<ComingSoonPage
+                title="Maintenance"
                 description="Maintenance requests and work orders. Submit, track, and manage maintenance tasks across properties."
                 icon={<Wrench className="w-8 h-8" />}
                 permission="maintenance:read"
               />} />
             </Route>
-            
+
             {/* Vacancies & Viewings - requires vacancy:read */}
             <Route element={<PermissionRoute permission="vacancy:read" />}>
-              <Route path="/vacancies" element={<ComingSoonPage 
-                title="Vacancies & Viewings" 
+              <Route path="/vacancies" element={<ComingSoonPage
+                title="Vacancies & Viewings"
                 description="Vacancy management and viewing scheduling. Advertise vacancies, schedule viewings, and track applications."
                 icon={<Eye className="w-8 h-8" />}
                 permission="vacancy:read"
               />} />
             </Route>
-            
+
             {/* Property Listings - requires listing:read */}
             <Route element={<PermissionRoute permission="listing:read" />}>
-              <Route path="/listings" element={<ComingSoonPage 
-                title="Property Listings" 
+              <Route path="/listings" element={<ComingSoonPage
+                title="Property Listings"
                 description="Property listings and marketing. Create and manage property listings for rent or sale."
                 icon={<Home className="w-8 h-8" />}
                 permission="listing:read"
               />} />
             </Route>
-            
+
             {/* Audit Logs - requires audit:read */}
             <Route element={<PermissionRoute permission="audit:read" />}>
-              <Route path="/audit-logs" element={<ComingSoonPage 
-                title="Audit Logs" 
+              <Route path="/audit-logs" element={<ComingSoonPage
+                title="Audit Logs"
                 description="System audit trail and compliance. View detailed logs of all system activities and changes."
                 icon={<ClipboardList className="w-8 h-8" />}
                 permission="audit:read"
