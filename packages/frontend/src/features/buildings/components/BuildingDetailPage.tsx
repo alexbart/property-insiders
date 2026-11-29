@@ -1,3 +1,4 @@
+import { PortfolioPanel } from '@/features/portfolio/PortfolioPanel';
 import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Edit, Trash2, Home, MapPin, Building2 } from 'lucide-react';
@@ -183,6 +184,7 @@ export function BuildingDetailPage() {
           </div>
         </div>
       </Card>
+      <PortfolioPanel kind="occupancy" propertyId={building.propertyId} buildingId={building.id} heading="Building occupancy summary" />
     </div>
   );
 }

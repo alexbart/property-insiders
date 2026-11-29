@@ -1781,12 +1781,484 @@ paths:
         '404': { description: Record not found in scope }
         '409': { description: Booking overlap, unit readiness or invalid lifecycle transition }
 
+  /dashboard/summary:
+    get:
+      operationId: getOperationalDashboard
+      tags: [Portfolio]
+      description: 'Dashboard permission. Administrative, landlord, tenant or unassigned manager view.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string, maxLength: 100 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100000, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [asc, desc] }
+        - name: landlordId
+          in: query
+          schema: { type: string }
+        - name: propertyId
+          in: query
+          schema: { type: string }
+        - name: buildingId
+          in: query
+          schema: { type: string }
+        - name: classification
+          in: query
+          schema: { type: string }
+        - name: county
+          in: query
+          schema: { type: string }
+        - name: subCounty
+          in: query
+          schema: { type: string }
+        - name: propertyStatus
+          in: query
+          schema: { type: string }
+        - name: unitType
+          in: query
+          schema: { type: string }
+        - name: unitStatus
+          in: query
+          schema: { type: string }
+        - name: leaseType
+          in: query
+          schema: { type: string }
+        - name: leaseStatus
+          in: query
+          schema: { type: string }
+        - name: window
+          in: query
+          schema: { type: string, enum: ['7', '30', '60', '90'], default: '30' }
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Scoped report
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DashboardSummary' }
+        '400': { description: Invalid filters or export exceeds limit }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permission or role scope }
+  /me/portfolio:
+    get:
+      operationId: getMyPortfolio
+      tags: [Portfolio]
+      description: 'Current active landlord ownership only.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string, maxLength: 100 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100000, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [asc, desc] }
+        - name: landlordId
+          in: query
+          schema: { type: string }
+        - name: propertyId
+          in: query
+          schema: { type: string }
+        - name: buildingId
+          in: query
+          schema: { type: string }
+        - name: classification
+          in: query
+          schema: { type: string }
+        - name: county
+          in: query
+          schema: { type: string }
+        - name: subCounty
+          in: query
+          schema: { type: string }
+        - name: propertyStatus
+          in: query
+          schema: { type: string }
+        - name: unitType
+          in: query
+          schema: { type: string }
+        - name: unitStatus
+          in: query
+          schema: { type: string }
+        - name: leaseType
+          in: query
+          schema: { type: string }
+        - name: leaseStatus
+          in: query
+          schema: { type: string }
+        - name: window
+          in: query
+          schema: { type: string, enum: ['7', '30', '60', '90'], default: '30' }
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Scoped report
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OwnPortfolio' }
+        '400': { description: Invalid filters or export exceeds limit }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permission or role scope }
+  /me/tenancies:
+    get:
+      operationId: getMyTenancies
+      tags: [Portfolio]
+      description: 'Tenant role and self only. Current effective leases.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100000, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Scoped report
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OwnTenancies' }
+        '400': { description: Invalid filters or export exceeds limit }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permission or role scope }
+  /portfolio/options:
+    get:
+      operationId: listPortfolioOptions
+      tags: [Portfolio]
+      description: 'Portfolio read permission. Scope is applied before options are returned.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string, maxLength: 100 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100000, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [asc, desc] }
+        - name: landlordId
+          in: query
+          schema: { type: string }
+        - name: propertyId
+          in: query
+          schema: { type: string }
+        - name: buildingId
+          in: query
+          schema: { type: string }
+        - name: classification
+          in: query
+          schema: { type: string }
+        - name: county
+          in: query
+          schema: { type: string }
+        - name: subCounty
+          in: query
+          schema: { type: string }
+        - name: propertyStatus
+          in: query
+          schema: { type: string }
+        - name: unitType
+          in: query
+          schema: { type: string }
+        - name: unitStatus
+          in: query
+          schema: { type: string }
+        - name: leaseType
+          in: query
+          schema: { type: string }
+        - name: leaseStatus
+          in: query
+          schema: { type: string }
+        - name: window
+          in: query
+          schema: { type: string, enum: ['7', '30', '60', '90'], default: '30' }
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Scoped report
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PortfolioOptions' }
+        '400': { description: Invalid filters or export exceeds limit }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permission or role scope }
+  /portfolio/{reportType}:
+    get:
+      operationId: getPortfolioReport
+      tags: [Portfolio]
+      description: 'Report-specific permission and resource scope. Data quality is administrator-only.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: reportType
+          in: path
+          required: true
+          schema: { type: string, enum: [properties, landlords, units, occupancy, vacancies, tenants, lease-expiries, rental-projections, ownership-projections, data-quality] }
+        - name: search
+          in: query
+          schema: { type: string, maxLength: 100 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100000, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [asc, desc] }
+        - name: landlordId
+          in: query
+          schema: { type: string }
+        - name: propertyId
+          in: query
+          schema: { type: string }
+        - name: buildingId
+          in: query
+          schema: { type: string }
+        - name: classification
+          in: query
+          schema: { type: string }
+        - name: county
+          in: query
+          schema: { type: string }
+        - name: subCounty
+          in: query
+          schema: { type: string }
+        - name: propertyStatus
+          in: query
+          schema: { type: string }
+        - name: unitType
+          in: query
+          schema: { type: string }
+        - name: unitStatus
+          in: query
+          schema: { type: string }
+        - name: leaseType
+          in: query
+          schema: { type: string }
+        - name: leaseStatus
+          in: query
+          schema: { type: string }
+        - name: window
+          in: query
+          schema: { type: string, enum: ['7', '30', '60', '90'], default: '30' }
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Scoped report
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PortfolioReport' }
+        '400': { description: Invalid filters or export exceeds limit }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permission or role scope }
+  /portfolio/exports/{reportType}:
+    get:
+      operationId: exportPortfolioReport
+      tags: [Portfolio]
+      description: 'Requires export and report-specific permissions. Applies the report scope and filters before exporting. Maximum 5000 rows.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: reportType
+          in: path
+          required: true
+          schema: { type: string, enum: [properties, landlords, units, occupancy, vacancies, tenants, lease-expiries, rental-projections, ownership-projections, data-quality] }
+        - name: search
+          in: query
+          schema: { type: string, maxLength: 100 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100000, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [asc, desc] }
+        - name: landlordId
+          in: query
+          schema: { type: string }
+        - name: propertyId
+          in: query
+          schema: { type: string }
+        - name: buildingId
+          in: query
+          schema: { type: string }
+        - name: classification
+          in: query
+          schema: { type: string }
+        - name: county
+          in: query
+          schema: { type: string }
+        - name: subCounty
+          in: query
+          schema: { type: string }
+        - name: propertyStatus
+          in: query
+          schema: { type: string }
+        - name: unitType
+          in: query
+          schema: { type: string }
+        - name: unitStatus
+          in: query
+          schema: { type: string }
+        - name: leaseType
+          in: query
+          schema: { type: string }
+        - name: leaseStatus
+          in: query
+          schema: { type: string }
+        - name: window
+          in: query
+          schema: { type: string, enum: ['7', '30', '60', '90'], default: '30' }
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Scoped report
+          content:
+            text/csv:
+              schema: { type: string }
+        '400': { description: Invalid filters or export exceeds limit }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permission or role scope }
+
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
   schemas:
+    PortfolioRow:
+      type: object
+      description: Report column values. Decimal KES values are strings. Unavailable ratios are null.
+      additionalProperties: true
+    PortfolioReport:
+      type: object
+      required: [report, rows, columns, total, page, limit, businessDate, generatedAt]
+      properties:
+        report: { type: string }
+        rows: { type: array, items: { $ref: '#/components/schemas/PortfolioRow' } }
+        columns: { type: array, items: { type: string } }
+        total: { type: integer, minimum: 0 }
+        page: { type: integer, minimum: 1 }
+        limit: { type: integer, minimum: 1, maximum: 100 }
+        businessDate: { type: string, format: date }
+        generatedAt: { type: string, format: date-time }
+    PortfolioOptions:
+      type: object
+      properties:
+        properties: { type: array, items: { $ref: '#/components/schemas/PortfolioRow' } }
+        buildings: { type: array, items: { $ref: '#/components/schemas/PortfolioRow' } }
+        landlords: { type: array, items: { $ref: '#/components/schemas/PortfolioRow' } }
+        optionLimit: { type: integer }
+    DashboardSummary:
+      type: object
+      required: [role]
+      description: Operational metrics and activity are role-scoped. Managers without assignments receive an assignment state only.
+      properties:
+        role: { type: string, enum: [ADMIN, PROPERTY_MANAGER, LANDLORD, TENANT] }
+        assignmentConfigured: { type: boolean }
+        metrics: { $ref: '#/components/schemas/PortfolioRow' }
+        expiryBuckets: { $ref: '#/components/schemas/PortfolioRow' }
+        classifications: { type: array, items: { $ref: '#/components/schemas/PortfolioRow' } }
+        recentActivity: { type: array, items: { $ref: '#/components/schemas/PortfolioRow' } }
+        tenancies: { type: array, items: { $ref: '#/components/schemas/OwnTenancy' } }
+        total: { type: integer }
+        page: { type: integer }
+        limit: { type: integer }
+        businessDate: { type: string, format: date }
+        generatedAt: { type: string, format: date-time }
+    OwnPortfolio:
+      type: object
+      properties:
+        metrics: { $ref: '#/components/schemas/PortfolioRow' }
+        expiryBuckets: { $ref: '#/components/schemas/PortfolioRow' }
+        classifications: { type: array, items: { $ref: '#/components/schemas/PortfolioRow' } }
+        properties: { $ref: '#/components/schemas/PortfolioReport' }
+        ownership: { $ref: '#/components/schemas/PortfolioReport' }
+        businessDate: { type: string, format: date }
+        generatedAt: { type: string, format: date-time }
+    OwnTenancies:
+      type: object
+      properties:
+        tenancies: { type: array, items: { $ref: '#/components/schemas/OwnTenancy' } }
+        total: { type: integer }
+        page: { type: integer }
+        limit: { type: integer }
+        businessDate: { type: string, format: date }
+        generatedAt: { type: string, format: date-time }
+        managementContact: { type: string, nullable: true }
+    OwnTenancy:
+      type: object
+      properties:
+        id: { type: string }
+        reference: { type: string }
+        status: { $ref: '#/components/schemas/LeaseStatus' }
+        leaseType: { $ref: '#/components/schemas/LeaseType' }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date, nullable: true }
+        monthlyRent: { type: string }
+        depositAmount: { type: string }
+        rentDueDay: { type: integer }
+        unit:
+          type: object
+          properties:
+            reference: { type: string }
+            property:
+              type: object
+              properties:
+                name: { type: string }
+            building:
+              type: object
+              nullable: true
+              properties:
+                name: { type: string }
     LeaseStatus:
       type: string
       enum: [DRAFT, SCHEDULED, ACTIVE, EXPIRED, TERMINATED, CANCELLED]

@@ -1,3 +1,4 @@
+import { PortfolioPanel } from '@/features/portfolio/PortfolioPanel';
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -289,6 +290,7 @@ export function LandlordDetailPage(): JSX.Element {
         variant={newStatus === 'ACTIVE' ? 'primary' : 'danger'}
         loading={updatingStatus}
       />
+      <PortfolioPanel kind="ownership-projections" landlordId={landlord.id} heading="Owned properties and gross projections" />
     </div>
   );
 }
