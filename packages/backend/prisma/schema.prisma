@@ -23,6 +23,16 @@ enum UserStatus {
   PENDING
 }
 
+enum LandlordType {
+  INDIVIDUAL
+  CORPORATE
+}
+
+enum LandlordStatus {
+  ACTIVE
+  INACTIVE
+}
+
 model AuditLog {
   id        String   @id @default(cuid())
   requestId String
@@ -45,18 +55,21 @@ model AuditLog {
 }
 
 model User {
-  id            String     @id @default(cuid())
-  supabaseId    String     @unique @map("supabase_id")
-  email         String     @unique
-  fullName      String?    @map("full_name")
-  avatarUrl     String?    @map("avatar_url")
-  phone         String?
-  status        UserStatus @default(ACTIVE)
-  lastLoginAt   DateTime?  @map("last_login_at")
-  createdAt     DateTime   @default(now()) @map("created_at")
-  updatedAt     DateTime   @updatedAt @map("updated_at")
+  id                    String       @id @default(cuid())
+  supabaseId            String       @unique @map("supabase_id")
+  email                 String       @unique
+  fullName              String?      @map("full_name")
+  avatarUrl             String?      @map("avatar_url")
+  phone                 String?
+  status                UserStatus   @default(ACTIVE)
+  lastLoginAt           DateTime?    @map("last_login_at")
+  createdAt             DateTime     @default(now()) @map("created_at")
+  updatedAt             DateTime     @updatedAt @map("updated_at")
 
-  userRoles     UserRole[]
+  userRoles             UserRole[]
+  landlord              Landlord?
+  createdLandlords      Landlord[]          @relation("LandlordCreatedBy")
+  updatedLandlords      Landlord[]          @relation("LandlordUpdatedBy")
 
   @@index([supabaseId])
   @@index([email])
@@ -123,4 +136,38 @@ model RolePermission {
   @@index([roleId])
   @@index([permissionId])
   @@map("role_permissions")
+}
+
+model Landlord {
+  id              String        @id @default(cuid())
+  type            LandlordType
+  name            String
+  email           String?       @unique
+  phone           String?
+  identification  String?       @unique
+  registrationNo  String?       @unique @map("registration_no")
+  addressLine1    String?       @map("address_line1")
+  addressLine2    String?       @map("address_line2")
+  city            String?
+  county          String?
+  postalCode      String?       @map("postal_code")
+  country         String?       @default("Kenya")
+  notes           String?
+  status          LandlordStatus @default(ACTIVE)
+  userId          String?       @unique @map("user_id")
+  createdBy       String?       @map("created_by")
+  updatedBy       String?       @map("updated_by")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  user            User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdByUser   User?         @relation("LandlordCreatedBy", fields: [createdBy], references: [id], onDelete: SetNull)
+  updatedByUser   User?         @relation("LandlordUpdatedBy", fields: [updatedBy], references: [id], onDelete: SetNull)
+
+  @@index([type])
+  @@index([status])
+  @@index([email])
+  @@index([identification])
+  @@index([registrationNo])
+  @@map("landlords")
 }

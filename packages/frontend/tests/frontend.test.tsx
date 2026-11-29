@@ -63,7 +63,7 @@ describe('UI Components', () => {
 
     it('applies variant classes', () => {
       render(<Card variant="outlined">Outlined</Card>);
-      expect(screen.getByText('Outlined').parentElement).toHaveClass('border-2');
+      expect(screen.getByText('Outlined')).toHaveClass('border-2');
     });
   });
 
@@ -198,6 +198,10 @@ describe('ConfirmModal', () => {
   });
 });
 
+vi.mock('@/features/auth/AuthContext', () => ({
+  useAuth: () => ({ hasPermission: () => true }),
+}));
+
 describe('HealthPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -208,7 +212,7 @@ describe('HealthPage', () => {
     mockFetchReadiness.mockImplementation(() => new Promise(() => {}));
 
     renderWithRouter(<HealthPage />);
-    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeDisabled();
   });
 
   it('displays health data when loaded', async () => {
@@ -228,12 +232,12 @@ describe('HealthPage', () => {
     renderWithRouter(<HealthPage />);
 
     await waitFor(() => {
-      expect(screen.getByText('System Health')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
     });
 
     expect(screen.getByText('Liveness Probe')).toBeInTheDocument();
     expect(screen.getByText('Readiness Probe')).toBeInTheDocument();
-    expect(screen.getByText('OK')).toBeInTheDocument();
+    expect(screen.getAllByText('OK')).toHaveLength(3);
   });
 
   it('shows error state on fetch failure', async () => {
@@ -243,7 +247,7 @@ describe('HealthPage', () => {
     renderWithRouter(<HealthPage />);
 
     await waitFor(() => {
-      expect(screen.getByText('Error Loading Health Data')).toBeInTheDocument();
+      expect(screen.getByRole('alert')).toHaveTextContent('Network error');
     });
   });
 });

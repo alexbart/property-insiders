@@ -10,3 +10,7 @@ export * from './roles/role-service';
 export * from './roles/role-controller';
 export * from './roles/role-routes';
 export * from './roles/role-schemas';
+export * from './landlords/landlord-service';
+export * from './landlords/landlord-controller';
+export * from './landlords/landlord-routes';
+export * from './landlords/landlord-schemas';

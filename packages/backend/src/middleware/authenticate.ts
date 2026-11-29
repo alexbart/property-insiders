@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { UnauthorizedError } from './error-handler';
+import { prisma } from '@lib/prisma';
 
 /// <reference path="../types/express.d.ts" />
 
@@ -48,8 +49,16 @@ export async function authenticate(
       throw new UnauthorizedError('Invalid or expired token');
     }
 
+    const appUser = await prisma.user.findUnique({
+      where: { supabaseId: user.id },
+      select: { id: true, status: true },
+    });
+    if (!appUser || appUser.status !== 'ACTIVE') {
+      throw new UnauthorizedError('Application account is unavailable');
+    }
+
     req.user = {
-      id: user.id,
+      id: appUser.id,
       email: user.email ?? '',
       supabaseId: user.id,
     };

@@ -15,7 +15,11 @@ import { DashboardPage } from '@/features/dashboard/DashboardPage';
 import { ForbiddenPage } from '@/pages/ForbiddenPage';
 import { NotFoundPage } from '@/components/ui/NotFoundPage';
 import { ComingSoonPage } from '@/pages/ComingSoonPage';
-import { Building2, Users, User, FileText, DollarSign, Wrench, Eye, Home, ClipboardList, Settings } from 'lucide-react';
+import { DollarSign, Wrench, Eye, Home, ClipboardList, Settings } from 'lucide-react';
+import { LandlordsPage } from '@/features/landlords/LandlordsPage';
+import { LandlordDetailPage } from '@/features/landlords/LandlordDetailPage';
+import { LandlordCreatePage } from '@/features/landlords/LandlordCreatePage';
+import { LandlordEditPage } from '@/features/landlords/LandlordEditPage';
 
 export function App(): JSX.Element {
   return (
@@ -63,44 +67,12 @@ export function App(): JSX.Element {
 
           {/* Protected routes for Property Management modules - placeholder pages */}
           <Route element={<ProtectedRoute />}>
-            {/* Property Portfolio - requires property:read */}
-            <Route element={<PermissionRoute permission="property:read" />}>
-              <Route path="/properties" element={<ComingSoonPage 
-                title="Property Portfolio" 
-                description="Manage your property portfolio and assets. View property details, track valuations, and manage property documents."
-                icon={<Building2 className="w-8 h-8" />}
-                permission="property:read"
-              />} />
-            </Route>
-            
             {/* Landlords - requires landlord:read */}
             <Route element={<PermissionRoute permission="landlord:read" />}>
-              <Route path="/landlords" element={<ComingSoonPage 
-                title="Landlords" 
-                description="Landlord management and communications. Track landlord details, contracts, and correspondence."
-                icon={<Users className="w-8 h-8" />}
-                permission="landlord:read"
-              />} />
-            </Route>
-            
-            {/* Tenants - requires tenant:read */}
-            <Route element={<PermissionRoute permission="tenant:read" />}>
-              <Route path="/tenants" element={<ComingSoonPage 
-                title="Tenants" 
-                description="Tenant management and lease tracking. View tenant profiles, lease information, and communication history."
-                icon={<User className="w-8 h-8" />}
-                permission="tenant:read"
-              />} />
-            </Route>
-            
-            {/* Leases - requires lease:read */}
-            <Route element={<PermissionRoute permission="lease:read" />}>
-              <Route path="/leases" element={<ComingSoonPage 
-                title="Leases" 
-                description="Lease agreements and renewals. Manage lease terms, track expirations, and handle renewals."
-                icon={<FileText className="w-8 h-8" />}
-                permission="lease:read"
-              />} />
+              <Route path="/landlords" element={<LandlordsPage />} />
+              <Route path="/landlords/create" element={<LandlordCreatePage />} />
+              <Route path="/landlords/:id" element={<LandlordDetailPage />} />
+              <Route path="/landlords/:id/edit" element={<LandlordEditPage />} />
             </Route>
             
             {/* Finance - requires finance:read */}

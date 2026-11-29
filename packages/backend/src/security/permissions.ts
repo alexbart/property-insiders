@@ -21,6 +21,19 @@ export enum Permission {
   ROLE_ASSIGN_PERMISSIONS = 'role:assign_permissions',
   ROLE_REVOKE_PERMISSIONS = 'role:revoke_permissions',
 
+  // Landlord management
+  LANDLORD_CREATE = 'landlord:create',
+  LANDLORD_READ = 'landlord:read',
+  LANDLORD_UPDATE = 'landlord:update',
+  LANDLORD_DELETE = 'landlord:delete',
+  LANDLORD_LIST = 'landlord:list',
+  LANDLORD_MANAGE = 'landlord:manage',
+
+
+
+
+
+
   // Authentication
   AUTH_LOGIN = 'auth:login',
   AUTH_LOGOUT = 'auth:logout',
@@ -63,6 +76,12 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     Permission.ROLE_LIST,
     Permission.ROLE_ASSIGN_PERMISSIONS,
     Permission.ROLE_REVOKE_PERMISSIONS,
+    Permission.LANDLORD_CREATE,
+    Permission.LANDLORD_READ,
+    Permission.LANDLORD_UPDATE,
+    Permission.LANDLORD_DELETE,
+    Permission.LANDLORD_LIST,
+    Permission.LANDLORD_MANAGE,
     Permission.AUTH_LOGIN,
     Permission.AUTH_LOGOUT,
     Permission.AUTH_ME,
@@ -75,6 +94,10 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     Permission.USER_READ,
     Permission.USER_LIST,
     Permission.USER_UPDATE,
+    Permission.LANDLORD_CREATE,
+    Permission.LANDLORD_READ,
+    Permission.LANDLORD_UPDATE,
+    Permission.LANDLORD_LIST,
     Permission.AUTH_LOGIN,
     Permission.AUTH_LOGOUT,
     Permission.AUTH_ME,

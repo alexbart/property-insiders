@@ -101,7 +101,306 @@ paths:
                   timestamp:
                     type: string
                     format: date-time
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '400': { description: Invalid request }
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      security:
+        - bearerAuth: []
+      responses:
+        '204': { description: Successful operation }
+        '401': { description: Authentication required }
+        '400': { description: Invalid request }
+  /auth/me:
+    get:
+      operationId: me
+      tags: [auth]
+      security:
+        - bearerAuth: []
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+  /auth/password/recovery:
+    post:
+      operationId: passwordRecovery
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '400': { description: Invalid request }
+  /landlords:
+    get:
+      operationId: listLandlords
+      tags: [landlords]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: LANDLORD_LIST'
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+    post:
+      operationId: createLandlord
+      tags: [landlords]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: LANDLORD_CREATE'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '201': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+  /landlords/{id}:
+    get:
+      operationId: getLandlord
+      tags: [landlords]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: LANDLORD_READ'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '404': { description: Resource not found }
+    patch:
+      operationId: updateLandlord
+      tags: [landlords]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: LANDLORD_UPDATE'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /landlords/{id}/status:
+    patch:
+      operationId: updateLandlordStatus
+      tags: [landlords]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: LANDLORD_MANAGE'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /roles:
+    get:
+      operationId: listRoles
+      tags: [roles]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: ROLE_LIST'
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+  /roles/{id}:
+    get:
+      operationId: getRole
+      tags: [roles]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: ROLE_READ'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '404': { description: Resource not found }
+  /roles/{id}/permissions:
+    put:
+      operationId: assignPermissions
+      tags: [roles]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: ROLE_ASSIGN_PERMISSIONS, ROLE_REVOKE_PERMISSIONS'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /users:
+    get:
+      operationId: listUsers
+      tags: [users]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: USER_LIST'
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+    post:
+      operationId: createUser
+      tags: [users]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: USER_CREATE'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '201': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+  /users/{id}:
+    get:
+      operationId: getUser
+      tags: [users]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: USER_READ'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '404': { description: Resource not found }
+    patch:
+      operationId: updateUser
+      tags: [users]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: USER_UPDATE'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /users/{id}/status:
+    patch:
+      operationId: updateUserStatus
+      tags: [users]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: USER_ACTIVATE, USER_DEACTIVATE'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /users/{id}/roles:
+    put:
+      operationId: assignRoles
+      tags: [users]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: USER_ASSIGN_ROLES, USER_REVOKE_ROLES'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
   schemas:
     Error:
       type: object
