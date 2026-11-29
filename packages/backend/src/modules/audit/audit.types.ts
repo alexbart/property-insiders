@@ -44,6 +44,7 @@ const sensitiveKeys = [
   'cvv',
   'ssn',
   'nationalid',
+  'identificationnumber',
 ];
 
 function redactValues(values: Record<string, unknown> | undefined): Record<string, unknown> | undefined {

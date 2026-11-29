@@ -1,5 +1,25 @@
 # API Documentation Guide
 
+## Tenant management
+
+The tenant API uses the configured API prefix. The application default is
+`/api/v1`, and environments configured with `/api` use the same tenant routes.
+See the OpenAPI reference for body fields, pagination, sorting, and error responses.
+
+- Administrators can register, view, update, and archive tenant records.
+- Registration never creates a portal account. An administrator can link an
+  existing active account separately. A user can link to one tenant.
+- A linked user can read their own limited profile at `GET /tenants/me`.
+  Staff directory and document routes require an administrator. Landlords and
+  property managers receive no tenant directory access without a defined scope.
+- Identification details are excluded from the directory and portal responses.
+  Identification numbers are compared within document type and issuing country.
+  Administrators may search for an exact identification number without exposing it
+  in the resulting directory records.
+- Document operations register and remove metadata for existing private objects.
+  Upload, download and signed links require a configured private storage provider.
+  The API does not return raw storage keys.
+
 ## Overview
 
 Property Insiders API documentation is built with OpenAPI 3.0 specification and served via Swagger UI. The documentation is generated from a YAML source file and kept in sync with the implementation.

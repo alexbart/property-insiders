@@ -33,6 +33,12 @@ import { UnitDetailPage } from '@/features/units/components/UnitDetailPage';
 import { UnitCreatePage } from '@/features/units/components/UnitCreatePage';
 import { UnitEditPage } from '@/features/units/components/UnitEditPage';
 
+import { TenantsPage } from '@/features/tenants/components/TenantsPage';
+import { TenantDetailPage } from '@/features/tenants/components/TenantDetailPage';
+import { TenantCreatePage } from '@/features/tenants/components/TenantCreatePage';
+import { TenantEditPage } from '@/features/tenants/components/TenantEditPage';
+import { OwnTenantPage } from '@/features/tenants/components/OwnTenantPage';
+
 export function App(): JSX.Element {
   return (
     <AuthProvider>
@@ -109,6 +115,15 @@ export function App(): JSX.Element {
               <Route path="/landlords/create" element={<LandlordCreatePage />} />
               <Route path="/landlords/:id" element={<LandlordDetailPage />} />
               <Route path="/landlords/:id/edit" element={<LandlordEditPage />} />
+            </Route>
+
+            {/* Tenants - requires tenant:read */}
+            <Route path="/tenants/me" element={<OwnTenantPage />} />
+            <Route element={<PermissionRoute permission="tenant:read" role="ADMIN" />}>
+              <Route path="/tenants" element={<TenantsPage />} />
+              <Route path="/tenants/create" element={<TenantCreatePage />} />
+              <Route path="/tenants/:id" element={<TenantDetailPage />} />
+              <Route path="/tenants/:id/edit" element={<TenantEditPage />} />
             </Route>
 
             {/* Finance - requires finance:read */}

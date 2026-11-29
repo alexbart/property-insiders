@@ -131,6 +131,7 @@ model User {
 
   userRoles             UserRole[]
   landlord              Landlord?
+  tenant                Tenant?
   createdLandlords      Landlord[]          @relation("LandlordCreatedBy")
   updatedLandlords      Landlord[]          @relation("LandlordUpdatedBy")
   createdProperties     Property[]          @relation("PropertyCreatedBy")
@@ -359,6 +360,102 @@ model Building {
   @@index([propertyId])
   @@index([status])
   @@map("buildings")
+}
+
+enum TenantStatus {
+  ACTIVE
+  INACTIVE
+  BLACKLISTED
+  ARCHIVED
+}
+
+enum IdentificationType {
+  NATIONAL_ID
+  PASSPORT
+  ALIEN_ID
+  OTHER
+}
+
+enum TenantDocumentType {
+  NATIONAL_ID
+  PASSPORT
+  EMPLOYMENT_DOCUMENT
+  GUARANTOR_DOCUMENT
+  OTHER
+}
+
+model Tenant {
+  id                        String              @id @default(cuid())
+  reference                 String              @unique
+  firstName                 String              @map("first_name")
+  middleName                String?             @map("middle_name")
+  lastName                  String              @map("last_name")
+  email                     String?
+  phoneNumber               String              @map("phone_number")
+  alternativePhone          String?             @map("alternative_phone")
+
+  identificationType        IdentificationType? @map("identification_type")
+  identificationNumber      String?             @map("identification_number")
+  identificationCountry     String?             @map("identification_country")
+
+  dateOfBirth               DateTime?           @map("date_of_birth")
+  occupation                String?
+  employer                  String?
+
+  postalAddress             String?             @map("postal_address")
+  physicalAddress           String?             @map("physical_address")
+
+  emergencyContactName      String?             @map("emergency_contact_name")
+  emergencyContactPhone     String?             @map("emergency_contact_phone")
+  emergencyContactRelationship String?         @map("emergency_contact_relationship")
+
+  nextOfKinName             String?             @map("next_of_kin_name")
+  nextOfKinPhone            String?             @map("next_of_kin_phone")
+  nextOfKinRelationship     String?             @map("next_of_kin_relationship")
+
+  notes                     String?
+  status                    TenantStatus        @default(ACTIVE)
+
+  userId                    String?             @unique @map("user_id")
+
+  createdBy                 String?             @map("created_by")
+  updatedBy                 String?             @map("updated_by")
+  createdAt                 DateTime            @default(now()) @map("created_at")
+  updatedAt                 DateTime            @updatedAt @map("updated_at")
+
+  user                      User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+  documents                 TenantDocument[]
+
+  @@index([firstName, lastName])
+  @@index([phoneNumber])
+  @@index([email])
+  @@index([status])
+  @@unique([identificationType, identificationCountry, identificationNumber], map: "tenants_identification_scope_key")
+  @@map("tenants")
+}
+
+model TenantDocument {
+  id            String             @id @default(cuid())
+  tenantId      String             @map("tenant_id")
+  documentType  TenantDocumentType @map("document_type")
+  fileName      String             @map("file_name")
+  storageKey    String             @map("storage_key")
+  contentType   String             @map("content_type")
+  sizeBytes     Int                @map("size_bytes")
+  uploadedBy    String?            @map("uploaded_by")
+  createdAt     DateTime           @default(now()) @map("created_at")
+
+  tenant        Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId])
+  @@map("tenant_documents")
+}
+
+model TenantReferenceCounter {
+  year  Int @id
+  value Int
+
+  @@map("tenant_reference_counters")
 }
 
 model Unit {

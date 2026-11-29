@@ -22,8 +22,8 @@ export function ProtectedRoute(): JSX.Element {
   return <Outlet />;
 }
 
-export function PermissionRoute({ permission }: { permission: string }): JSX.Element {
-  const { hasPermission, isAuthenticated, loading } = useAuth();
+export function PermissionRoute({ permission, role }: { permission: string; role?: string }): JSX.Element {
+  const { hasPermission, hasRole, isAuthenticated, loading } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -38,7 +38,7 @@ export function PermissionRoute({ permission }: { permission: string }): JSX.Ele
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  if (!hasPermission(permission)) {
+  if (!hasPermission(permission) || (role && !hasRole(role))) {
     return <ForbiddenPage />;
   }
 

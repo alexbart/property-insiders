@@ -61,6 +61,15 @@ export enum Permission {
   UNIT_MANAGE = 'unit:manage',
 
 
+  TENANT_CREATE = 'tenant:create',
+  TENANT_READ = 'tenant:read',
+  TENANT_UPDATE = 'tenant:update',
+  TENANT_DELETE = 'tenant:delete',
+  TENANT_LIST = 'tenant:list',
+  TENANT_MANAGE = 'tenant:manage',
+  TENANT_DOCUMENT_READ = 'tenant_document:read',
+  TENANT_DOCUMENT_MANAGE = 'tenant_document:manage',
+
   // Authentication
   AUTH_LOGIN = 'auth:login',
   AUTH_LOGOUT = 'auth:logout',
@@ -132,6 +141,14 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     Permission.UNIT_DELETE,
     Permission.UNIT_LIST,
     Permission.UNIT_MANAGE,
+    Permission.TENANT_CREATE,
+    Permission.TENANT_READ,
+    Permission.TENANT_UPDATE,
+    Permission.TENANT_DELETE,
+    Permission.TENANT_LIST,
+    Permission.TENANT_MANAGE,
+    Permission.TENANT_DOCUMENT_READ,
+    Permission.TENANT_DOCUMENT_MANAGE,
     Permission.AUTH_LOGIN,
     Permission.AUTH_LOGOUT,
     Permission.AUTH_ME,
