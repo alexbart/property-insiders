@@ -101,8 +101,1186 @@ paths:
                   timestamp:
                     type: string
                     format: date-time
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '400': { description: Invalid request }
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      security:
+        - bearerAuth: []
+      responses:
+        '204': { description: Successful operation }
+        '401': { description: Authentication required }
+        '400': { description: Invalid request }
+  /auth/me:
+    get:
+      operationId: me
+      tags: [auth]
+      security:
+        - bearerAuth: []
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+  /auth/password/recovery:
+    post:
+      operationId: passwordRecovery
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '400': { description: Invalid request }
+  /landlords:
+    get:
+      operationId: listLandlords
+      tags: [landlords]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: LANDLORD_LIST'
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+    post:
+      operationId: createLandlord
+      tags: [landlords]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: LANDLORD_CREATE'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '201': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+  /landlords/{id}:
+    get:
+      operationId: getLandlord
+      tags: [landlords]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: LANDLORD_READ'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '404': { description: Resource not found }
+    patch:
+      operationId: updateLandlord
+      tags: [landlords]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: LANDLORD_UPDATE'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /landlords/{id}/status:
+    patch:
+      operationId: updateLandlordStatus
+      tags: [landlords]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: LANDLORD_MANAGE'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /properties:
+    get:
+      operationId: listProperties
+      tags: [properties]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: PROPERTY_LIST'
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+    post:
+      operationId: createProperty
+      tags: [properties]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: PROPERTY_CREATE'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '201': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+  /properties/{id}:
+    get:
+      operationId: getProperty
+      tags: [properties]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: PROPERTY_READ'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '404': { description: Resource not found }
+    patch:
+      operationId: updateProperty
+      tags: [properties]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: PROPERTY_UPDATE'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /properties/{id}/status:
+    patch:
+      operationId: updatePropertyStatus
+      tags: [properties]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: PROPERTY_MANAGE'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /properties/{id}/owners:
+    get:
+      operationId: listOwnershipShares
+      tags: [properties]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: OWNERSHIP_LIST'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '404': { description: Resource not found }
+    post:
+      operationId: addOwnershipShare
+      tags: [properties]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: OWNERSHIP_CREATE'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '201': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /properties/{id}/owners/{ownershipId}:
+    patch:
+      operationId: updateOwnershipShare
+      tags: [properties]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: OWNERSHIP_UPDATE'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: ownershipId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /properties/{id}/owners/{ownershipId}/end:
+    patch:
+      operationId: endOwnershipShare
+      tags: [properties]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: OWNERSHIP_DELETE'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: ownershipId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /roles:
+    get:
+      operationId: listRoles
+      tags: [roles]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: ROLE_LIST'
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+  /roles/{id}:
+    get:
+      operationId: getRole
+      tags: [roles]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: ROLE_READ'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '404': { description: Resource not found }
+  /roles/{id}/permissions:
+    put:
+      operationId: assignPermissions
+      tags: [roles]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: ROLE_ASSIGN_PERMISSIONS, ROLE_REVOKE_PERMISSIONS'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /properties/{propertyId}/buildings:
+    get:
+      operationId: listBuildings
+      tags: [buildings]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: BUILDING_LIST'
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '404': { description: Resource not found }
+    post:
+      operationId: createBuilding
+      tags: [buildings]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: BUILDING_CREATE'
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '201': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /properties/buildings/{id}:
+    get:
+      operationId: getBuilding
+      tags: [buildings]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: BUILDING_READ'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '404': { description: Resource not found }
+    patch:
+      operationId: updateBuilding
+      tags: [buildings]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: BUILDING_UPDATE'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /properties/buildings/{id}/status:
+    patch:
+      operationId: updateBuildingStatus
+      tags: [buildings]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: BUILDING_MANAGE'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /users:
+    get:
+      operationId: listUsers
+      tags: [users]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: USER_LIST'
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+    post:
+      operationId: createUser
+      tags: [users]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: USER_CREATE'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '201': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+  /users/{id}:
+    get:
+      operationId: getUser
+      tags: [users]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: USER_READ'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '404': { description: Resource not found }
+    patch:
+      operationId: updateUser
+      tags: [users]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: USER_UPDATE'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /users/{id}/status:
+    patch:
+      operationId: updateUserStatus
+      tags: [users]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: USER_ACTIVATE, USER_DEACTIVATE'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /users/{id}/roles:
+    put:
+      operationId: assignRoles
+      tags: [users]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: USER_ASSIGN_ROLES, USER_REVOKE_ROLES'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /properties/{propertyId}/units:
+    get:
+      operationId: listUnits
+      tags: [units]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: UNIT_LIST'
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '404': { description: Resource not found }
+    post:
+      operationId: createUnit
+      tags: [units]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: UNIT_CREATE'
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '201': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /properties/units/{id}:
+    get:
+      operationId: getUnit
+      tags: [units]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: UNIT_READ'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '404': { description: Resource not found }
+    patch:
+      operationId: updateUnit
+      tags: [units]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: UNIT_UPDATE'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /properties/units/{id}/status:
+    patch:
+      operationId: updateUnitStatus
+      tags: [units]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: UNIT_MANAGE'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '400': { description: Invalid request }
+        '404': { description: Resource not found }
+  /buildings/{buildingId}/units:
+    get:
+      operationId: listUnitsByBuilding
+      tags: [units]
+      security:
+        - bearerAuth: []
+      description: 'Required permissions: UNIT_LIST'
+      parameters:
+        - name: buildingId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Successful operation }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permissions }
+        '404': { description: Resource not found }
+
+  /tenants/me:
+    get:
+      operationId: getOwnTenant
+      summary: Own linked profile
+      tags: [Tenants]
+      description: 'Returns only the profile linked to the authenticated user.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TenantOwnProfile' }
+        '401': { description: Authentication required }
+        '404': { description: Tenant or related record not found }
+  /tenants:
+    get:
+      operationId: listTenants
+      summary: Tenant directory
+      tags: [Tenants]
+      description: 'Requires ADMIN and tenant:list.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100000, default: 1 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: search
+          in: query
+          required: false
+          schema: { type: string, maxLength: 100 }
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/TenantStatus' }
+        - name: identificationType
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/TenantIdentificationType' }
+        - name: sort
+          in: query
+          required: false
+          schema: { type: string, enum: [newest, name], default: newest }
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TenantDirectory' }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient access }
+        '400': { description: Invalid request }
+    post:
+      operationId: createTenant
+      summary: Register a tenant
+      tags: [Tenants]
+      description: 'Requires ADMIN and tenant:create.'
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TenantCreate' }
+      responses:
+        '201':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TenantDetail' }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient access }
+        '400': { description: Invalid request }
+        '409': { description: Conflicting record or account association }
+  /tenants/{id}:
+    get:
+      operationId: getTenant
+      summary: Full tenant profile
+      tags: [Tenants]
+      description: 'Requires ADMIN and tenant:read.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TenantDetail' }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient access }
+        '404': { description: Tenant or related record not found }
+    patch:
+      operationId: updateTenant
+      summary: Update tenant details
+      tags: [Tenants]
+      description: 'Requires ADMIN and tenant:update.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TenantUpdate' }
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TenantDetail' }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient access }
+        '400': { description: Invalid request }
+        '404': { description: Tenant or related record not found }
+        '409': { description: Conflicting record or account association }
+  /tenants/{id}/status:
+    patch:
+      operationId: updateTenantStatus
+      summary: Change status or archive
+      tags: [Tenants]
+      description: 'Requires ADMIN and tenant:manage.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TenantStatusChange' }
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TenantDetail' }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient access }
+        '400': { description: Invalid request }
+        '404': { description: Tenant or related record not found }
+        '409': { description: Conflicting record or account association }
+  /tenants/{id}/documents:
+    get:
+      operationId: listTenantDocuments
+      summary: Document metadata
+      tags: [Tenants]
+      description: 'Requires ADMIN and tenant_document:read.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100000, default: 1 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TenantDocumentList' }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient access }
+        '400': { description: Invalid request }
+        '404': { description: Tenant or related record not found }
+    post:
+      operationId: createTenantDocument
+      summary: Register metadata for an existing file
+      tags: [Tenants]
+      description: 'Requires ADMIN and tenant_document:manage.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TenantDocumentCreate' }
+      responses:
+        '201':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TenantDocument' }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient access }
+        '400': { description: Invalid request }
+        '404': { description: Tenant or related record not found }
+        '409': { description: Conflicting record or account association }
+  /tenants/{id}/documents/{documentId}:
+    delete:
+      operationId: deleteTenantDocument
+      summary: Remove document metadata
+      tags: [Tenants]
+      description: 'Requires ADMIN and tenant_document:manage.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: documentId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '204':
+          description: Successful operation
+        '401': { description: Authentication required }
+        '403': { description: Insufficient access }
+        '404': { description: Tenant or related record not found }
+        '409': { description: Conflicting record or account association }
+  /tenants/{id}/link-account:
+    post:
+      operationId: linkTenantAccount
+      summary: Link an active user
+      tags: [Tenants]
+      description: 'Requires ADMIN and tenant:manage.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TenantAccountLink' }
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TenantDetail' }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient access }
+        '400': { description: Invalid request }
+        '404': { description: Tenant or related record not found }
+        '409': { description: Conflicting record or account association }
+    delete:
+      operationId: unlinkTenantAccount
+      summary: Unlink the current user
+      tags: [Tenants]
+      description: 'Requires ADMIN and tenant:manage.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TenantDetail' }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient access }
+        '404': { description: Tenant or related record not found }
+        '409': { description: Conflicting record or account association }
+  /tenants/{id}/audit:
+    get:
+      operationId: listTenantHistory
+      summary: Read redacted tenant event history
+      tags: [Tenants]
+      description: 'Requires ADMIN and tenant:read and audit:read.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TenantHistory' }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient access }
+        '404': { description: Tenant or related record not found }
+
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
   schemas:
+    TenantStatus:
+      type: string
+      enum: [ACTIVE, INACTIVE, BLACKLISTED, ARCHIVED]
+    TenantIdentificationType:
+      type: string
+      enum: [NATIONAL_ID, PASSPORT, ALIEN_ID, OTHER]
+    TenantCreate:
+      type: object
+      required: [firstName, lastName, phoneNumber]
+      properties:
+        firstName: { type: string, minLength: 1, maxLength: 100 }
+        lastName: { type: string, minLength: 1, maxLength: 100 }
+        phoneNumber: { type: string, minLength: 8, maxLength: 24 }
+        email: { type: string, format: email, nullable: true }
+        identificationType: { type: string, nullable: true, enum: [NATIONAL_ID, PASSPORT, ALIEN_ID, OTHER, null] }
+        identificationCountry: { type: string, minLength: 2, maxLength: 2, nullable: true }
+        dateOfBirth: { type: string, format: date-time, nullable: true }
+        middleName: { type: string, maxLength: 100, nullable: true }
+        occupation: { type: string, maxLength: 100, nullable: true }
+        employer: { type: string, maxLength: 100, nullable: true }
+        emergencyContactName: { type: string, maxLength: 100, nullable: true }
+        nextOfKinName: { type: string, maxLength: 100, nullable: true }
+        identificationNumber: { type: string, maxLength: 50, nullable: true }
+        emergencyContactRelationship: { type: string, maxLength: 50, nullable: true }
+        nextOfKinRelationship: { type: string, maxLength: 50, nullable: true }
+        alternativePhone: { type: string, maxLength: 24, nullable: true }
+        emergencyContactPhone: { type: string, maxLength: 24, nullable: true }
+        nextOfKinPhone: { type: string, maxLength: 24, nullable: true }
+        postalAddress: { type: string, maxLength: 255, nullable: true }
+        physicalAddress: { type: string, maxLength: 255, nullable: true }
+        notes: { type: string, maxLength: 1000, nullable: true }
+    TenantUpdate:
+      type: object
+      properties:
+        firstName: { type: string, minLength: 1, maxLength: 100 }
+        lastName: { type: string, minLength: 1, maxLength: 100 }
+        phoneNumber: { type: string, minLength: 8, maxLength: 24 }
+        email: { type: string, format: email, nullable: true }
+        identificationType: { type: string, nullable: true, enum: [NATIONAL_ID, PASSPORT, ALIEN_ID, OTHER, null] }
+        identificationCountry: { type: string, minLength: 2, maxLength: 2, nullable: true }
+        dateOfBirth: { type: string, format: date-time, nullable: true }
+        middleName: { type: string, maxLength: 100, nullable: true }
+        occupation: { type: string, maxLength: 100, nullable: true }
+        employer: { type: string, maxLength: 100, nullable: true }
+        emergencyContactName: { type: string, maxLength: 100, nullable: true }
+        nextOfKinName: { type: string, maxLength: 100, nullable: true }
+        identificationNumber: { type: string, maxLength: 50, nullable: true }
+        emergencyContactRelationship: { type: string, maxLength: 50, nullable: true }
+        nextOfKinRelationship: { type: string, maxLength: 50, nullable: true }
+        alternativePhone: { type: string, maxLength: 24, nullable: true }
+        emergencyContactPhone: { type: string, maxLength: 24, nullable: true }
+        nextOfKinPhone: { type: string, maxLength: 24, nullable: true }
+        postalAddress: { type: string, maxLength: 255, nullable: true }
+        physicalAddress: { type: string, maxLength: 255, nullable: true }
+        notes: { type: string, maxLength: 1000, nullable: true }
+    TenantStatusChange:
+      type: object
+      required: [status]
+      properties:
+        status: { $ref: '#/components/schemas/TenantStatus' }
+    TenantAccountLink:
+      type: object
+      required: [userId]
+      properties:
+        userId: { type: string }
+    TenantDocumentCreate:
+      type: object
+      required: [documentType, fileName, contentType, sizeBytes, storageKey]
+      properties:
+        documentType: { type: string, enum: [NATIONAL_ID, PASSPORT, EMPLOYMENT_DOCUMENT, GUARANTOR_DOCUMENT, OTHER] }
+        fileName: { type: string, minLength: 1, maxLength: 255 }
+        contentType: { type: string, minLength: 1, maxLength: 100 }
+        sizeBytes: { type: integer, minimum: 1, maximum: 2147483647 }
+        storageKey: { type: string, minLength: 1, maxLength: 500, writeOnly: true }
+    TenantDocument:
+      type: object
+      properties:
+        documentType: { type: string, enum: [NATIONAL_ID, PASSPORT, EMPLOYMENT_DOCUMENT, GUARANTOR_DOCUMENT, OTHER] }
+        fileName: { type: string, minLength: 1, maxLength: 255 }
+        contentType: { type: string, minLength: 1, maxLength: 100 }
+        sizeBytes: { type: integer, minimum: 1, maximum: 2147483647 }
+        id: { type: string }
+        tenantId: { type: string }
+        uploadedBy: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+    TenantDocumentList:
+      type: object
+      properties:
+        documents: { type: array, items: { $ref: '#/components/schemas/TenantDocument' } }
+        total: { type: integer }
+        page: { type: integer }
+        limit: { type: integer }
+    TenantOwnProfile:
+      type: object
+      properties:
+        reference: { type: string }
+        firstName: { type: string }
+        middleName: { type: string, maxLength: 100, nullable: true }
+        lastName: { type: string }
+        email: { type: string, format: email, nullable: true }
+        phoneNumber: { type: string }
+    TenantSummary:
+      type: object
+      properties:
+        reference: { type: string }
+        firstName: { type: string }
+        middleName: { type: string, maxLength: 100, nullable: true }
+        lastName: { type: string }
+        email: { type: string, format: email, nullable: true }
+        phoneNumber: { type: string }
+        id: { type: string }
+        status: { $ref: '#/components/schemas/TenantStatus' }
+        createdAt: { type: string, format: date-time }
+    TenantDetail:
+      type: object
+      properties:
+        firstName: { type: string, minLength: 1, maxLength: 100 }
+        lastName: { type: string, minLength: 1, maxLength: 100 }
+        phoneNumber: { type: string, minLength: 8, maxLength: 24 }
+        email: { type: string, format: email, nullable: true }
+        identificationType: { type: string, nullable: true, enum: [NATIONAL_ID, PASSPORT, ALIEN_ID, OTHER, null] }
+        identificationCountry: { type: string, minLength: 2, maxLength: 2, nullable: true }
+        dateOfBirth: { type: string, format: date-time, nullable: true }
+        middleName: { type: string, maxLength: 100, nullable: true }
+        occupation: { type: string, maxLength: 100, nullable: true }
+        employer: { type: string, maxLength: 100, nullable: true }
+        emergencyContactName: { type: string, maxLength: 100, nullable: true }
+        nextOfKinName: { type: string, maxLength: 100, nullable: true }
+        identificationNumber: { type: string, maxLength: 50, nullable: true }
+        emergencyContactRelationship: { type: string, maxLength: 50, nullable: true }
+        nextOfKinRelationship: { type: string, maxLength: 50, nullable: true }
+        alternativePhone: { type: string, maxLength: 24, nullable: true }
+        emergencyContactPhone: { type: string, maxLength: 24, nullable: true }
+        nextOfKinPhone: { type: string, maxLength: 24, nullable: true }
+        postalAddress: { type: string, maxLength: 255, nullable: true }
+        physicalAddress: { type: string, maxLength: 255, nullable: true }
+        notes: { type: string, maxLength: 1000, nullable: true }
+        id: { type: string }
+        reference: { type: string }
+        status: { $ref: '#/components/schemas/TenantStatus' }
+        userId: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        documents: { type: array, items: { $ref: '#/components/schemas/TenantDocument' } }
+    TenantDirectory:
+      type: object
+      properties:
+        tenants: { type: array, items: { $ref: '#/components/schemas/TenantSummary' } }
+        total: { type: integer }
+        page: { type: integer }
+        limit: { type: integer }
+    TenantAuditEvent:
+      type: object
+      properties:
+        id: { type: string }
+        action: { type: string }
+        createdAt: { type: string, format: date-time }
+    TenantHistory:
+      type: object
+      properties:
+        events: { type: array, items: { $ref: '#/components/schemas/TenantAuditEvent' } }
     Error:
       type: object
       properties:

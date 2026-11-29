@@ -92,7 +92,7 @@ function logError(err: AppError, req: Request): void {
   const logData = {
     requestId: req.id,
     method: req.method,
-    url: req.url,
+    url: req.path,
     code: err.code,
     message: err.message,
     statusCode: err.statusCode,

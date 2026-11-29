@@ -20,5 +20,11 @@ Object.defineProperty(window, 'scrollTo', {
   value: vi.fn(),
 });
 
+vi.stubGlobal('ResizeObserver', class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+});
+
 HTMLDialogElement.prototype.showModal = vi.fn();
 HTMLDialogElement.prototype.close = vi.fn();

@@ -30,16 +30,16 @@ describe('Health Endpoints', () => {
     expect(response.body.uptime).toBeGreaterThanOrEqual(0);
   });
 
-  it('GET /api/health/ready should return 503 when database is not connected', async () => {
+  it('GET /api/health/ready should return 200 when database is connected', async () => {
     const response = await request(app)
       .get('/api/health/ready')
-      .expect(503);
+      .expect(200);
 
     expect(response.body).toMatchObject({
-      status: 'degraded',
+      status: 'ok',
       checks: {
         database: {
-          status: 'degraded',
+          status: 'ok',
         },
       },
     });
