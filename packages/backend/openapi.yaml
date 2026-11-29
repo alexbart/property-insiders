@@ -1114,12 +1114,866 @@ paths:
         '403': { description: Insufficient access }
         '404': { description: Tenant or related record not found }
 
+  /leases:
+    get:
+      operationId: listLeases
+      tags: [Leases]
+      description: 'Scope is enforced for tenant and landlord reads. Requires lease:list.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: propertyId
+          in: query
+          required: false
+          schema: { type: string }
+        - name: buildingId
+          in: query
+          required: false
+          schema: { type: string }
+        - name: unitId
+          in: query
+          required: false
+          schema: { type: string }
+        - name: tenantId
+          in: query
+          required: false
+          schema: { type: string }
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/LeaseStatus' }
+        - name: leaseType
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/LeaseType' }
+        - name: from
+          in: query
+          required: false
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          required: false
+          schema: { type: string, format: date }
+        - name: expiringSoon
+          in: query
+          required: false
+          schema: { type: string, enum: ['true', 'false'] }
+        - name: search
+          in: query
+          required: false
+          schema: { type: string, maxLength: 100 }
+        - name: sort
+          in: query
+          required: false
+          schema: { type: string, enum: [newest, start, end] }
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100000, default: 1 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeasePage' }
+        '400': { description: Invalid request or dates }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permission or scope }
+        '404': { description: Record not found in scope }
+    post:
+      operationId: createLeaseDraft
+      tags: [Leases]
+      description: 'Administrator only. Requires lease:create.'
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeaseDraft' }
+      responses:
+        '201':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeaseRecord' }
+        '400': { description: Invalid request or dates }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permission or scope }
+        '404': { description: Record not found in scope }
+        '409': { description: Booking overlap, unit readiness or invalid lifecycle transition }
+  /leases/availability:
+    get:
+      operationId: checkLeaseAvailability
+      tags: [Leases]
+      description: 'Administrator only. Requires lease:create.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: unitId
+          in: query
+          required: true
+          schema: { type: string }
+        - name: startDate
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: endDate
+          in: query
+          required: false
+          schema: { type: string, format: date }
+        - name: leaseId
+          in: query
+          required: false
+          schema: { type: string }
+        - name: previousLeaseId
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeaseAvailability' }
+        '400': { description: Invalid request or dates }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permission or scope }
+        '404': { description: Record not found in scope }
+  /leases/legacy-occupied:
+    get:
+      operationId: listLegacyOccupiedUnits
+      tags: [Leases]
+      description: 'Administrator only. Requires lease:read.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeaseLegacyReport' }
+        '400': { description: Invalid request or dates }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permission or scope }
+        '404': { description: Record not found in scope }
+  /leases/process:
+    post:
+      operationId: processLeaseLifecycle
+      tags: [Leases]
+      description: 'Administrator only. Requires lease:activate.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeaseProcessResult' }
+        '400': { description: Invalid request or dates }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permission or scope }
+        '404': { description: Record not found in scope }
+        '409': { description: Booking overlap, unit readiness or invalid lifecycle transition }
+  /leases/{id}:
+    get:
+      operationId: getLease
+      tags: [Leases]
+      description: 'Scope is enforced for tenant and landlord reads. Requires lease:read.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeaseRecord' }
+        '400': { description: Invalid request or dates }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permission or scope }
+        '404': { description: Record not found in scope }
+    patch:
+      operationId: editLeaseDraft
+      tags: [Leases]
+      description: 'Administrator only. Requires lease:update.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeaseDraftPatch' }
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeaseRecord' }
+        '400': { description: Invalid request or dates }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permission or scope }
+        '404': { description: Record not found in scope }
+        '409': { description: Booking overlap, unit readiness or invalid lifecycle transition }
+  /leases/{id}/activate:
+    post:
+      operationId: activateOrScheduleLease
+      tags: [Leases]
+      description: 'Administrator only. Requires lease:activate.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeaseRecord' }
+        '400': { description: Invalid request or dates }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permission or scope }
+        '404': { description: Record not found in scope }
+        '409': { description: Booking overlap, unit readiness or invalid lifecycle transition }
+  /leases/{id}/terminate:
+    post:
+      operationId: terminateLease
+      tags: [Leases]
+      description: 'Administrator only. Requires lease:terminate.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeaseReason' }
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeaseRecord' }
+        '400': { description: Invalid request or dates }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permission or scope }
+        '404': { description: Record not found in scope }
+        '409': { description: Booking overlap, unit readiness or invalid lifecycle transition }
+  /leases/{id}/cancel:
+    post:
+      operationId: cancelLease
+      tags: [Leases]
+      description: 'Administrator only. Requires lease:cancel.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeaseReason' }
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeaseRecord' }
+        '400': { description: Invalid request or dates }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permission or scope }
+        '404': { description: Record not found in scope }
+        '409': { description: Booking overlap, unit readiness or invalid lifecycle transition }
+  /leases/{id}/renew:
+    post:
+      operationId: renewLease
+      tags: [Leases]
+      description: 'Administrator only. Requires lease:renew.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeaseTerms' }
+      responses:
+        '201':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeaseRecord' }
+        '400': { description: Invalid request or dates }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permission or scope }
+        '404': { description: Record not found in scope }
+        '409': { description: Booking overlap, unit readiness or invalid lifecycle transition }
+  /leases/{id}/documents:
+    get:
+      operationId: listLeaseDocuments
+      tags: [Leases]
+      description: 'Administrator only. Requires lease_document:read.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeaseDocumentList' }
+        '400': { description: Invalid request or dates }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permission or scope }
+        '404': { description: Record not found in scope }
+    post:
+      operationId: registerLeaseDocumentMetadata
+      tags: [Leases]
+      description: 'Administrator only. Requires lease_document:manage.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeaseDocumentInput' }
+      responses:
+        '201':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeaseDocument' }
+        '400': { description: Invalid request or dates }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permission or scope }
+        '404': { description: Record not found in scope }
+        '409': { description: Booking overlap, unit readiness or invalid lifecycle transition }
+  /leases/{id}/documents/{documentId}:
+    delete:
+      operationId: removeLeaseDocumentMetadata
+      tags: [Leases]
+      description: 'Administrator only. Requires lease_document:manage.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: documentId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '204':
+          description: Successful operation
+        '400': { description: Invalid request or dates }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permission or scope }
+        '404': { description: Record not found in scope }
+        '409': { description: Booking overlap, unit readiness or invalid lifecycle transition }
+  /leases/{id}/audit:
+    get:
+      operationId: getLeaseAudit
+      tags: [Leases]
+      description: 'Administrator only. Requires audit:read.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeaseAuditList' }
+        '400': { description: Invalid request or dates }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permission or scope }
+        '404': { description: Record not found in scope }
+  /tenants/{id}/leases:
+    get:
+      operationId: listTenantLeases
+      tags: [Leases]
+      description: 'Scope is enforced for tenant and landlord reads. Requires lease:list.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: propertyId
+          in: query
+          required: false
+          schema: { type: string }
+        - name: buildingId
+          in: query
+          required: false
+          schema: { type: string }
+        - name: unitId
+          in: query
+          required: false
+          schema: { type: string }
+        - name: tenantId
+          in: query
+          required: false
+          schema: { type: string }
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/LeaseStatus' }
+        - name: leaseType
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/LeaseType' }
+        - name: from
+          in: query
+          required: false
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          required: false
+          schema: { type: string, format: date }
+        - name: expiringSoon
+          in: query
+          required: false
+          schema: { type: string, enum: ['true', 'false'] }
+        - name: search
+          in: query
+          required: false
+          schema: { type: string, maxLength: 100 }
+        - name: sort
+          in: query
+          required: false
+          schema: { type: string, enum: [newest, start, end] }
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100000, default: 1 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeasePage' }
+        '400': { description: Invalid request or dates }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permission or scope }
+        '404': { description: Record not found in scope }
+  /units/{id}/leases:
+    get:
+      operationId: listUnitLeases
+      tags: [Leases]
+      description: 'Scope is enforced for tenant and landlord reads. Requires lease:list.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: propertyId
+          in: query
+          required: false
+          schema: { type: string }
+        - name: buildingId
+          in: query
+          required: false
+          schema: { type: string }
+        - name: unitId
+          in: query
+          required: false
+          schema: { type: string }
+        - name: tenantId
+          in: query
+          required: false
+          schema: { type: string }
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/LeaseStatus' }
+        - name: leaseType
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/LeaseType' }
+        - name: from
+          in: query
+          required: false
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          required: false
+          schema: { type: string, format: date }
+        - name: expiringSoon
+          in: query
+          required: false
+          schema: { type: string, enum: ['true', 'false'] }
+        - name: search
+          in: query
+          required: false
+          schema: { type: string, maxLength: 100 }
+        - name: sort
+          in: query
+          required: false
+          schema: { type: string, enum: [newest, start, end] }
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100000, default: 1 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeasePage' }
+        '400': { description: Invalid request or dates }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permission or scope }
+        '404': { description: Record not found in scope }
+  /properties/{id}/leases:
+    get:
+      operationId: listPropertyLeases
+      tags: [Leases]
+      description: 'Scope is enforced for tenant and landlord reads. Requires lease:list.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: propertyId
+          in: query
+          required: false
+          schema: { type: string }
+        - name: buildingId
+          in: query
+          required: false
+          schema: { type: string }
+        - name: unitId
+          in: query
+          required: false
+          schema: { type: string }
+        - name: tenantId
+          in: query
+          required: false
+          schema: { type: string }
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/LeaseStatus' }
+        - name: leaseType
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/LeaseType' }
+        - name: from
+          in: query
+          required: false
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          required: false
+          schema: { type: string, format: date }
+        - name: expiringSoon
+          in: query
+          required: false
+          schema: { type: string, enum: ['true', 'false'] }
+        - name: search
+          in: query
+          required: false
+          schema: { type: string, maxLength: 100 }
+        - name: sort
+          in: query
+          required: false
+          schema: { type: string, enum: [newest, start, end] }
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100000, default: 1 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeasePage' }
+        '400': { description: Invalid request or dates }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permission or scope }
+        '404': { description: Record not found in scope }
+  /units/{id}/lease-handover:
+    post:
+      operationId: confirmLeaseHandover
+      tags: [Leases]
+      description: 'Administrator only. Requires lease:terminate.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeaseHandover' }
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeaseUnit' }
+        '400': { description: Invalid request or dates }
+        '401': { description: Authentication required }
+        '403': { description: Insufficient permission or scope }
+        '404': { description: Record not found in scope }
+        '409': { description: Booking overlap, unit readiness or invalid lifecycle transition }
+
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
   schemas:
+    LeaseStatus:
+      type: string
+      enum: [DRAFT, SCHEDULED, ACTIVE, EXPIRED, TERMINATED, CANCELLED]
+    LeaseType:
+      type: string
+      enum: [FIXED_TERM, PERIODIC]
+    LeaseTerms:
+      type: object
+      required: [leaseType, startDate, monthlyRent, depositAmount, rentDueDay]
+      properties:
+        leaseType: { $ref: '#/components/schemas/LeaseType' }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date, nullable: true }
+        moveInDate: { type: string, format: date, nullable: true }
+        signedDate: { type: string, format: date, nullable: true }
+        monthlyRent: { type: string, example: '25000.00' }
+        depositAmount: { type: string, example: '25000.00' }
+        rentDueDay: { type: integer, minimum: 1, maximum: 31 }
+        currency: { type: string, enum: [KES], default: KES }
+        notes: { type: string, nullable: true, maxLength: 2000 }
+        terms: { type: string, nullable: true, maxLength: 10000 }
+    LeaseDraft:
+      type: object
+      required: [tenantId, unitId, leaseType, startDate, monthlyRent, depositAmount, rentDueDay]
+      properties:
+        tenantId: { type: string }
+        unitId: { type: string }
+        leaseType: { $ref: '#/components/schemas/LeaseType' }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date, nullable: true }
+        moveInDate: { type: string, format: date, nullable: true }
+        signedDate: { type: string, format: date, nullable: true }
+        monthlyRent: { type: string, example: '25000.00' }
+        depositAmount: { type: string, example: '25000.00' }
+        rentDueDay: { type: integer, minimum: 1, maximum: 31 }
+        currency: { type: string, enum: [KES], default: KES }
+        notes: { type: string, nullable: true, maxLength: 2000 }
+        terms: { type: string, nullable: true, maxLength: 10000 }
+    LeaseDraftPatch:
+      type: object
+      properties:
+        tenantId: { type: string }
+        unitId: { type: string }
+        leaseType: { $ref: '#/components/schemas/LeaseType' }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date, nullable: true }
+        moveInDate: { type: string, format: date, nullable: true }
+        signedDate: { type: string, format: date, nullable: true }
+        monthlyRent: { type: string, example: '25000.00' }
+        depositAmount: { type: string, example: '25000.00' }
+        rentDueDay: { type: integer, minimum: 1, maximum: 31 }
+        currency: { type: string, enum: [KES], default: KES }
+        notes: { type: string, nullable: true, maxLength: 2000 }
+        terms: { type: string, nullable: true, maxLength: 10000 }
+    LeaseReason:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 1000 }
+    LeaseHandover:
+      type: object
+      required: [step]
+      properties:
+        step: { type: string, enum: [vacated, ready] }
+    LeaseRecord:
+      type: object
+      required: [id, reference, status, unitId, unit, leaseType, startDate, monthlyRent, depositAmount, rentDueDay]
+      properties:
+        id: { type: string }
+        reference: { type: string }
+        status: { $ref: '#/components/schemas/LeaseStatus' }
+        tenantId: { type: string }
+        unitId: { type: string }
+        leaseType: { $ref: '#/components/schemas/LeaseType' }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date, nullable: true }
+        moveInDate: { type: string, format: date, nullable: true }
+        signedDate: { type: string, format: date, nullable: true }
+        monthlyRent: { type: string, example: '25000.00' }
+        depositAmount: { type: string, example: '25000.00' }
+        rentDueDay: { type: integer, minimum: 1, maximum: 31 }
+        currency: { type: string, enum: [KES], default: KES }
+        notes: { type: string, nullable: true, maxLength: 2000 }
+        terms: { type: string, nullable: true, maxLength: 10000 }
+        actualEndDate: { type: string, format: date, nullable: true }
+        previousLeaseId: { type: string, nullable: true }
+        activatedAt: { type: string, format: date-time, nullable: true }
+        terminatedAt: { type: string, format: date-time, nullable: true }
+        terminationReason: { type: string, nullable: true }
+        cancellationReason: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        tenant: { $ref: '#/components/schemas/LeaseTenant' }
+        unit: { $ref: '#/components/schemas/LeaseUnit' }
+    LeaseTenant:
+      type: object
+      properties:
+        id: { type: string }
+        firstName: { type: string }
+        lastName: { type: string }
+        reference: { type: string }
+        email: { type: string, nullable: true }
+        phoneNumber: { type: string }
+    LeaseUnit:
+      type: object
+      properties:
+        id: { type: string }
+        status: { type: string }
+        reference: { type: string }
+        property: { $ref: '#/components/schemas/LeaseLocation' }
+        building: { type: object, nullable: true, properties: { id: { type: string }, name: { type: string } } }
+    LeaseLocation:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        status: { type: string }
+    LeasePage:
+      type: object
+      properties:
+        leases: { type: array, items: { $ref: '#/components/schemas/LeaseRecord' } }
+        total: { type: integer }
+        page: { type: integer }
+        limit: { type: integer }
+    LeaseAvailability:
+      type: object
+      properties:
+        available: { type: boolean }
+        reason: { type: string, nullable: true }
+    LeaseLegacyReport:
+      type: object
+      properties:
+        units: { type: array, items: { $ref: '#/components/schemas/LeaseLegacyUnit' } }
+    LeaseLegacyUnit:
+      type: object
+      properties:
+        id: { type: string }
+        propertyId: { type: string }
+        buildingId: { type: string, nullable: true }
+        reference: { type: string }
+    LeaseProcessResult:
+      type: object
+      properties:
+        results: { type: array, items: { $ref: '#/components/schemas/LeaseProcessItem' } }
+        batchLimit: { type: integer }
+    LeaseProcessItem:
+      type: object
+      properties:
+        id: { type: string }
+        status: { $ref: '#/components/schemas/LeaseStatus' }
+        blocked: { type: string }
+    LeaseAuditList:
+      type: object
+      properties:
+        events: { type: array, items: { $ref: '#/components/schemas/LeaseAuditEvent' } }
+    LeaseAuditEvent:
+      type: object
+      properties:
+        id: { type: string }
+        action: { type: string }
+        createdAt: { type: string, format: date-time }
+        requestId: { type: string }
+        userId: { type: string, nullable: true }
+    LeaseDocumentInput:
+      type: object
+      required: [documentType, fileName, contentType, sizeBytes, storageKey]
+      properties:
+        documentType: { type: string, enum: [SIGNED_AGREEMENT, RENEWAL_AGREEMENT, AMENDMENT, HANDOVER, TERMINATION_AGREEMENT, OTHER] }
+        fileName: { type: string, minLength: 1, maxLength: 255 }
+        contentType: { type: string, enum: [application/pdf, image/jpeg, image/png] }
+        sizeBytes: { type: integer, minimum: 1, maximum: 10485760 }
+        storageKey: { type: string, writeOnly: true, minLength: 1, maxLength: 500 }
+    LeaseDocument:
+      type: object
+      properties:
+        id: { type: string }
+        leaseId: { type: string }
+        documentType: { type: string, enum: [SIGNED_AGREEMENT, RENEWAL_AGREEMENT, AMENDMENT, HANDOVER, TERMINATION_AGREEMENT, OTHER] }
+        fileName: { type: string, minLength: 1, maxLength: 255 }
+        contentType: { type: string, enum: [application/pdf, image/jpeg, image/png] }
+        sizeBytes: { type: integer, minimum: 1, maximum: 10485760 }
+        uploadedBy: { type: string }
+        createdAt: { type: string, format: date-time }
+    LeaseDocumentList:
+      type: object
+      properties:
+        documents: { type: array, items: { $ref: '#/components/schemas/LeaseDocument' } }
     TenantStatus:
       type: string
       enum: [ACTIVE, INACTIVE, BLACKLISTED, ARCHIVED]

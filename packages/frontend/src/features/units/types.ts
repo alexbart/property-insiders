@@ -3,7 +3,7 @@ export type UnitType =
   'THREE_BEDROOM' | 'FOUR_BEDROOM' | 'FIVE_PLUS_BEDROOM' | 'APARTMENT' |
   'HOUSE' | 'VILLA' | 'OFFICE' | 'SHOP' | 'WAREHOUSE' | 'OTHER';
 
-export type UnitStatus = 'AVAILABLE' | 'OCCUPIED' | 'RESERVED' | 'UNDER_MAINTENANCE' | 'INACTIVE' | 'ARCHIVED';
+export type UnitStatus = 'AVAILABLE' | 'OCCUPIED' | 'PENDING_VACATION' | 'PENDING_INSPECTION' | 'RESERVED' | 'UNDER_MAINTENANCE' | 'INACTIVE' | 'ARCHIVED';
 
 export interface Unit {
   id: string;

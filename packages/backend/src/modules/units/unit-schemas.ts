@@ -18,7 +18,7 @@ export const UnitTypeEnum = z.enum([
   'OTHER',
 ]);
 
-export const UnitStatusEnum = z.enum(['AVAILABLE', 'OCCUPIED', 'RESERVED', 'UNDER_MAINTENANCE', 'INACTIVE', 'ARCHIVED']);
+export const UnitStatusEnum = z.enum(['AVAILABLE', 'OCCUPIED', 'PENDING_VACATION', 'PENDING_INSPECTION', 'RESERVED', 'UNDER_MAINTENANCE', 'INACTIVE', 'ARCHIVED']);
 
 export const GPSLatitudeSchema = z.number().min(-90).max(90);
 export const GPSLongitudeSchema = z.number().min(-180).max(180);

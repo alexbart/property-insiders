@@ -1,3 +1,4 @@
+import { LeaseDirectory } from '@/features/leases/LeasesPage';
 import { useState, useEffect, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -734,6 +735,7 @@ export function TenantDetailPage() {
           </div>
         </div>
       </Card>
+      <LeaseDirectory embedded resource={`/tenants/${tenant.id}/leases`} />
     </div>
   );
 }

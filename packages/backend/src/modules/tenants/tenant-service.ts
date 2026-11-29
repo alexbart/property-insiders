@@ -6,6 +6,7 @@ import {
   type TenantDocument,
 } from '@prisma/client';
 import { prisma } from '@lib/prisma';
+import { yearlyReference } from '@lib/yearly-reference';
 import { auditService } from '@modules/audit/audit.service';
 import {
   NotFoundError,
@@ -59,12 +60,11 @@ export class TenantService {
     tx: Prisma.TransactionClient
   ): Promise<string> {
     const year = new Date().getUTCFullYear();
-    const counter = await tx.tenantReferenceCounter.upsert({
+    return yearlyReference('TEN', year, () => tx.tenantReferenceCounter.upsert({
       where: { year },
       create: { year, value: 1 },
       update: { value: { increment: 1 } },
-    });
-    return `TEN-${year}-${String(counter.value).padStart(4, '0')}`;
+    }));
   }
 
   async listTenants(params: TenantListParams): Promise<PaginatedTenants> {
@@ -485,6 +485,10 @@ export class TenantService {
     }
 
     return this.client.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM tenants WHERE id = ${tenantId} FOR UPDATE`;
+      if (status === 'ARCHIVED' && await tx.lease.findFirst({
+        where: { tenantId, status: { in: ['ACTIVE', 'SCHEDULED'] } }, select: { id: true },
+      })) throw new ConflictError('A tenant with a committed lease cannot be archived');
       const tenant = await tx.tenant.update({
         where: { id: tenantId, status: oldStatus },
         data: { status, updatedBy: actorId },

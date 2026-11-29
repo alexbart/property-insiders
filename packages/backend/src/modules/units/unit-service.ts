@@ -305,17 +305,21 @@ export class UnitService {
       throw new NotFoundError('Unit', unitId);
     }
 
-    if (status === 'OCCUPIED') {
+    if (['OCCUPIED', 'PENDING_VACATION', 'PENDING_INSPECTION'].includes(status)) {
       throw new ValidationError('Occupancy is managed through the lease lifecycle.');
     }
 
-    if (existing.status === 'OCCUPIED') {
+    if (['OCCUPIED', 'PENDING_VACATION', 'PENDING_INSPECTION'].includes(existing.status)) {
       throw new ConflictError('The status of an occupied unit cannot be changed here.');
     }
 
     const oldStatus = existing.status;
 
     return this.client.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM units WHERE id = ${unitId} FOR UPDATE`;
+      if (await tx.lease.findFirst({ where: { unitId, status: { in: ['ACTIVE', 'SCHEDULED'] } }, select: { id: true } })) {
+        throw new ConflictError('A committed lease controls this unit status');
+      }
       const updated = await tx.unit.updateMany({
         where: { id: unitId, status: oldStatus },
         data: { status, updatedBy: actorId },
