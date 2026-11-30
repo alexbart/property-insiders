@@ -102,6 +102,8 @@ export enum Permission {
   PAYMENT_CONFIRM = 'finance:payment_confirm',
   PAYMENT_REJECT = 'finance:payment_reject',
   PAYMENT_UNALLOCATED_READ = 'finance:payment_unallocated_read',
+  ALLOCATION_READ = 'finance:allocation_read',
+  ALLOCATION_POST = 'finance:allocation_post',
 
   // Authentication
   AUTH_LOGIN = 'auth:login',
@@ -129,6 +131,8 @@ export enum RoleName {
 
 export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
   [RoleName.ADMIN]: [
+    Permission.ALLOCATION_READ,
+    Permission.ALLOCATION_POST,
     Permission.PAYMENT_CAPTURE,
     Permission.PAYMENT_READ,
     Permission.PAYMENT_CONFIRM,

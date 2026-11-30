@@ -553,6 +553,7 @@ export function LeaseRentCharges({ leaseId }: { leaseId: string }) {
       adjusted: string;
       allocated: string;
       outstanding: string;
+      settlement?: string;
     }>
   >(`/finance/rent-charges?leaseId=${encodeURIComponent(leaseId)}`);
   return (
@@ -571,6 +572,7 @@ export function LeaseRentCharges({ leaseId }: { leaseId: string }) {
             <p>
               KES {row.amount} original · {row.adjusted} adjusted ·{' '}
               {row.allocated} allocated · {row.outstanding} outstanding
+              {row.settlement && ` · ${labels(row.settlement)}`}
             </p>
           </li>
         ))}

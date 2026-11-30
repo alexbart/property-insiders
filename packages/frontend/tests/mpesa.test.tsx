@@ -84,7 +84,9 @@ it('hides confirmation from the maker and requires explicit verification for a r
     unidentified: true,
     events: [],
   };
-  mocks.get.mockResolvedValue({ data: payment });
+  mocks.get.mockImplementation((path: string) => Promise.resolve({
+    data: path.endsWith('/allocations') ? { rows: [], page: 1, hasNext: false } : payment,
+  }));
   const show = () =>
     render(
       <MemoryRouter initialEntries={['/finance/mpesa/p']}>

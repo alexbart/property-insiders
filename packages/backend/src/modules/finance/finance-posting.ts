@@ -182,7 +182,7 @@ async function audited(
   });
 }
 
-async function lockPayment(tx: Tx, id: string) {
+export async function lockPayment(tx: Tx, id: string) {
   await tx.$queryRaw`SELECT id FROM payments WHERE id = ${id} FOR UPDATE`;
   const payment = await tx.payment.findUnique({ where: { id } });
   if (!payment) throw new NotFoundError('Payment', id);
@@ -199,7 +199,7 @@ async function findPayment(tx: Tx, id: string) {
   return row;
 }
 
-async function lockTargets(tx: Tx, targets: Target[]) {
+export async function lockTargets(tx: Tx, targets: Target[]) {
   const rents = new Set(
     targets.flatMap((t) => (t.rentChargeId ? [t.rentChargeId] : [])),
   );
@@ -248,7 +248,7 @@ function targetOf(row: {
     : { penaltyEntryId: row.penaltyEntryId! };
 }
 
-async function outstanding(tx: Tx, target: Target) {
+export async function outstanding(tx: Tx, target: Target) {
   const original = await obligation(tx, target);
   const column = target.rentChargeId
     ? Prisma.sql`rent_charge_id`
@@ -614,6 +614,45 @@ export async function rejectPayment(
   });
 }
 
+export async function allocatedFunds(tx: Tx, paymentId: string) {
+  const [result] = await tx.$queryRaw<Array<{ amount: string }>>`
+    SELECT coalesce(sum(a.allocated_amount_minor),0)::text AS amount FROM payment_allocations a
+    WHERE a.payment_id = ${paymentId} AND NOT EXISTS
+      (SELECT 1 FROM financial_reversals r WHERE r.allocation_id = a.id)`;
+  return BigInt(result?.amount ?? '0');
+}
+
+export async function appendLockedAllocation(
+  tx: Tx,
+  clock: Clock,
+  actor: Actor,
+  payment: Payment,
+  target: Target,
+  amountMinor: bigint,
+  available: bigint,
+  due: bigint,
+) {
+  const row = await tx.paymentAllocation.create({
+    data: {
+      ...(await fields(tx, clock, actor, 'ALC')),
+      paymentId: payment.id,
+      ...target,
+      allocatedAmountMinor: amountMinor,
+    },
+  });
+  await audited(tx, actor, 'PaymentAllocation', row, 'PAYMENT_ALLOCATED', {
+    paymentId: payment.id,
+    paymentReference: payment.reference,
+    targetId: keyFor(target),
+    amount: moneyString(amountMinor),
+    availableBefore: moneyString(available),
+    availableAfter: moneyString(available - amountMinor),
+    outstandingBefore: moneyString(due),
+    outstandingAfter: moneyString(due - amountMinor),
+  });
+  return row;
+}
+
 export async function allocate(
   paymentId: string,
   target: Target,
@@ -626,31 +665,23 @@ export async function allocate(
     if (!payment.activeRecognition || payment.status !== 'CONFIRMED')
       conflict('Only confirmed funds may be allocated');
     await lockTargets(tx, [target]);
-    const used = await tx.paymentAllocation.aggregate({
-      where: { paymentId, reversal: null },
-      _sum: { allocatedAmountMinor: true },
-    });
-    if (
-      amountMinor >
-      payment.amountMinor - (used._sum.allocatedAmountMinor ?? 0n)
-    )
+    const available =
+      payment.amountMinor - (await allocatedFunds(tx, paymentId));
+    if (amountMinor > available)
       conflict('Allocation exceeds unallocated funds');
-    if (amountMinor > (await outstanding(tx, target)))
+    const due = await outstanding(tx, target);
+    if (amountMinor > due)
       conflict('Allocation exceeds the outstanding obligation');
-    const row = await tx.paymentAllocation.create({
-      data: {
-        ...(await fields(tx, clock, actor, 'ALC')),
-        paymentId,
-        ...target,
-        allocatedAmountMinor: amountMinor,
-      },
-    });
-    await audited(tx, actor, 'PaymentAllocation', row, 'PAYMENT_ALLOCATED', {
-      paymentId,
-      targetId: keyFor(target),
-      amount: moneyString(amountMinor),
-    });
-    return row;
+    return appendLockedAllocation(
+      tx,
+      clock,
+      actor,
+      payment,
+      target,
+      amountMinor,
+      available,
+      due,
+    );
   });
 }
 
