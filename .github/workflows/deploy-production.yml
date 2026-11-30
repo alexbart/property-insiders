@@ -6,61 +6,26 @@ on:
 
 permissions:
   contents: read
+  statuses: read
 
 jobs:
+  verify:
+    name: Production quality checks
+    uses: ./.github/workflows/ci.yml
+
   deploy-production:
     name: Deploy to Vercel Production
     runs-on: ubuntu-latest
+    needs: verify
     environment: production
+    timeout-minutes: 12
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v3
-        with:
-          version: 9
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Run CI checks
-        run: |
-          pnpm lint
-          pnpm typecheck
-          pnpm test
-
-      - name: Build frontend
-        run: pnpm --filter frontend build
-
-      - name: Build backend
-        run: pnpm --filter backend build
-
-      - name: Deploy Frontend to Vercel Production
-        uses: amondnet/vercel-action@v25
-        with:
-          vercel-token: ${{ secrets.VERCEL_TOKEN }}
-          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
-          vercel-project-id: ${{ secrets.VERCEL_FRONTEND_PROJECT_ID }}
-          vercel-args: '--prod=true'
+      - uses: actions/checkout@v4
+      - name: Verify both Vercel production deployments
+        uses: actions/github-script@v7
         env:
-          VITE_API_URL: ${{ secrets.VERCEL_PRODUCTION_API_URL }}
-
-      - name: Deploy Backend to Vercel Production
-        uses: amondnet/vercel-action@v25
+          DEPLOY_SHA: ${{ github.sha }}
         with:
-          vercel-token: ${{ secrets.VERCEL_TOKEN }}
-          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
-          vercel-project-id: ${{ secrets.VERCEL_BACKEND_PROJECT_ID }}
-          vercel-args: '--prod=true'
-        env:
-          DATABASE_URL: ${{ secrets.VERCEL_PRODUCTION_DATABASE_URL }}
-          NODE_ENV: production
-          LOG_LEVEL: info
-          CORS_ORIGIN: ${{ secrets.VERCEL_PRODUCTION_FRONTEND_URL }}
+          script: |
+            const verify = require('./.github/scripts/verify-vercel.cjs')
+            await verify({ github, context, core })

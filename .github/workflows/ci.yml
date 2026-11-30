@@ -5,232 +5,128 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_call:
 
-env:
-  NODE_VERSION: '22'
-  PNPM_VERSION: '9'
+permissions:
+  contents: read
 
 jobs:
-  install:
-    name: Install Dependencies
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v3
-        with:
-          version: ${{ env.PNPM_VERSION }}
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Upload node_modules cache
-        uses: actions/upload-artifact@v4
-        with:
-          name: node_modules
-          path: |
-            **/node_modules
-            !**/node_modules/.cache
-          retention-days: 1
-
   lint:
     name: Lint
     runs-on: ubuntu-latest
-    needs: install
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v3
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
         with:
-          version: ${{ env.PNPM_VERSION }}
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-
-      - name: Download node_modules cache
-        uses: actions/download-artifact@v4
-        with:
-          name: node_modules
-          path: .
-
-      - name: Run lint
+          node-version: '22'
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Generate Prisma Client for type-aware lint
+        run: pnpm --filter backend db:generate
+      - name: Lint
         run: pnpm lint
 
   typecheck:
     name: Type Check
     runs-on: ubuntu-latest
-    needs: install
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v3
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
         with:
-          version: ${{ env.PNPM_VERSION }}
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-
-      - name: Download node_modules cache
-        uses: actions/download-artifact@v4
-        with:
-          name: node_modules
-          path: .
-
-      - name: Run typecheck
-        run: pnpm typecheck
-
-  test:
-    name: Tests
-    runs-on: ubuntu-latest
-    needs: install
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v3
-        with:
-          version: ${{ env.PNPM_VERSION }}
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-
-      - name: Download node_modules cache
-        uses: actions/download-artifact@v4
-        with:
-          name: node_modules
-          path: .
-
-      - name: Start PostgreSQL
-        uses: harmon758/postgresql-action@v1
-        with:
-          postgresql db: property_insiders
-          postgresql user: postgres
-          postgresql password: postgres
-
+          node-version: '22'
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
       - name: Generate Prisma Client
-        run: pnpm db:generate
-        working-directory: ./packages/backend
-
-      - name: Run database migrations
-        run: pnpm db:migrate:deploy
-        working-directory: ./packages/backend
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/property_insiders
-
-      - name: Run tests
-        run: pnpm test
+        run: pnpm --filter backend db:generate
+      - name: Type Check
+        run: pnpm typecheck
 
   build:
     name: Build
     runs-on: ubuntu-latest
-    needs: [lint, typecheck, test]
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v3
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
         with:
-          version: ${{ env.PNPM_VERSION }}
+          node-version: '22'
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Generate Prisma Client
+        run: pnpm --filter backend db:generate
+      - name: Build
+        run: pnpm build
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-
-      - name: Download node_modules cache
-        uses: actions/download-artifact@v4
-        with:
-          name: node_modules
-          path: .
-
-      - name: Build frontend
-        run: pnpm --filter frontend build
-
-      - name: Build backend
-        run: pnpm --filter backend build
-
-      - name: Upload frontend build
-        uses: actions/upload-artifact@v4
-        with:
-          name: frontend-dist
-          path: packages/frontend/dist
-          retention-days: 1
-
-      - name: Upload backend build
-        uses: actions/upload-artifact@v4
-        with:
-          name: backend-dist
-          path: packages/backend/dist
-          retention-days: 1
-
-  openapi-validate:
+  openapi:
     name: Validate OpenAPI
     runs-on: ubuntu-latest
-    needs: install
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v3
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
         with:
-          version: ${{ env.PNPM_VERSION }}
+          node-version: '22'
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Validate OpenAPI
+        run: pnpm dlx @apidevtools/swagger-cli@4.0.4 validate packages/backend/openapi.yaml
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: property_insiders_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d property_insiders_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/property_insiders_ci
+      API_PREFIX: /api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-
-      - name: Download node_modules cache
-        uses: actions/download-artifact@v4
-        with:
-          name: node_modules
-          path: .
-
-      - name: Validate OpenAPI spec
-        run: |
-          cd packages/backend
-          npx @redocly/openapi-cli@latest lint openapi.yaml --config .redocly.yaml || true
-        continue-on-error: true
+          node-version: '22'
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Generate Prisma Client
+        run: pnpm --filter backend db:generate
+      - name: Replay migrations on isolated PostgreSQL
+        run: pnpm --filter backend db:migrate:deploy
+      - name: Run tests
+        run: pnpm test
 
   ci-success:
     name: CI Success
     runs-on: ubuntu-latest
-    needs: [lint, typecheck, test, build, openapi-validate]
+    needs: [lint, typecheck, test, build, openapi]
     if: always()
     steps:
-      - name: Check job statuses
+      - name: Require every check
+        env:
+          LINT: ${{ needs.lint.result }}
+          TYPECHECK: ${{ needs.typecheck.result }}
+          TEST: ${{ needs.test.result }}
+          BUILD: ${{ needs.build.result }}
+          OPENAPI: ${{ needs.openapi.result }}
         run: |
-          if [[ "${{ needs.lint.result }}" != "success" ]] || \
-             [[ "${{ needs.typecheck.result }}" != "success" ]] || \
-             [[ "${{ needs.test.result }}" != "success" ]] || \
-             [[ "${{ needs.build.result }}" != "success" ]]; then
-            echo "One or more required jobs failed"
-            exit 1
-          fi
-          echo "All CI checks passed!"
+          for result in "$LINT" "$TYPECHECK" "$TEST" "$BUILD" "$OPENAPI"; do
+            test "$result" = success || exit 1
+          done

@@ -6,70 +6,31 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
+  statuses: read
 
 jobs:
   deploy-preview:
     name: Deploy to Vercel Preview
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v3
-        with:
-          version: 9
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'pnpm'
-
+          cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-
-      - name: Build frontend
-        run: pnpm --filter frontend build
-
-      - name: Build backend
-        run: pnpm --filter backend build
-
-      - name: Deploy to Vercel Preview
-        uses: amondnet/vercel-action@v25
-        with:
-          vercel-token: ${{ secrets.VERCEL_TOKEN }}
-          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
-          vercel-project-id: ${{ secrets.VERCEL_FRONTEND_PROJECT_ID }}
-          vercel-args: '--prod=false'
-        env:
-          VITE_API_URL: ${{ secrets.VERCEL_PREVIEW_API_URL }}
-
-      - name: Comment PR with preview URL
+      - name: Generate Prisma Client
+        run: pnpm --filter backend db:generate
+      - name: Build workspace
+        run: pnpm build
+      - name: Verify both Vercel previews
         uses: actions/github-script@v7
+        env:
+          DEPLOY_SHA: ${{ github.event.pull_request.head.sha }}
         with:
           script: |
-            const { data: comments } = await github.rest.issues.listComments({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: context.issue.number
-            })
-            const botComment = comments.find(c => c.user.type === 'Bot' && c.body.includes('Preview Deployment'))
-            const previewUrl = '${{ steps.deploy.outputs.preview-url }}'
-            const body = `🚀 **Preview Deployment**\n\nFrontend: ${previewUrl}\n\n*This deployment will update automatically on new commits.*`
-            if (botComment) {
-              await github.rest.issues.updateComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                comment_id: botComment.id,
-                body
-              })
-            } else {
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: context.issue.number,
-                body
-              })
-            }
+            const verify = require('./.github/scripts/verify-vercel.cjs')
+            await verify({ github, context, core })

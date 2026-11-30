@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
+import { Prisma } from '@prisma/client';
 import request from 'supertest';
 import { expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
@@ -12,6 +13,7 @@ import {
   prorate,
 } from '../src/modules/finance/billing-calculation';
 import { postRent } from '../src/modules/finance/finance-posting';
+import * as posting from '../src/modules/finance/finance-posting';
 import {
   advanceBillingRun,
   createBillingRun,
@@ -100,6 +102,202 @@ it('prorates in exact minor units and clamps calendar boundaries', () => {
   });
   expect(billingMonth('2027-02').last).toBe('2027-02-28');
 });
+
+it('blocks administrator self-approval and retries of legacy historical runs', async () => {
+  const { rental } = await fixture();
+  const admin = await account();
+  const historic = '2024-01';
+  const app = createApp();
+  const selection = {
+    month: historic,
+    leaseIds: [rental.id],
+    recoveryReason: 'Legacy self-approval reference',
+  };
+  const post = (suffix: string) =>
+    request(app)
+      .post('/api/finance/billing/' + suffix)
+      .set('x-test-user', admin.id);
+  const { body: preview } = await post('preview').send(selection).expect(200);
+  expect(preview).toMatchObject({
+    eligible: 0,
+    rows: [{ calculation: { reason: 'HISTORICAL_RECOVERY_DISABLED' } }],
+  });
+  await post('generate')
+    .set('Idempotency-Key', 'historical-disabled')
+    .send({
+      ...selection,
+      fingerprint: preview.fingerprint,
+      verifiedTerms: true,
+    })
+    .expect(403);
+  const old = await prisma.rentBillingRun.create({
+    data: {
+      month: historic,
+      requesterId: admin.id,
+      trigger: 'MANUAL_SINGLE',
+      requestKey: randomUUID(),
+      fingerprint: 'legacy',
+      selection,
+      items: { create: { leaseId: rental.id, calculation: {} } },
+    },
+  });
+  await post(`runs/${old.id}/retry`).expect(403);
+  expect(
+    await prisma.rentBillingRunItem.findFirst({ where: { runId: old.id } }),
+  ).toMatchObject({ status: 'PENDING', attempts: 0 });
+  expect(await prisma.rentCharge.count({ where: { leaseId: rental.id } })).toBe(
+    0,
+  );
+});
+
+it('requires explicit production scope and refuses another property', async () => {
+  const { property, rental } = await fixture();
+  const outside = await fixture();
+  const actor = { id: (await account()).id, requestId: randomUUID() };
+  const selection = { month, leaseIds: [rental.id] };
+  const preview = await previewBilling(selection);
+  vi.stubEnv('VERCEL_ENV', 'production');
+  vi.stubEnv('RENT_BILLING_FIRST_MONTH', '');
+  vi.stubEnv('RENT_BILLING_PROPERTY_ID', '');
+  try {
+    await expect(
+      createBillingRun(selection, actor, randomUUID(), preview.fingerprint),
+    ).rejects.toThrow(/approved month and property scope/);
+    vi.stubEnv('RENT_BILLING_FIRST_MONTH', month);
+    vi.stubEnv('RENT_BILLING_PROPERTY_ID', outside.property.id);
+    await expect(
+      createBillingRun(selection, actor, randomUUID(), preview.fingerprint),
+    ).rejects.toThrow(/approved month and property scope/);
+    vi.stubEnv('RENT_BILLING_PROPERTY_ID', property.id);
+    const run = await createBillingRun(
+      selection,
+      actor,
+      randomUUID(),
+      preview.fingerprint,
+    );
+    vi.stubEnv('RENT_BILLING_PROPERTY_ID', outside.property.id);
+    await expect(advanceBillingRun(run.id, actor)).rejects.toThrow(
+      /approved month and property scope/,
+    );
+    expect(
+      await prisma.rentCharge.count({ where: { leaseId: rental.id } }),
+    ).toBe(0);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it('records separate terms, overlap and scope outcomes without posting', async () => {
+  const actor = { id: (await account()).id, requestId: randomUUID() };
+  async function prepare() {
+    const data = await fixture();
+    const selection = {
+      month,
+      propertyId: data.property.id,
+      leaseIds: [data.rental.id],
+    };
+    const preview = await previewBilling(selection);
+    const run = await createBillingRun(
+      selection,
+      actor,
+      randomUUID(),
+      preview.fingerprint,
+    );
+    return { ...data, run };
+  }
+  const [terms, overlap, scope] = await Promise.all([
+    prepare(),
+    prepare(),
+    prepare(),
+  ]);
+  await prisma.lease.update({
+    where: { id: terms.rental.id },
+    data: { monthlyRent: '23.99' },
+  });
+  await postRent(
+    {
+      leaseId: overlap.rental.id,
+      periodStart: first,
+      periodEnd: first,
+      dueDate: first,
+      amountMinor: 120n,
+    },
+    actor,
+  );
+  const outside = await fixture();
+  await prisma.unit.update({
+    where: { id: scope.unit.id },
+    data: { propertyId: outside.property.id },
+  });
+  for (const [run, reason] of [
+    [terms.run, 'CONTRACT_TERMS_CHANGED'],
+    [overlap.run, 'RENT_OVERLAP'],
+    [scope.run, 'SCOPE_CHANGED'],
+  ] as const) {
+    expect(await advanceBillingRun(run.id, actor)).toMatchObject({
+      status: 'COMPLETED_WITH_ERRORS',
+      total: '0.00',
+    });
+    expect(
+      await prisma.rentBillingRunItem.findFirst({ where: { runId: run.id } }),
+    ).toMatchObject({
+      status: 'FAILED',
+      reason,
+      processedRequestId: actor.requestId,
+      chargeId: null,
+      attempts: 1,
+    });
+    await advanceBillingRun(
+      run.id,
+      { ...actor, requestId: randomUUID() },
+      true,
+    );
+    expect(
+      await prisma.rentBillingRunItem.findFirst({ where: { runId: run.id } }),
+    ).toMatchObject({ attempts: 1, reason });
+  }
+}, 20000);
+
+it('distinguishes exhausted concurrency retries from unexpected errors', async () => {
+  const actor = { id: (await account()).id, requestId: randomUUID() };
+  for (const [error, reason] of [
+    [
+      new Prisma.PrismaClientKnownRequestError('private-db-detail', {
+        code: 'P2034',
+        clientVersion: 'test',
+      }),
+      'DATABASE_CONCURRENCY',
+    ],
+    [new Error('private-posting-error'), 'UNEXPECTED_POSTING_ERROR'],
+  ] as const) {
+    const { rental } = await fixture();
+    const selection = { month, leaseIds: [rental.id] };
+    const run = await createBillingRun(
+      selection,
+      actor,
+      randomUUID(),
+      (await previewBilling(selection)).fingerprint,
+    );
+    const failing = vi
+      .spyOn(posting, 'postLockedRent')
+      .mockRejectedValue(error);
+    try {
+      await advanceBillingRun(run.id, actor);
+      expect(
+        await prisma.rentBillingRunItem.findFirst({ where: { runId: run.id } }),
+      ).toMatchObject({
+        status: 'FAILED',
+        reason,
+        processedRequestId: actor.requestId,
+      });
+      expect(
+        await prisma.rentCharge.count({ where: { leaseId: rental.id } }),
+      ).toBe(0);
+    } finally {
+      failing.mockRestore();
+    }
+  }
+}, 20000);
 
 it('previews, rejects staleness and posts the same obligation once through manual endpoints', async () => {
   const { rental } = await fixture();
@@ -193,6 +391,14 @@ it('retries failed items without counting or reposting a rolled-back financial e
     expect(
       await prisma.rentCharge.count({ where: { leaseId: rental.id } }),
     ).toBe(0);
+    expect(
+      await prisma.rentBillingRunItem.findFirst({ where: { runId: run.id } }),
+    ).toMatchObject({
+      status: 'FAILED',
+      reason: 'AUDIT_FAILED',
+      processedRequestId: actor.requestId,
+      chargeId: null,
+    });
   } finally {
     audit.mockRestore();
   }
@@ -266,6 +472,19 @@ it('serializes billing with activation, termination and renewal on the same unit
   await expect(
     postRent({ ...input, leaseId: duplicate.id }, actor),
   ).rejects.toThrow(/overlap/);
+  const { id: _id, ...original } = await prisma.rentCharge.findFirstOrThrow({
+    where: { leaseId: rental.id },
+  });
+  await expect(
+    prisma.rentCharge.create({
+      data: {
+        ...original,
+        leaseId: duplicate.id,
+        reference: randomUUID(),
+        billingSnapshot: Prisma.JsonNull,
+      },
+    }),
+  ).rejects.toThrow(/rent_charge_unit_overlap/);
   expect(
     await prisma.rentCharge.count({ where: { lease: { unitId: unit.id } } }),
   ).toBe(1);
