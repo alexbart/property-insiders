@@ -170,6 +170,7 @@ it('shows cleared tenants with repeated late settlements and filters the watchli
                     tenantReference: 'TEN-001',
                     tenantName: 'Example tenant',
                     standing: 'GOOD_STANDING',
+                    disputeStatus: 'UNDER_REVIEW',
                     validOverdue: '0.00',
                     validOutstanding: '0.00',
                     maximumOverdueDays: 0,
@@ -189,13 +190,15 @@ it('shows cleared tenants with repeated late settlements and filters the watchli
   render(<MemoryRouter><ArrearsPage /></MemoryRouter>);
   fireEvent.click(await screen.findByRole('button', { name: 'View current watchlist' }));
   expect(await screen.findByText(/good standing.*3 late-settled months/i)).toBeInTheDocument();
+  expect(screen.getByText('Payment dispute under review')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Dispute status'), { target: { value: 'UNDER_REVIEW' } });
   expect(screen.getByText(/Example property.*A-101.*LS-001/)).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Repeated late settlement'), {
     target: { value: 'true' },
   });
   await waitFor(() =>
     expect(mocks.get).toHaveBeenCalledWith('/finance/arrears/watchlist', {
-      params: expect.objectContaining({ repeated: 'true', page: 1 }),
+      params: expect.objectContaining({ repeated: 'true', disputeStatus: 'UNDER_REVIEW', page: 1 }),
     }),
   );
 });

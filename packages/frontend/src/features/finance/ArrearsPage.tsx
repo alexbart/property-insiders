@@ -688,6 +688,7 @@ function PerformanceHistory({
       longestDelay: number;
       repeatedLateSettlement: boolean;
       policyVersion: string;
+      disputeStatus?: string;
     }
   >();
   const [error, setError] = useState('');
@@ -737,6 +738,7 @@ function PerformanceHistory({
                 completed and settled months evaluated · {result.longestDelay}{' '}
                 days longest settlement delay
               </p>
+              <DisputeStatus status={result.disputeStatus} />
               <p>
                 {result.repeatedLateSettlement
                   ? 'Repeated late settlement'
@@ -764,6 +766,7 @@ function PerformanceHistory({
                         after due {display(row['settlementDaysAfterDue'])} ·{' '}
                         {display(row['evidenceStatus'])}
                       </p>
+                      <DisputeStatus status={row['disputeStatus']} />
                       <p>
                         External transaction{' '}
                         {display(row['earliestExternalTransactionAt'])} ·
@@ -803,10 +806,17 @@ function PerformanceHistory({
   );
 }
 
+function DisputeStatus({ status }: { status: unknown }) {
+  if (status === 'UNDER_REVIEW') return <p>Payment dispute under review</p>;
+  if (status === 'RESOLVED') return <p>Payment dispute resolved</p>;
+  return null;
+}
+
 function CurrentWatchlist({ params, canExport }: { params: Params; canExport: boolean }) {
   const [open, setOpen] = useState(false);
   const [standing, setStanding] = useState('');
   const [repeated, setRepeated] = useState('');
+  const [disputeStatus, setDisputeStatus] = useState('');
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<Result>();
   const [error, setError] = useState('');
@@ -820,6 +830,7 @@ function CurrentWatchlist({ params, canExport }: { params: Params; canExport: bo
           ...(JSON.parse(encodedParams) as Params),
           standing: standing || undefined,
           repeated: repeated || undefined,
+          disputeStatus: disputeStatus || undefined,
           page,
         },
       })
@@ -837,7 +848,7 @@ function CurrentWatchlist({ params, canExport }: { params: Params; canExport: bo
     return () => {
       active = false;
     };
-  }, [open, encodedParams, standing, repeated, page]);
+  }, [open, encodedParams, standing, repeated, disputeStatus, page]);
   async function downloadWatchlist() {
     try {
       const { data } = await apiClient.get<Blob>(endpoint + '/export', {
@@ -847,6 +858,7 @@ function CurrentWatchlist({ params, canExport }: { params: Params; canExport: bo
           kind: 'watchlist',
           standing: standing || undefined,
           repeated: repeated || undefined,
+          disputeStatus: disputeStatus || undefined,
         },
       });
       const url = URL.createObjectURL(data);
@@ -881,7 +893,7 @@ function CurrentWatchlist({ params, canExport }: { params: Params; canExport: bo
               <option value="GOOD_STANDING">Good standing</option>
               <option value="CURRENTLY_OVERDUE">Currently overdue</option>
               <option value="PERSISTENT_ARREARS">Persistent arrears</option>
-              <option value="UNDER_REVIEW">Under review</option>
+              <option value="UNDER_REVIEW">Ledger anomalies under review</option>
             </select>
           </label>
           <label>
@@ -897,6 +909,18 @@ function CurrentWatchlist({ params, canExport }: { params: Params; canExport: bo
               <option value="">All accounts</option>
               <option value="true">Repeated late settlement</option>
               <option value="false">Below repeat threshold</option>
+            </select>
+          </label>
+          <label>
+            Dispute status{' '}
+            <select className={field} value={disputeStatus} onChange={(event) => {
+              setDisputeStatus(event.target.value);
+              setPage(1);
+            }}>
+              <option value="">All disputes</option>
+              <option value="UNDER_REVIEW">Under review</option>
+              <option value="RESOLVED">Resolved</option>
+              <option value="NONE">No recorded dispute</option>
             </select>
           </label>
           {canExport && (
@@ -924,6 +948,7 @@ function CurrentWatchlist({ params, canExport }: { params: Params; canExport: bo
                   {display(row['lateMonths'])} late-settled months
                   {row['repeatedLateSettlement'] === true && ' · Repeated late settlement'}
                 </p>
+                <DisputeStatus status={row['disputeStatus']} />
                 <p>
                   KES {display(row['validOutstanding'])} outstanding ·{' '}
                   Properties {display(row['properties'])} · Units {display(row['units'])} ·{' '}

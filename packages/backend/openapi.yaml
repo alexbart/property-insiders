@@ -382,6 +382,11 @@ paths:
         - name: kind
           in: query
           schema: { type: string, enum: [charges, groups, integrity, watchlist] }
+        - name: disputeStatus
+          in: query
+          description: Filters watchlist CSV by the latest applicable dispute state.
+          schema:
+            $ref: '#/components/schemas/PaymentDisputeStatus'
       responses:
         '200':
           description: Scoped report at both cutoffs
@@ -439,6 +444,14 @@ paths:
         - name: standing
           in: query
           schema: { type: string, enum: [GOOD_STANDING, CURRENTLY_OVERDUE, PERSISTENT_ARREARS, UNDER_REVIEW] }
+        - name: disputeStatus
+          in: query
+          description: Latest applicable dispute state across authorised history.
+          schema:
+            $ref: '#/components/schemas/PaymentDisputeStatus'
+        - name: repeated
+          in: query
+          schema: { type: boolean }
       responses:
         '200':
           description: Scoped report at both cutoffs
@@ -451,6 +464,14 @@ paths:
                   businessDate: { type: string, format: date }
                   recordedThrough: { type: string, format: date-time }
                   currency: { type: string, enum: [KES] }
+                  rows:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        disputeStatus:
+                          $ref: '#/components/schemas/PaymentDisputeStatus'
+                      additionalProperties: true
                 additionalProperties: true
         '400': { description: Invalid filters or cutoffs }
         '401': { description: Authentication required }
@@ -512,6 +533,16 @@ paths:
                   businessDate: { type: string, format: date }
                   recordedThrough: { type: string, format: date-time }
                   currency: { type: string, enum: [KES] }
+                  disputeStatus:
+                    $ref: '#/components/schemas/PaymentDisputeStatus'
+                  rows:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        disputeStatus:
+                          $ref: '#/components/schemas/PaymentDisputeStatus'
+                      additionalProperties: true
                 additionalProperties: true
         '400': { description: Invalid filters or cutoffs }
         '401': { description: Authentication required }
@@ -644,6 +675,16 @@ paths:
                   businessDate: { type: string, format: date }
                   recordedThrough: { type: string, format: date-time }
                   currency: { type: string, enum: [KES] }
+                  disputeStatus:
+                    $ref: '#/components/schemas/PaymentDisputeStatus'
+                  rows:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        disputeStatus:
+                          $ref: '#/components/schemas/PaymentDisputeStatus'
+                      additionalProperties: true
                 additionalProperties: true
         '400': { description: Invalid filters or cutoffs }
         '401': { description: Authentication required }
@@ -688,6 +729,16 @@ paths:
                   businessDate: { type: string, format: date }
                   recordedThrough: { type: string, format: date-time }
                   currency: { type: string, enum: [KES] }
+                  disputeStatus:
+                    $ref: '#/components/schemas/PaymentDisputeStatus'
+                  rows:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        disputeStatus:
+                          $ref: '#/components/schemas/PaymentDisputeStatus'
+                      additionalProperties: true
                 additionalProperties: true
         '400': { description: Invalid filters or cutoffs }
         '401': { description: Authentication required }
@@ -3855,6 +3906,10 @@ components:
       type: http
       scheme: bearer
   schemas:
+    PaymentDisputeStatus:
+      type: string
+      enum: [NONE, UNDER_REVIEW, RESOLVED]
+      description: Latest visible review state per charge. A summary is UNDER_REVIEW when any included charge has an active review, RESOLVED when a review exists and none is active, or NONE otherwise.
     AllocationLine:
       type: object
       required: [rentChargeId, amount]

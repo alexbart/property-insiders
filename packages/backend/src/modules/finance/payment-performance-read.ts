@@ -4,6 +4,13 @@ import { financialProjection, type FinancialScope } from './finance-read';
 import type { ReportCutoff } from './arrears-read';
 import { moneyString } from './money';
 
+export const disputeStatuses = ['NONE', 'UNDER_REVIEW', 'RESOLVED'] as const;
+export type DisputeStatus = (typeof disputeStatuses)[number];
+
+export const disputeSummary = Prisma.sql`
+  CASE WHEN bool_or("disputeStatus"='UNDER_REVIEW') THEN 'UNDER_REVIEW'
+    WHEN bool_or("disputeStatus"='RESOLVED') THEN 'RESOLVED' ELSE 'NONE' END`;
+
 export async function paymentPerformance(
   scope: FinancialScope,
   cutoff: ReportCutoff,
@@ -17,6 +24,7 @@ export async function paymentPerformance(
       lateMonths: number;
       settledMonths: number;
       longestDelay: number;
+      disputeStatus: DisputeStatus;
       rows: Array<Record<string, unknown>>;
     }>
   >`
@@ -33,6 +41,7 @@ export async function paymentPerformance(
       GROUP BY 1
     )
     SELECT (SELECT count(*)::int FROM results) AS total,
+      (SELECT ${disputeSummary} FROM results) AS "disputeStatus",
       (SELECT count(*) FILTER (WHERE complete AND delay>0)::int FROM monthly) AS "lateMonths",
       (SELECT count(*) FILTER (WHERE complete)::int FROM monthly) AS "settledMonths",
       (SELECT coalesce(max(delay) FILTER (WHERE complete),0)::int FROM monthly) AS "longestDelay",
@@ -48,6 +57,7 @@ export async function paymentPerformance(
     lateMonths: result?.lateMonths ?? 0,
     settledMonths: result?.settledMonths ?? 0,
     longestDelay: result?.longestDelay ?? 0,
+    disputeStatus: result?.disputeStatus ?? 'NONE',
     repeatedLateSettlement: (result?.lateMonths ?? 0) >= policy.lateThreshold,
     page,
     limit,
@@ -106,6 +116,7 @@ export function performanceProjection(cutoff: ReportCutoff) {
         b.applied::text AS allocated,b.outstanding::text AS outstanding,
         CASE WHEN b.outstanding=0 AND b.adjusted>0 AND b.applied>0 THEN s.day::text END AS "fullySettledOn",
         CASE WHEN b.outstanding=0 AND b.adjusted>0 AND b.applied>0 THEN greatest(s.day-c.due_date,0) END AS "settlementDaysAfterDue",
+        coalesce(review.status::text,'NONE') AS "disputeStatus",
         CASE WHEN review.status='UNDER_REVIEW' OR b.outstanding<0 OR b.adjusted<0 OR b.applied<0 THEN 'UNDER_REVIEW'
           WHEN b.outstanding=0 AND b.adjusted>0 AND b.applied>0 AND s.day IS NOT NULL THEN 'VERIFIED' ELSE 'PROVISIONAL' END AS "evidenceStatus",
         coalesce(e.count,0) AS "allocationCount",e."earliestExternalTransactionAt",
