@@ -34,4 +34,6 @@
 - [ ] **Release owner.** Document who can halt disclosure, how staff stop handoffs immediately, how engineering disables the release path, and how the team confirms denial after rollback. Preserve evidence and audit records. Include a response procedure for a copy already delivered.
 - [ ] **Business, legal/data protection, and security owners.** Sign the release decision with the exact scope, evidence references, remediation owners, and approval date. Production former-owner disclosure requires a separately reviewed code change because the API rejects production release even when its flag is set. Review the activation change and rollback plan separately.
 
+**Release scope separation.** Approval to activate former-owner historical disclosures applies only to that capability. Landlord portal financial reporting, property-manager financial access, production penalty posting, and automatic deletion each require their own documented security, legal, business, and technical release decision. Completion of one capability's checklist confers no approval for another.
+
 Production former-owner disclosures, landlord and property-manager financial access, automatic deletion, and production penalty posting remain disabled. This checklist records review criteria and grants no activation authority.
