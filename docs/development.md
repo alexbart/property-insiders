@@ -50,7 +50,7 @@ PORT=3001
 DATABASE_URL="postgresql://postgres:postgres@localhost:5432/property_insiders?schema=public"
 LOG_LEVEL=debug
 CORS_ORIGIN=http://localhost:5173
-API_PREFIX=/api
+API_PREFIX=/v1/api
 ```
 
 #### Frontend
@@ -62,7 +62,7 @@ cp packages/frontend/.env.example packages/frontend/.env
 Edit `packages/frontend/.env`:
 
 ```env
-VITE_API_URL=http://localhost:3001/api
+VITE_API_URL=http://localhost:3001/v1/api
 VITE_APP_NAME=Property Insiders
 VITE_APP_VERSION=0.0.1
 ```
@@ -349,3 +349,38 @@ pnpm --filter backend test tests/backend.test.ts
 # Generate API client from OpenAPI (future)
 # pnpm generate:api
 ```
+### Sign in with local PostgreSQL or Supabase PostgreSQL
+
+Both environments can use the same Supabase Auth project. Each application database holds its own
+profiles and roles. In the backend `.env`, set `DATABASE_URL` to the database you want to view and
+set `SUPABASE_URL` and `SUPABASE_ANON_KEY` to the Auth project URL and publishable key. In the
+frontend `.env`, use the same project URL and publishable key as `VITE_SUPABASE_URL` and
+`VITE_SUPABASE_ANON_KEY`. Keep database credentials and Supabase secret keys server-side.
+
+1. For a new hosted Supabase database, keep the public schema unavailable to browser roles before
+   migrating. For tables created by the Supabase `postgres` role, run this in the project's SQL editor
+   and verify that newly created application tables are accessible only through the backend:
+
+   ```sql
+   ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+     REVOKE ALL ON TABLES FROM anon, authenticated;
+   ```
+
+   Review actual grants separately on an existing deployment. Use a direct connection or a
+   session-mode pooler for migrations.
+
+2. Apply committed migrations to the selected database using
+   `pnpm --filter @property-insiders/backend db:migrate:deploy`.
+3. Provision the existing, confirmed Auth account using its UUID and email:
+
+   ```powershell
+   pnpm --filter @property-insiders/backend auth:provision <auth-user-uuid> admin@example.com ADMIN
+   ```
+
+   The command verifies the identity before assigning the role. With local PostgreSQL, give the
+   command a genuine server-side `SUPABASE_SERVICE_ROLE_KEY` or a separate
+   `SUPABASE_AUTH_DATABASE_URL` for verified lookup in the same hosted Auth project. The runtime
+   login only needs the publishable key.
+4. Run `pnpm dev` and sign in at `http://localhost:5173/login`. The API uses
+   `http://localhost:3001/v1/api`. The legacy `/api` routes remain available for existing clients.
+   Restart the backend after changing the database target.

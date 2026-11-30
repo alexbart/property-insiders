@@ -1,0 +1,44 @@
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { expect, it, vi } from 'vitest';
+import { createApp } from '../src/app';
+import { prisma } from '../src/lib/prisma';
+
+const auth = vi.hoisted(() => ({
+  signInWithPassword: vi.fn(),
+  getUser: vi.fn(),
+}));
+vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ auth }) }));
+
+it('uses the same protected routes and OpenAPI contract under /v1/api and /api', async () => {
+  const app = createApp();
+  await request(app).get('/v1/api/health').expect(200);
+  await request(app).get('/api/health').expect(200);
+  await request(app).get('/v1/api/auth/me').expect(401);
+  const spec = await request(app).get('/v1/api/openapi.json').expect(200);
+  expect(spec.body.servers).toEqual(expect.arrayContaining([{ url: '/v1/api', description: 'Current API origin' }]));
+  await request(app).get('/v2/api/health').expect(404);
+});
+
+it('authenticates a linked identity and rejects an unprovisioned account', async () => {
+  process.env['SUPABASE_URL'] = 'https://example.supabase.co';
+  process.env['SUPABASE_ANON_KEY'] = 'test-key';
+  const supabaseId = randomUUID();
+  const email = supabaseId + '@example.test';
+  const profile = await prisma.user.create({ data: { email, supabaseId, status: 'ACTIVE' } });
+  auth.signInWithPassword.mockResolvedValue({ data: { user: { id: supabaseId }, session: {
+    access_token: 'fixture-access', refresh_token: 'fixture-refresh',
+  } }, error: null });
+  auth.getUser.mockResolvedValue({ data: { user: { id: supabaseId, email } }, error: null });
+  const app = createApp();
+  const session = await request(app).post('/v1/api/auth/login')
+    .send({ email, password: 'fixture-password' }).expect(200);
+  expect(session.body.user.id).toBe(profile.id);
+  expect(session.body.tokens.accessToken).toBe('fixture-access');
+  const me = await request(app).get('/v1/api/auth/me')
+    .set('Authorization', 'Bearer fixture-access').expect(200);
+  expect(me.body.id).toBe(profile.id);
+
+  auth.signInWithPassword.mockResolvedValueOnce({ data: { user: { id: randomUUID() }, session: {} }, error: null });
+  await request(app).post('/v1/api/auth/login').send({ email, password: 'fixture-password' }).expect(401);
+});

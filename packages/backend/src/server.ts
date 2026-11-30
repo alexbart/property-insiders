@@ -1,9 +1,8 @@
-import { createApp } from './app';
+import 'dotenv/config';
+import app from './app';
 import { env } from './config/env';
 import { logger } from './middleware/logger';
 import { disconnectPrisma } from './lib/prisma';
-
-const app = createApp();
 
 let server: ReturnType<typeof app.listen> | null = null;
 

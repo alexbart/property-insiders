@@ -103,75 +103,34 @@ export class AuthorizationService {
   }
 
   async seedRolesAndPermissions(): Promise<void> {
-    for (const roleName of getAllRoles()) {
-      const existingRole = await this.client.role.findUnique({
-        where: { name: roleName },
+    const roles = getAllRoles();
+    const permissions = getAllPermissions();
+    await this.client.$transaction(async (tx) => {
+      await tx.role.createMany({
+        data: roles.map((name) => ({ name, description: `System role: ${name}`, isSystem: true })),
+        skipDuplicates: true,
       });
-
-      if (!existingRole) {
-        await this.client.role.create({
-          data: {
-            name: roleName,
-            description: `System role: ${roleName}`,
-            isSystem: true,
-          },
-        });
-      }
-    }
-
-    for (const permission of getAllPermissions()) {
-      const existingPermission = await this.client.permission.findUnique({
-        where: { name: permission },
+      await tx.permission.createMany({
+        data: permissions.map((name) => {
+          const [resource = '', action = ''] = name.split(':');
+          return { name, resource, action, description: `${action} access to ${resource}` };
+        }),
+        skipDuplicates: true,
       });
-
-      if (!existingPermission) {
-        const [resource, action] = permission.split(':');
-        await this.client.permission.create({
-          data: {
-            name: permission,
-            description: `${action} access to ${resource}`,
-            resource: resource ?? '',
-            action: action ?? '',
-          },
-        });
-      }
-    }
-
-    for (const roleName of getAllRoles()) {
-      const role = await this.client.role.findUnique({
-        where: { name: roleName },
-        include: { rolePermissions: true },
+      const roleRows = await tx.role.findMany({ where: { name: { in: roles } }, select: { id: true, name: true } });
+      const permissionRows = await tx.permission.findMany({ where: { name: { in: permissions } }, select: { id: true, name: true } });
+      const permissionIds = new Map(permissionRows.map(({ name, id }) => [name, id]));
+      await tx.rolePermission.createMany({
+        data: roleRows.flatMap(({ id: roleId, name }) =>
+          getPermissionsForRole(name as RoleName).map((permission) => {
+            const permissionId = permissionIds.get(permission);
+            if (!permissionId) throw new Error('System permission is missing after seeding');
+            return { roleId, permissionId };
+          }),
+        ),
+        skipDuplicates: true,
       });
-
-      if (!role) continue;
-
-      const permissions = getPermissionsForRole(roleName);
-      for (const permission of permissions) {
-        const perm = await this.client.permission.findUnique({
-          where: { name: permission },
-        });
-
-        if (!perm) continue;
-
-        const existing = await this.client.rolePermission.findUnique({
-          where: {
-            roleId_permissionId: {
-              roleId: role.id,
-              permissionId: perm.id,
-            },
-          },
-        });
-
-        if (!existing) {
-          await this.client.rolePermission.create({
-            data: {
-              roleId: role.id,
-              permissionId: perm.id,
-            },
-          });
-        }
-      }
-    }
+    }, { timeout: 30_000 });
   }
 }
 

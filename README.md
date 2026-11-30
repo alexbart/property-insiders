@@ -76,10 +76,10 @@ pnpm dev
 ### Development URLs
 
 - Frontend: http://localhost:5173
-- Backend API: http://localhost:3001/api
-- Health Check: http://localhost:3001/api/health
-- API Docs: http://localhost:3001/api/docs
-- OpenAPI JSON: http://localhost:3001/api/openapi.json
+- Backend API: http://localhost:3001/v1/api
+- Health Check: http://localhost:3001/v1/api/health
+- API Docs: http://localhost:3001/v1/api/docs
+- OpenAPI JSON: http://localhost:3001/v1/api/openapi.json
 
 ## Available Scripts
 

@@ -16,7 +16,7 @@ function getSupabaseClient(): SupabaseClient {
       throw new Error('Supabase configuration missing: SUPABASE_URL and SUPABASE_ANON_KEY are required');
     }
 
-    supabaseClient = createClient(supabaseUrl, supabaseAnonKey);
+    supabaseClient = createClient(supabaseUrl, supabaseAnonKey, { auth: { persistSession: false, autoRefreshToken: false } });
   }
 
   return supabaseClient;
