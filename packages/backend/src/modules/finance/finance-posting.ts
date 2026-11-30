@@ -13,6 +13,7 @@ import { entryAmount, moneyString } from './money';
 
 type Tx = Prisma.TransactionClient;
 type Actor = { id: string; requestId: string };
+type RentActor = Actor | { id: null; requestId: string };
 type Clock = { recordedAt: Date; effectiveDate: Date };
 type Target =
   | { rentChargeId: string; penaltyEntryId?: never }
@@ -61,7 +62,7 @@ export function normalizedMpesaCode(input: string) {
   return code;
 }
 
-async function transact<T>(
+export async function transact<T>(
   run: (tx: Tx, clock: Clock) => Promise<T>,
 ): Promise<T> {
   for (let attempt = 0; ; attempt += 1) {
@@ -101,7 +102,12 @@ async function transact<T>(
   }
 }
 
-async function fields(tx: Tx, clock: Clock, actor: Actor, prefix: string) {
+async function fields<A extends RentActor>(
+  tx: Tx,
+  clock: Clock,
+  actor: A,
+  prefix: string,
+) {
   const year = clock.effectiveDate.getUTCFullYear();
   const reference = await yearlyReference(
     prefix,
@@ -114,12 +120,12 @@ async function fields(tx: Tx, clock: Clock, actor: Actor, prefix: string) {
       }),
     6,
   );
-  return { ...clock, reference, currency: 'KES', actorId: actor.id };
+  return { ...clock, reference, currency: 'KES', actorId: actor.id as A['id'] };
 }
 
 async function audited(
   tx: Tx,
-  actor: Actor,
+  actor: RentActor,
   entity: string,
   row: { id: string; reference: string },
   action: string,
@@ -127,8 +133,10 @@ async function audited(
   previous?: Record<string, unknown>,
 ) {
   await auditService.logInTransaction(tx, {
-    actorType: ActorType.USER,
-    userId: actor.id,
+    actorType: actor.id === null ? ActorType.SYSTEM : ActorType.USER,
+    ...(actor.id === null
+      ? { metadata: { systemActor: 'rent-billing' } }
+      : { userId: actor.id }),
     requestId: actor.requestId,
     entity,
     entityId: row.id,
@@ -226,63 +234,83 @@ async function outstanding(tx: Tx, target: Target) {
   );
 }
 
-export async function postRent(
-  input: {
-    leaseId: string;
-    periodStart: string;
-    periodEnd: string;
-    dueDate: string;
-    amountMinor: bigint;
-  },
-  actor: Actor,
+type RentInput = {
+  leaseId: string;
+  periodStart: string;
+  periodEnd: string;
+  dueDate: string;
+  amountMinor: bigint;
+};
+
+export async function lockRentLease(tx: Tx, id: string) {
+  await tx.$queryRaw`SELECT id FROM leases WHERE id = ${id} FOR UPDATE`;
+  const lease = await tx.lease.findUnique({ where: { id } });
+  if (!lease) throw new NotFoundError('Lease', id);
+  await tx.$queryRaw`SELECT id FROM units WHERE id = ${lease.unitId} FOR UPDATE`;
+  return lease;
+}
+
+export async function postRent(input: RentInput, actor: Actor) {
+  return transact(async (tx, clock) => {
+    const lease = await lockRentLease(tx, input.leaseId);
+    return postLockedRent(tx, clock, lease, input, actor);
+  });
+}
+
+export async function postLockedRent(
+  tx: Tx,
+  clock: Clock,
+  lease: Awaited<ReturnType<typeof lockRentLease>>,
+  input: RentInput,
+  actor: RentActor,
+  billingSnapshot?: Prisma.InputJsonValue,
 ) {
   const periodStart = date(input.periodStart);
   const periodEnd = date(input.periodEnd);
   const dueDate = date(input.dueDate);
   if (periodEnd < periodStart)
     throw new ValidationError('Billing period is reversed');
-  return transact(async (tx, clock) => {
-    await tx.$queryRaw`SELECT id FROM leases WHERE id = ${input.leaseId} FOR UPDATE`;
-    const lease = await tx.lease.findUnique({ where: { id: input.leaseId } });
-    if (!lease) throw new NotFoundError('Lease', input.leaseId);
-    if (
-      !lease.activatedAt ||
-      ['DRAFT', 'SCHEDULED', 'CANCELLED'].includes(lease.status)
-    )
-      conflict('The lease has never been activated');
-    const end = lease.actualEndDate ?? lease.endDate;
-    if (periodStart < lease.startDate || (end && periodEnd > end))
-      conflict('Billing period is outside the lease');
-    if (
-      await tx.rentCharge.findFirst({
-        where: {
-          leaseId: lease.id,
-          status: 'POSTED',
-          periodStart: { lte: periodEnd },
-          periodEnd: { gte: periodStart },
-        },
-        select: { id: true },
-      })
-    )
-      conflict('A posted rent period already overlaps these dates');
-    const row = await tx.rentCharge.create({
-      data: {
-        ...(await fields(tx, clock, actor, 'RCH')),
-        leaseId: input.leaseId,
-        periodStart,
-        periodEnd,
-        dueDate,
-        amountMinor: entryAmount(input.amountMinor),
+  if (
+    !lease.activatedAt ||
+    ['DRAFT', 'SCHEDULED', 'CANCELLED'].includes(lease.status)
+  )
+    conflict('The lease has never been activated');
+  const end = lease.actualEndDate ?? lease.endDate;
+  if (periodStart < lease.startDate || (end && periodEnd > end))
+    conflict('Billing period is outside the lease');
+  if (
+    await tx.rentCharge.findFirst({
+      where: {
+        lease: { unitId: lease.unitId },
         status: 'POSTED',
-        postedAt: clock.recordedAt,
+        periodStart: { lte: periodEnd },
+        periodEnd: { gte: periodStart },
       },
-    });
-    await audited(tx, actor, 'RentCharge', row, 'RENT_CHARGE_POSTED', {
-      amount: moneyString(row.amountMinor),
-      leaseId: row.leaseId,
-    });
-    return row;
+      select: { id: true },
+    })
+  )
+    conflict('A posted rent period already overlaps these dates');
+  const row = await tx.rentCharge.create({
+    data: {
+      ...(await fields(tx, clock, actor, 'RCH')),
+      leaseId: input.leaseId,
+      billedUnitId: lease.unitId,
+      ...(actor.id === null ? { systemActor: 'rent-billing' } : {}),
+      ...(billingSnapshot === undefined ? {} : { billingSnapshot }),
+      periodStart,
+      periodEnd,
+      dueDate,
+      amountMinor: entryAmount(input.amountMinor),
+      status: 'POSTED',
+      postedAt: clock.recordedAt,
+    },
   });
+  await audited(tx, actor, 'RentCharge', row, 'RENT_CHARGE_POSTED', {
+    amount: moneyString(row.amountMinor),
+    leaseId: row.leaseId,
+    ...(billingSnapshot === undefined ? {} : { billing: billingSnapshot }),
+  });
+  return row;
 }
 
 async function identity(tx: Tx, clock: Clock, code: string) {

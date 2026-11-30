@@ -63,8 +63,8 @@ function data(scope: FinancialScope, cutoff: Cutoff) {
       FROM recognised p LEFT JOIN applicable_reversals r ON r.payment_id = p.id
     ),
     obligations AS (
-      SELECT id, reference, lease_id, 'RENT' AS kind, due_date, effective_date, recorded_at, amount_minor FROM rent
-      UNION ALL SELECT id, reference, lease_id, 'PENALTY', accrual_date, effective_date, recorded_at, amount_minor FROM penalty
+      SELECT id, reference, lease_id, 'RENT' AS kind, due_date, effective_date, recorded_at, amount_minor, period_start, period_end FROM rent
+      UNION ALL SELECT id, reference, lease_id, 'PENALTY', accrual_date, effective_date, recorded_at, amount_minor, NULL::date, NULL::date FROM penalty
     ),
     adjustment_totals AS (
       SELECT coalesce(rent_charge_id, penalty_entry_id) AS target,
@@ -161,7 +161,8 @@ function register(scope: FinancialScope, view: 'ledger' | 'rent' | 'payments') {
     return Prisma.sql`
     SELECT id, reference, lease_id AS "leaseId", 'RENT_CHARGE' AS type, 'POSTED' AS status,
       effective_date::text AS "effectiveDate", recorded_at AS "recordedAt", amount_minor::text AS amount,
-      due_date::text AS "dueDate", adjusted::text AS adjusted, applied::text AS allocated, outstanding::text AS outstanding,
+      due_date::text AS "dueDate", period_start::text AS "periodStart", period_end::text AS "periodEnd",
+      adjusted::text AS adjusted, applied::text AS allocated, outstanding::text AS outstanding,
       CASE WHEN outstanding < 0 OR applied < 0 THEN 'INTEGRITY_ERROR'
         WHEN outstanding = 0 THEN 'SETTLED' WHEN applied > 0 THEN 'PARTIALLY_APPLIED' ELSE 'UNAPPLIED' END AS settlement
     FROM obligation_balances WHERE kind = 'RENT'`;

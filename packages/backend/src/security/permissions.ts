@@ -92,6 +92,11 @@ export enum Permission {
   PORTFOLIO_EXPORT = 'portfolio:export',
   FINANCIAL_LEDGER_READ = 'finance:read',
   FINANCIAL_SUMMARY_READ = 'finance:summary_read',
+  BILLING_READ = 'finance:billing_read',
+  BILLING_PREVIEW = 'finance:billing_preview',
+  BILLING_GENERATE = 'finance:billing_generate',
+  BILLING_BULK_GENERATE = 'finance:billing_bulk_generate',
+  BILLING_RETRY = 'finance:billing_retry',
 
   // Authentication
   AUTH_LOGIN = 'auth:login',
@@ -119,6 +124,11 @@ export enum RoleName {
 
 export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
   [RoleName.ADMIN]: [
+    Permission.BILLING_READ,
+    Permission.BILLING_PREVIEW,
+    Permission.BILLING_GENERATE,
+    Permission.BILLING_BULK_GENERATE,
+    Permission.BILLING_RETRY,
     Permission.FINANCIAL_LEDGER_READ,
     Permission.FINANCIAL_SUMMARY_READ,
     Permission.USER_CREATE,
