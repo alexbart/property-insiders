@@ -26,7 +26,7 @@ async function provision(): Promise<void> {
       (target.hostname.endsWith('.pooler.supabase.com') &&
         decodeURIComponent(target.username).split('.').slice(-1)[0] === projectRef));
   let verifiedEmail: string | undefined;
-  if (matchesHostedProject && target) {
+  if (matchesHostedProject) {
     target.searchParams.set('sslmode', 'require');
     const authDb = new PrismaClient({ datasourceUrl: target.toString() });
     try {
@@ -43,7 +43,7 @@ async function provision(): Promise<void> {
     if (!key) throw new Error('Set a Supabase secret/service-role key or SUPABASE_AUTH_DATABASE_URL for identity verification.');
     const auth = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
     const { data, error } = await auth.auth.admin.getUserById(supabaseId);
-    if (!error && data.user?.email_confirmed_at) verifiedEmail = data.user.email;
+    if (!error && data.user.email_confirmed_at) verifiedEmail = data.user.email;
   }
   if (!verifiedEmail || verifiedEmail.toLowerCase() !== expectedEmail) {
     throw new Error('The UUID and email must identify an existing, confirmed Supabase Auth user.');

@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createClient } from '@supabase/supabase-js';
 import type { PrismaClient } from '@prisma/client';
 import { prisma } from '@lib/prisma';
 import { auditService } from '@modules/audit/audit.service';
@@ -7,7 +7,7 @@ import { UnauthorizedError, NotFoundError, ConflictError } from '@middleware/err
 import { ActorType } from '@modules/audit/audit.types';
 import type { AuditLogParams } from '@modules/audit/audit.types';
 
-function getSupabaseClient(): SupabaseClient {
+function getSupabaseClient() {
   const url = process.env['SUPABASE_URL'];
   const key = process.env['SUPABASE_ANON_KEY'];
   if (!url || !key) throw new Error('Supabase configuration missing');

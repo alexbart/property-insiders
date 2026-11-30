@@ -1,4 +1,4 @@
-const configuredApiUrl = import.meta.env.VITE_API_URL?.trim();
+const configuredApiUrl = (import.meta.env.VITE_API_URL || '').trim();
 const apiOrigin = (configuredApiUrl || (import.meta.env.DEV ? 'http://localhost:3001' : ''))
   .replace(/\/+$/, '')
   .replace(/\/(?:v1\/api|api(?:\/v1)?)$/, '');
