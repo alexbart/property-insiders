@@ -104,6 +104,7 @@ export enum Permission {
   PAYMENT_UNALLOCATED_READ = 'finance:payment_unallocated_read',
   ALLOCATION_READ = 'finance:allocation_read',
   ALLOCATION_POST = 'finance:allocation_post',
+  LANDLORD_DISCLOSURE_APPROVE = 'finance:landlord_disclosure_approve',
   LANDLORD_GRANT_REVIEW = 'finance:landlord_grant_review',
   LANDLORD_GRANT_CREATE = 'finance:landlord_grant_create',
   LANDLORD_GRANT_REVOKE = 'finance:landlord_grant_revoke',
@@ -158,6 +159,7 @@ export enum RoleName {
 
 export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
   [RoleName.ADMIN]: [
+    Permission.LANDLORD_DISCLOSURE_APPROVE,
     Permission.LANDLORD_GRANT_REVIEW,
     Permission.LANDLORD_GRANT_CREATE,
     Permission.LANDLORD_GRANT_REVOKE,

@@ -157,6 +157,7 @@ export async function matchingFinancialGrant(
   db: Reader,
   requested: Requested,
   now: Date,
+  grantId?: string,
 ) {
   const identity = await inspectGrantScope(db, requested, now);
   if (
@@ -173,6 +174,7 @@ export async function matchingFinancialGrant(
     return null;
   return db.landlordFinancialGrant.findFirst({
     where: {
+      ...(grantId ? { id: grantId } : {}),
       landlordId: requested.landlordId,
       propertyId: requested.propertyId,
       userId: requested.userId,

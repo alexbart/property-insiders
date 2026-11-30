@@ -21,6 +21,7 @@ export function financialProjection(
   scope: FinancialScope,
   cutoff: Cutoff,
   rentFilter = Prisma.empty,
+  activityStart?: string,
 ) {
   const { businessDate, recordedThrough } = cutoff;
   const recorded = recordedThrough.toISOString();
@@ -55,6 +56,7 @@ export function financialProjection(
       LEFT JOIN penalty n ON j.penalty_entry_id = n.id
       WHERE (c.id IS NOT NULL OR n.id IS NOT NULL)
         AND j.recorded_at <= ${recorded}::timestamptz AND j.effective_date <= ${businessDate}::date
+        ${activityStart ? Prisma.sql`AND j.effective_date >= ${activityStart}::date` : Prisma.empty}
     ),
     allocations AS (
       SELECT a.*, coalesce(c.lease_id, n.lease_id) AS lease_id
@@ -62,10 +64,12 @@ export function financialProjection(
       LEFT JOIN rent c ON a.rent_charge_id = c.id LEFT JOIN penalty n ON a.penalty_entry_id = n.id
       WHERE (c.id IS NOT NULL OR n.id IS NOT NULL)
         AND a.recorded_at <= ${recorded}::timestamptz AND a.effective_date <= ${businessDate}::date
+        ${activityStart ? Prisma.sql`AND a.effective_date >= ${activityStart}::date` : Prisma.empty}
     ),
     net_allocations AS (
       SELECT a.*, (a.allocated_amount_minor::numeric - coalesce(r.amount_minor, 0)) AS net
       FROM allocations a LEFT JOIN applicable_reversals r ON r.allocation_id = a.id
+        ${activityStart ? Prisma.sql`AND r.effective_date >= ${activityStart}::date` : Prisma.empty}
     ),
     income AS (
       SELECT p.*, (p.amount_minor::numeric - coalesce(r.amount_minor, 0)) AS net,
@@ -222,9 +226,15 @@ export async function financeRegister(
   >(Prisma.sql`
     ${financialProjection(scope, cutoff)},
     records AS (
-      SELECT entry.* ${organisationWide(scope) && view !== 'rent' ? Prisma.sql`,
-        ${view === 'ledger' ? Prisma.sql`ledger_payment.amount_minor::text AS "originalAmount",
-          ledger_payment.net::text AS "netRecognisedAmount",` : Prisma.empty}
+      SELECT entry.* ${
+        organisationWide(scope) && view !== 'rent'
+          ? Prisma.sql`,
+        ${
+          view === 'ledger'
+            ? Prisma.sql`ledger_payment.amount_minor::text AS "originalAmount",
+          ledger_payment.net::text AS "netRecognisedAmount",`
+            : Prisma.empty
+        }
         receipt.number AS "receiptNumber", receipt.id AS "receiptId",
         CASE WHEN receipt.id IS NULL THEN NULL WHEN void_event.id IS NULL THEN 'ISSUED' ELSE 'VOID' END AS "receiptStatus",
         replacement.reference AS "replacementPaymentReference",
@@ -246,7 +256,9 @@ export async function financeRegister(
       LEFT JOIN adjustments adjusted ON entry.type='ADJUSTMENT' AND adjusted.id=entry.id
       LEFT JOIN adjustments correction ON correction.id=adjusted.corrects_id
       LEFT JOIN applicable_reversals reversal ON entry.type='PAYMENT_REVERSAL' AND reversal.id=entry.id
-      ` : Prisma.sql`FROM (${register(scope, view)}) entry`}
+      `
+          : Prisma.sql`FROM (${register(scope, view)}) entry`
+      }
     ),
     matching AS (
       SELECT * FROM records WHERE true

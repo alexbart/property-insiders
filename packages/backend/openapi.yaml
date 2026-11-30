@@ -21,6 +21,145 @@ tags:
   - name: Finance
     description: Permission-scoped rental receivables and ledger entries
 paths:
+  /landlord/finance/properties:
+    get:
+      summary: List property reporting options covered by current landlord grants
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Entitled properties and separate grant date and field options }
+        '404': { description: Landlord financial reporting unavailable }
+  /landlord/finance/properties/{id}/dashboard:
+    get:
+      summary: Read entitled-period landlord dashboard
+      description: Disabled by default. Requires current ownership and one verified financial grant.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: startDate, in: query, required: true, schema: { type: string, format: date } }
+        - { name: endDate, in: query, required: true, schema: { type: string, format: date } }
+        - name: fields
+          in: query
+          required: true
+          schema: { type: string }
+          description: Comma-separated grant-authorized aggregate field names
+        - { name: mode, in: query, schema: { type: string, enum: [AS_KNOWN_AT_TIME, RESTATED_AS_OF_RECORDED_THROUGH] } }
+        - { name: recordedThrough, in: query, schema: { type: string, format: date-time } }
+      responses:
+        '200':
+          description: Entitled-period financial activity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LandlordActivity'
+        '400': { description: Invalid date or field request }
+        '404': { description: Financial report unavailable or outside scope }
+        '409': { description: Financial activity is unavailable for the selected period }
+  /landlord/finance/properties/{id}/statement:
+    get:
+      summary: Read entitled-period landlord statement
+      description: Disabled by default. Requires current ownership and one verified financial grant.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: startDate, in: query, required: true, schema: { type: string, format: date } }
+        - { name: endDate, in: query, required: true, schema: { type: string, format: date } }
+        - name: fields
+          in: query
+          required: true
+          schema: { type: string }
+          description: Comma-separated grant-authorized aggregate field names
+        - { name: mode, in: query, schema: { type: string, enum: [AS_KNOWN_AT_TIME, RESTATED_AS_OF_RECORDED_THROUGH] } }
+        - { name: recordedThrough, in: query, schema: { type: string, format: date-time } }
+      responses:
+        '200':
+          description: Entitled-period financial activity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LandlordActivity'
+        '400': { description: Invalid date or field request }
+        '404': { description: Financial report unavailable or outside scope }
+        '409': { description: Financial activity is unavailable for the selected period }
+  /landlord/finance/properties/{id}/export:
+    get:
+      summary: Read audited landlord activity CSV
+      description: Disabled by default. Requires current ownership and one verified financial grant.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: startDate, in: query, required: true, schema: { type: string, format: date } }
+        - { name: endDate, in: query, required: true, schema: { type: string, format: date } }
+        - name: fields
+          in: query
+          required: true
+          schema: { type: string }
+          description: Comma-separated grant-authorized aggregate field names
+        - { name: mode, in: query, schema: { type: string, enum: [AS_KNOWN_AT_TIME, RESTATED_AS_OF_RECORDED_THROUGH] } }
+        - { name: recordedThrough, in: query, schema: { type: string, format: date-time } }
+      responses:
+        '200':
+          description: Entitled-period financial activity
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400': { description: Invalid date or field request }
+        '404': { description: Financial report unavailable or outside scope }
+        '409': { description: Financial activity is unavailable for the selected period }
+  /admin/landlord-disclosure/properties/{id}/exceptions:
+    get:
+      summary: Inspect landlord disclosure blockers for one property and period
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: startDate, in: query, required: true, schema: { type: string, format: date } }
+        - { name: endDate, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200': { description: Administrator-only current disclosure blockers }
+        '403': { description: Administrator disclosure approval permission required }
+        '404': { description: Property unavailable }
+  /admin/landlord-disclosure/identities/{id}:
+    post:
+      summary: Record administrator identity or corporate authority verification
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId, identityRevision, method, evidenceReference]
+              properties:
+                userId: { type: string }
+                identityRevision: { type: integer }
+                method: { type: string, enum: [INDIVIDUAL_IDENTITY, CORPORATE_AUTHORITY] }
+                evidenceReference: { type: string, minLength: 10, maxLength: 500 }
+      responses:
+        '201': { description: Evidence review recorded }
+        '403': { description: Administrator disclosure approval permission required }
+        '409': { description: Current linked identity no longer matches }
+  /admin/landlord-disclosure/attribution/{id}:
+    post:
+      summary: Approve the current attribution review as an independent administrator
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [evidenceProvenance, justification]
+              properties:
+                evidenceProvenance: { type: string, minLength: 10, maxLength: 500 }
+                justification: { type: string, minLength: 10, maxLength: 500 }
+      responses:
+        '201': { description: Independent approval recorded }
+        '403': { description: Independent administrator permission required }
+        '409': { description: Attribution review is stale or already approved }
   /finance/attribution/exceptions:
     get:
       summary: List unresolved historical attribution with signed administrator reconciliation totals
@@ -4933,6 +5072,34 @@ components:
       type: http
       scheme: bearer
   schemas:
+    LandlordActivity:
+      type: object
+      required: [label, property, startDate, endDate, mode, businessDate, recordedThrough, attributionRecordedThrough, generatedAt, amounts, currency]
+      properties:
+        label: { type: string, enum: [Entitled-period financial activity] }
+        property:
+          type: object
+          additionalProperties: false
+          properties:
+            name: { type: string }
+            reference: { type: string }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        businessDate: { type: string, format: date }
+        mode: { type: string, enum: [AS_KNOWN_AT_TIME, RESTATED_AS_OF_RECORDED_THROUGH] }
+        recordedThrough: { type: string, format: date-time }
+        attributionRecordedThrough: { type: string, format: date-time }
+        generatedAt: { type: string, format: date-time }
+        currency: { type: string, enum: [KES] }
+        amounts:
+          type: object
+          additionalProperties: false
+          properties:
+            RENT_BILLED: { type: string }
+            RENT_ADJUSTMENTS: { type: string }
+            RENT_ALLOCATED: { type: string }
+            RENT_OUTSTANDING: { type: string }
+            RENT_OVERDUE: { type: string }
     ReportingProperty:
       type: object
       required: [id, name, reference]
