@@ -25,6 +25,7 @@ import { ReceiptsPage } from '@/features/finance/ReceiptsPage';
 import { FinancialEvidencePage } from '@/features/finance/FinancialEvidencePage';
 import { FinancialCorrectionsPage } from '@/features/finance/FinancialCorrectionsPage';
 import { PenaltyManagementPage } from '@/features/finance/PenaltyManagementPage';
+import { FinancialReportingPage } from '@/features/finance/FinancialReportingPage';
 import { ArrearsPage } from '@/features/finance/ArrearsPage';
 import { MpesaCapturePage, MpesaPaymentDetailPage, MpesaPaymentsPage } from '@/features/finance/MpesaPaymentsPage';
 import { BillingRunDetailPage, BillingRunsPage, RentBillingPage } from '@/features/finance/RentBillingPage';
@@ -169,6 +170,12 @@ export function App(): JSX.Element {
             </Route>
             <Route element={<PermissionRoute permission="finance:penalty_preview" role="ADMIN" />}>
               <Route path="/finance/penalties" element={<PenaltyManagementPage />} />
+            </Route>
+            <Route element={<PermissionRoute permission="finance:dashboard_read" role="ADMIN" />}>
+              <Route path="/finance/dashboard" element={<FinancialReportingPage key="dashboard" />} />
+            </Route>
+            <Route element={<PermissionRoute permission="finance:statement_read" role="ADMIN" />}>
+              <Route path="/finance/statements" element={<FinancialReportingPage key="statement" statement />} />
             </Route>
             <Route element={<PermissionRoute permission="finance:arrears_read" role="ADMIN" />}>
               <Route path="/finance/arrears" element={<ArrearsPage />} />

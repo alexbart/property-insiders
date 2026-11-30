@@ -21,6 +21,274 @@ tags:
   - name: Finance
     description: Permission-scoped rental receivables and ledger entries
 paths:
+  /finance/dashboard:
+    get:
+      summary: Read administrator financial dashboard
+      description: Administrator reporting only. Historical dates use the Africa/Nairobi business calendar.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: endDate
+          in: query
+          required: false
+          schema: { type: string, format: date }
+        - name: mode
+          in: query
+          required: false
+          schema: { type: string, enum: [AS_KNOWN_AT_TIME, RESTATED_AS_OF_RECORDED_THROUGH] }
+        - name: recordedThrough
+          in: query
+          required: false
+          schema: { type: string, format: date-time }
+        - name: propertyId
+          in: query
+          required: false
+          schema: { type: string, maxLength: 64 }
+        - name: buildingId
+          in: query
+          required: false
+          schema: { type: string, maxLength: 64 }
+        - name: unitId
+          in: query
+          required: false
+          schema: { type: string, maxLength: 64 }
+      responses:
+        '200':
+          description: Successful report for the authorised scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardRead'
+        '400':
+          description: Invalid parameters, cutoffs or export size.
+        '401':
+          description: Authentication required.
+        '403':
+          description: Administrator reporting permission required.
+        '404':
+          description: Selected property was not found.
+  /finance/reporting/options:
+    get:
+      summary: Read internal reporting filter choices
+      description: Administrator reporting only. Historical dates use the Africa/Nairobi business calendar.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: propertyId
+          in: query
+          required: false
+          schema: { type: string, maxLength: 64 }
+        - name: search
+          in: query
+          required: false
+          schema: { type: string, maxLength: 80 }
+      responses:
+        '200':
+          description: Successful report for the authorised scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportingOptions'
+        '400':
+          description: Invalid parameters, cutoffs or export size.
+        '401':
+          description: Authentication required.
+        '403':
+          description: Administrator reporting permission required.
+        '404':
+          description: Selected property was not found.
+  /finance/statements/properties:
+    get:
+      summary: List internal statement properties
+      description: Administrator reporting only. Historical dates use the Africa/Nairobi business calendar.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 10000 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100 }
+        - name: search
+          in: query
+          required: false
+          schema: { type: string, maxLength: 80 }
+      responses:
+        '200':
+          description: Successful report for the authorised scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatementProperties'
+        '400':
+          description: Invalid parameters, cutoffs or export size.
+        '401':
+          description: Authentication required.
+        '403':
+          description: Administrator reporting permission required.
+        '404':
+          description: Selected property was not found.
+  /finance/statements/properties/{id}:
+    get:
+      summary: Read internal property statement
+      description: Administrator reporting only. Historical dates use the Africa/Nairobi business calendar.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, maxLength: 64 }
+        - name: startDate
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: endDate
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: mode
+          in: query
+          required: false
+          schema: { type: string, enum: [AS_KNOWN_AT_TIME, RESTATED_AS_OF_RECORDED_THROUGH] }
+        - name: recordedThrough
+          in: query
+          required: false
+          schema: { type: string, format: date-time }
+        - name: buildingId
+          in: query
+          required: false
+          schema: { type: string, maxLength: 64 }
+        - name: unitId
+          in: query
+          required: false
+          schema: { type: string, maxLength: 64 }
+      responses:
+        '200':
+          description: Successful report for the authorised scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PropertyStatement'
+        '400':
+          description: Invalid parameters, cutoffs or export size.
+        '401':
+          description: Authentication required.
+        '403':
+          description: Administrator reporting permission required.
+        '404':
+          description: Selected property was not found.
+  /finance/statements/properties/{id}/lines:
+    get:
+      summary: Read internal property statement movements
+      description: Administrator reporting only. Historical dates use the Africa/Nairobi business calendar.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, maxLength: 64 }
+        - name: startDate
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: endDate
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: mode
+          in: query
+          required: false
+          schema: { type: string, enum: [AS_KNOWN_AT_TIME, RESTATED_AS_OF_RECORDED_THROUGH] }
+        - name: recordedThrough
+          in: query
+          required: false
+          schema: { type: string, format: date-time }
+        - name: buildingId
+          in: query
+          required: false
+          schema: { type: string, maxLength: 64 }
+        - name: unitId
+          in: query
+          required: false
+          schema: { type: string, maxLength: 64 }
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 10000 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        '200':
+          description: Successful report for the authorised scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PropertyStatement'
+        '400':
+          description: Invalid parameters, cutoffs or export size.
+        '401':
+          description: Authentication required.
+        '403':
+          description: Administrator reporting permission required.
+        '404':
+          description: Selected property was not found.
+  /finance/statements/properties/{id}/export:
+    get:
+      summary: Audit and download internal property statement CSV
+      description: Administrator reporting only. Historical dates use the Africa/Nairobi business calendar.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, maxLength: 64 }
+        - name: startDate
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: endDate
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: mode
+          in: query
+          required: false
+          schema: { type: string, enum: [AS_KNOWN_AT_TIME, RESTATED_AS_OF_RECORDED_THROUGH] }
+        - name: recordedThrough
+          in: query
+          required: false
+          schema: { type: string, format: date-time }
+        - name: buildingId
+          in: query
+          required: false
+          schema: { type: string, maxLength: 64 }
+        - name: unitId
+          in: query
+          required: false
+          schema: { type: string, maxLength: 64 }
+      responses:
+        '200':
+          description: Audited CSV capped at 5,000 movements.
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          description: Invalid parameters, cutoffs or export size.
+        '401':
+          description: Authentication required.
+        '403':
+          description: Administrator reporting permission required.
+        '404':
+          description: Selected property was not found.
   /finance/payment-performance/policies:
     get:
       operationId: listPaymentPerformancePolicies
@@ -4517,6 +4785,120 @@ components:
       type: http
       scheme: bearer
   schemas:
+    ReportingProperty:
+      type: object
+      required: [id, name, reference]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        reference: { type: string }
+    ReportingOptions:
+      type: object
+      properties:
+        properties:
+          type: array
+          items: { $ref: '#/components/schemas/ReportingProperty' }
+        buildings:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              name: { type: string }
+        units:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              reference: { type: string }
+              buildingId: { type: string, nullable: true }
+    StatementProperties:
+      type: object
+      properties:
+        rows:
+          type: array
+          items: { $ref: '#/components/schemas/ReportingProperty' }
+        total: { type: integer }
+        page: { type: integer }
+        limit: { type: integer }
+    ReportingCutoff:
+      type: object
+      properties:
+        businessDate: { type: string, format: date }
+        recordedThrough: { type: string, format: date-time }
+    DashboardRead:
+      type: object
+      properties:
+        businessDate: { type: string, format: date }
+        recordedThrough: { type: string, format: date-time }
+        mode: { type: string }
+        scope: { type: object }
+        currency: { type: string, enum: [KES] }
+        integrityCount: { type: integer }
+        amounts:
+          description: Signed and gross KES figures as decimal strings. Receipt and unallocated fields are organisation-wide only.
+          type: object
+          additionalProperties: { type: string, example: '15000.00' }
+    PropertyStatement:
+      type: object
+      properties:
+        property: { $ref: '#/components/schemas/ReportingProperty' }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        opening: { $ref: '#/components/schemas/ReportingCutoff' }
+        closing: { $ref: '#/components/schemas/ReportingCutoff' }
+        mode: { type: string, enum: [AS_KNOWN_AT_TIME, RESTATED_AS_OF_RECORDED_THROUGH] }
+        generatedAt: { type: string, format: date-time }
+        currency: { type: string, enum: [KES] }
+        scope: { type: object }
+        totals:
+          type: array
+          items:
+            description: One row per obligation kind, with signed balance movements in exact decimal KES.
+            type: object
+            properties:
+              kind: { type: string, enum: [RENT, PENALTY] }
+              opening: { type: string }
+              charges: { type: string }
+              debits: { type: string }
+              credits: { type: string }
+              netAdjustments: { type: string }
+              grossAllocations: { type: string }
+              allocationReversals: { type: string }
+              netAllocations: { type: string }
+              lateRecordedImpact: { type: string }
+              closing: { type: string }
+        warnings:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { type: string }
+              count: { type: integer }
+              signedOutstanding: { type: string }
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              reference: { type: string }
+              kind: { type: string, enum: [RENT, PENALTY] }
+              type: { type: string, enum: [CHARGE, DEBIT, CREDIT, ALLOCATION, ALLOCATION_REVERSAL] }
+              effectiveDate: { type: string, format: date }
+              recordedAt: { type: string, format: date-time }
+              impact: { type: string }
+              lateRecorded: { type: boolean }
+              leaseId: { type: string }
+              unitId: { type: string, nullable: true }
+              buildingId: { type: string, nullable: true }
+              warnings:
+                type: array
+                items: { type: string }
+        total: { type: integer }
+        page: { type: integer }
+        limit: { type: integer }
     PaymentReceipt:
       type: object
       required:

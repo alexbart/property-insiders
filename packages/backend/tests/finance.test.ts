@@ -10,12 +10,16 @@ import { auditService } from '../src/modules/audit/audit.service';
 import { financeSummary } from '../src/modules/finance/finance-read';
 import {
   adjust,
+  adjustInTransaction,
   allocate,
   capturePayment,
   confirmPayment,
   correctCapture,
   postPenalty,
   postRent,
+  postLockedRent,
+  lockRentLease,
+  transact,
   rejectPayment,
   reverseAllocation,
   reversePayment,
@@ -186,7 +190,9 @@ it('serializes allocation and exposes original recognition at historical cutoffs
     capturePayment({ ...input, code: input.code.toUpperCase() }, actor),
   ).rejects.toThrow();
   await expect(allocate(captured.id, target, 100n, actor)).rejects.toThrow();
-  await expect(confirmPayment(captured.id, actor)).rejects.toThrow(/different administrator/);
+  await expect(confirmPayment(captured.id, actor)).rejects.toThrow(
+    /different administrator/,
+  );
   await confirmPayment(captured.id, { ...actor, id: (await user('ADMIN')).id });
   const attempts = await Promise.allSettled([
     allocate(captured.id, target, 6000n, actor),
@@ -370,7 +376,10 @@ it('quarantines wrong codes and keeps pending and unallocated funds out of tenan
       where: { id: original.externalTransactionId! },
     }),
   ).toMatchObject({ quarantinedAt: expect.any(Date) });
-  await confirmPayment(replacement.id, { ...actor, id: (await user('ADMIN')).id });
+  await confirmPayment(replacement.id, {
+    ...actor,
+    id: (await user('ADMIN')).id,
+  });
   expect((await get(replacement.id, admin.id).expect(200)).body).toMatchObject({
     unallocated: '15.00',
   });
@@ -398,3 +407,286 @@ it('quarantines wrong codes and keeps pending and unallocated funds out of tenan
     (await financeSummary({ leaseId: rent.leaseId }, cutoff())).balances,
   ).toMatchObject({ postedPenalties: '0.30', penaltyOutstanding: '0.00' });
 }, 20000);
+
+it('reconciles signed internal statements and keeps receipts and private reports appropriately scoped', async () => {
+  const admin = await user('ADMIN');
+  const manager = await user('PROPERTY_MANAGER');
+  const landlord = await user('LANDLORD');
+  const tenant = await user('TENANT');
+  const actor = { id: admin.id, requestId: randomUUID() };
+  const rental = await lease(tenant.id);
+  const other = await lease((await user('TENANT')).id);
+  const unit = await prisma.unit.findUniqueOrThrow({
+    where: { id: rental.unitId },
+  });
+  await prisma.property.update({
+    where: { id: unit.propertyId },
+    data: { name: '=UNSAFE' },
+  });
+  const rent = await postRent(charge(rental.id, 1500000n, '01'), actor);
+  const otherRent = await postRent(charge(other.id, 1500000n, '01'), actor);
+  const penalty = await postPenalty(
+    {
+      rentChargeId: rent.id,
+      amountMinor: 5000n,
+      principalMinor: 1500000n,
+      rate: '0.03',
+      policyVersion: 'reporting-test',
+    },
+    actor,
+  );
+  const captured = await capturePayment(
+    {
+      method: 'MPESA',
+      code: randomUUID().replaceAll('-', ''),
+      amountMinor: 1000000n,
+      transactionAt: new Date(Date.now() - 86400000),
+    },
+    actor,
+  );
+  await confirmPayment(captured.id, { ...actor, id: (await user('ADMIN')).id });
+  const applied = await allocate(
+    captured.id,
+    { rentChargeId: rent.id },
+    600000n,
+    actor,
+  );
+  await allocate(captured.id, { rentChargeId: otherRent.id }, 200000n, actor);
+  await allocate(captured.id, { penaltyEntryId: penalty.id }, 2500n, actor);
+  const app = createApp();
+  const endpoint = '/v1/api/finance/statements/properties/' + unit.propertyId;
+  const get = (path: string, userId = admin.id) =>
+    request(app).get(path).set('x-test-user', userId);
+  const query = { startDate: day(), endDate: day() };
+  const before = (
+    await get(endpoint + '/lines')
+      .query({ ...query, limit: 1 })
+      .expect(200)
+  ).body;
+  expect(before.total).toBe(4);
+  expect(before.rows).toHaveLength(1);
+  expect(before.totals).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        kind: 'RENT',
+        opening: '0.00',
+        charges: '15000.00',
+        netAllocations: '6000.00',
+        closing: '9000.00',
+      }),
+      expect.objectContaining({
+        kind: 'PENALTY',
+        opening: '0.00',
+        charges: '50.00',
+        netAllocations: '25.00',
+        closing: '25.00',
+      }),
+    ]),
+  );
+  await reverseAllocation(
+    applied.id,
+    'Return allocated rent to unapplied funds',
+    actor,
+  );
+  const result = (
+    await get(endpoint + '/lines')
+      .query(query)
+      .expect(200)
+  ).body;
+  expect(result.totals).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        kind: 'RENT',
+        allocationReversals: '6000.00',
+        netAllocations: '0.00',
+        closing: '15000.00',
+      }),
+    ]),
+  );
+  expect(result.rows).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        type: 'ALLOCATION_REVERSAL',
+        impact: '6000.00',
+      }),
+    ]),
+  );
+  const dashboard = (
+    await get('/v1/api/finance/dashboard')
+      .query({ propertyId: unit.propertyId })
+      .expect(200)
+  ).body;
+  expect(dashboard.amounts).toMatchObject({
+    postedRent: '15000.00',
+    netRentAllocations: '0.00',
+  });
+  expect(dashboard.amounts).not.toHaveProperty('unallocatedFunds');
+  expect(dashboard.amounts).not.toHaveProperty('netConfirmedReceipts');
+  await get(endpoint)
+    .query({ ...query, mode: 'RESTATED_AS_OF_RECORDED_THROUGH' })
+    .expect(400);
+  const restated = (
+    await get(endpoint)
+      .query({
+        ...query,
+        mode: 'RESTATED_AS_OF_RECORDED_THROUGH',
+        recordedThrough: before.closing.recordedThrough,
+      })
+      .expect(200)
+  ).body;
+  expect(restated.opening.recordedThrough).toBe(
+    restated.closing.recordedThrough,
+  );
+  expect(restated.totals).toEqual(before.totals);
+  for (const account of [manager, landlord, tenant]) {
+    await get(endpoint, account.id).query(query).expect(403);
+    await get(endpoint + '/export', account.id)
+      .query(query)
+      .expect(403);
+    await get('/v1/api/finance/dashboard', account.id).expect(403);
+  }
+  await get(endpoint + '/lines')
+    .query({ ...query, limit: 101 })
+    .expect(400);
+  const exported = await get(endpoint + '/export')
+    .query({ ...query, recordedThrough: result.closing.recordedThrough })
+    .expect(200);
+  expect(exported.text).toContain("'=UNSAFE");
+  expect(exported.text).toContain('"closing","15000.00"');
+  expect(
+    await prisma.auditLog.count({
+      where: {
+        action: 'FINANCIAL_STATEMENT_EXPORTED',
+        entityId: unit.propertyId,
+      },
+    }),
+  ).toBe(1);
+  const audit = vi
+    .spyOn(auditService, 'log')
+    .mockRejectedValueOnce(new Error('Audit unavailable'));
+  try {
+    const rejected = await get(endpoint + '/export')
+      .query(query)
+      .expect(500);
+    expect(rejected.headers['content-disposition']).toBeUndefined();
+  } finally {
+    audit.mockRestore();
+  }
+}, 30000);
+it('bridges newly visible backdated adjustments while restating the opening consistently', async () => {
+  const admin = await user('ADMIN');
+  const actor = { id: admin.id, requestId: randomUUID() };
+  const rental = await lease((await user('TENANT')).id);
+  const unit = await prisma.unit.findUniqueOrThrow({
+    where: { id: rental.unitId },
+  });
+  const previous = '2024-02-01';
+  const priorClock = {
+    effectiveDate: new Date(previous),
+    recordedAt: new Date(previous + 'T10:00:00Z'),
+  };
+  // Install historical fixtures with only the current-date guards suspended in this transaction.
+  await transact(async (tx, clock) => {
+    await tx.$executeRaw`ALTER TABLE rent_charges DISABLE TRIGGER rent_charges_effective_date`;
+    await tx.$executeRaw`ALTER TABLE financial_adjustments DISABLE TRIGGER financial_adjustments_effective_date`;
+    const rent = await postLockedRent(
+      tx,
+      priorClock,
+      await lockRentLease(tx, rental.id),
+      charge(rental.id, 50000n, '01'),
+      actor,
+    );
+    await adjustInTransaction(
+      tx,
+      { ...clock, effectiveDate: priorClock.effectiveDate },
+      { rentChargeId: rent.id },
+      {
+        direction: 'CREDIT',
+        amountMinor: 5000n,
+        reason: 'Backdated credit for reporting',
+      },
+      actor,
+    );
+    await tx.$executeRaw`ALTER TABLE financial_adjustments ENABLE TRIGGER financial_adjustments_effective_date`;
+    await tx.$executeRaw`ALTER TABLE rent_charges ENABLE TRIGGER rent_charges_effective_date`;
+  });
+
+  const formerOwner = await user('LANDLORD');
+  const currentOwner = await user('LANDLORD');
+  const former = await prisma.landlord.create({
+    data: { type: 'INDIVIDUAL', name: 'Former owner', userId: formerOwner.id },
+  });
+  const current = await prisma.landlord.create({
+    data: {
+      type: 'INDIVIDUAL',
+      name: 'Current owner',
+      userId: currentOwner.id,
+    },
+  });
+  await prisma.ownershipShare.createMany({
+    data: [
+      {
+        propertyId: unit.propertyId,
+        landlordId: former.id,
+        percentage: 100,
+        startDate: new Date('2024-01-01'),
+        endDate: new Date('2024-12-31'),
+      },
+      {
+        propertyId: unit.propertyId,
+        landlordId: current.id,
+        percentage: 100,
+        startDate: new Date('2025-01-01'),
+      },
+    ],
+  });
+  const app = createApp();
+  const endpoint =
+    '/v1/api/finance/statements/properties/' + unit.propertyId + '/lines';
+  const query = { startDate: '2024-03-01', endDate: day() };
+  const get = (userId: string) =>
+    request(app).get(endpoint).set('x-test-user', userId);
+  const known = (await get(admin.id).query(query).expect(200)).body;
+  expect(known.totals).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        kind: 'RENT',
+        opening: '500.00',
+        credits: '-50.00',
+        netAdjustments: '-50.00',
+        lateRecordedImpact: '-50.00',
+        closing: '450.00',
+      }),
+    ]),
+  );
+  expect(known.rows).toEqual([
+    expect.objectContaining({
+      type: 'CREDIT',
+      lateRecorded: true,
+      impact: '-50.00',
+    }),
+  ]);
+  const restated = (
+    await get(admin.id)
+      .query({
+        ...query,
+        mode: 'RESTATED_AS_OF_RECORDED_THROUGH',
+        recordedThrough: known.closing.recordedThrough,
+      })
+      .expect(200)
+  ).body;
+  expect(restated.totals).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        kind: 'RENT',
+        opening: '450.00',
+        credits: '0.00',
+        lateRecordedImpact: '0.00',
+        closing: '450.00',
+      }),
+    ]),
+  );
+  expect(restated.rows).toEqual([]);
+  await get(formerOwner.id).query(query).expect(403);
+  await get(currentOwner.id).query(query).expect(403);
+}, 30000);

@@ -17,7 +17,11 @@ export type Page = {
 export const organisationWide = (scope: FinancialScope) =>
   !scope.tenantUserId && !scope.tenantId && !scope.leaseId;
 
-export function financialProjection(scope: FinancialScope, cutoff: Cutoff) {
+export function financialProjection(
+  scope: FinancialScope,
+  cutoff: Cutoff,
+  rentFilter = Prisma.empty,
+) {
   const { businessDate, recordedThrough } = cutoff;
   const recorded = recordedThrough.toISOString();
   return Prisma.sql`
@@ -35,6 +39,7 @@ export function financialProjection(scope: FinancialScope, cutoff: Cutoff) {
       SELECT c.* FROM rent_charges c JOIN authorised l ON l.id = c.lease_id
       WHERE c.posted_at IS NOT NULL AND c.posted_at <= (${recorded}::timestamptz AT TIME ZONE 'UTC')
         AND c.recorded_at <= ${recorded}::timestamptz AND c.effective_date <= ${businessDate}::date
+        ${rentFilter}
     ),
     penalty AS (
       SELECT p.*, c.lease_id FROM penalty_entries p JOIN rent c ON c.id = p.rent_charge_id
