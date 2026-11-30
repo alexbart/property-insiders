@@ -545,6 +545,16 @@ it('posts with a system audit identity and protects competing manual and schedul
     systemActor: 'rent-billing',
   });
   expect(
+    await prisma.rentAttributionSnapshot.findUnique({
+      where: { rentChargeId: charges[0]!.id },
+    }),
+  ).toMatchObject({
+    unitId: rental.unitId,
+    propertyId: (
+      await prisma.unit.findUniqueOrThrow({ where: { id: rental.unitId } })
+    ).propertyId,
+  });
+  expect(
     await prisma.auditLog.findFirst({ where: { entityId: charges[0]!.id } }),
   ).toMatchObject({ actorType: 'SYSTEM', userId: null });
   const second = { month, leaseIds: [(await fixture()).rental.id] };

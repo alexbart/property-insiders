@@ -326,6 +326,17 @@ export async function postLockedRent(
     })
   )
     throw new RentOverlapError();
+  const unit = await tx.unit.findUniqueOrThrow({
+    where: { id: lease.unitId },
+    select: { id: true, propertyId: true, buildingId: true },
+  });
+  if (unit.buildingId) {
+    const [building] = await tx.$queryRaw<Array<{ property_id: string }>>`
+      SELECT property_id FROM buildings WHERE id=${unit.buildingId} FOR SHARE
+    `;
+    if (building?.property_id !== unit.propertyId)
+      conflict('The billed unit and building belong to different properties');
+  }
   const row = await tx.rentCharge.create({
     data: {
       ...(await fields(tx, clock, actor, 'RCH')),
@@ -341,10 +352,23 @@ export async function postLockedRent(
       postedAt: clock.recordedAt,
     },
   });
+  await tx.rentAttributionSnapshot.create({
+    data: {
+      rentChargeId: row.id,
+      unitId: unit.id,
+      propertyId: unit.propertyId,
+      buildingId: unit.buildingId,
+      capturedAt: clock.recordedAt,
+      capturedOn: clock.effectiveDate,
+      requiresReview: periodStart.getTime() !== clock.effectiveDate.getTime(),
+    },
+  });
   try {
     await audited(tx, actor, 'RentCharge', row, 'RENT_CHARGE_POSTED', {
       amount: moneyString(row.amountMinor),
       leaseId: row.leaseId,
+      propertyId: unit.propertyId,
+      unitId: unit.id,
       ...(billingSnapshot === undefined ? {} : { billing: billingSnapshot }),
     });
   } catch (error) {

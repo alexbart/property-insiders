@@ -77,6 +77,12 @@ it('renders signed statement movements, pins pagination cutoffs and gates downlo
   fireEvent.change(screen.getByLabelText('End date'), {
     target: { value: '2025-01-03' },
   });
+  expect(screen.getByLabelText('Property attribution')).toHaveValue(
+    'CURRENT_ASSOCIATION',
+  );
+  fireEvent.change(screen.getByLabelText('Property attribution'), {
+    target: { value: 'VERIFIED_HISTORICAL' },
+  });
   fireEvent.click(screen.getByRole('button', { name: 'Run report' }));
   expect(await screen.findByText('-25.00')).toBeInTheDocument();
   expect(screen.getByText(/Billed unit missing/)).toBeInTheDocument();
@@ -88,7 +94,11 @@ it('renders signed statement movements, pins pagination cutoffs and gates downlo
     expect(mocks.get).toHaveBeenCalledWith(
       '/finance/statements/properties/property/lines',
       expect.objectContaining({
-        params: expect.objectContaining({ page: 2, recordedThrough }),
+        params: expect.objectContaining({
+          page: 2,
+          recordedThrough,
+          attributionMode: 'VERIFIED_HISTORICAL',
+        }),
       }),
     ),
   );

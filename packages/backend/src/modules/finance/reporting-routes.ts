@@ -1,3 +1,4 @@
+import { attributionModes } from './historical-attribution';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { prisma } from '@lib/prisma';
@@ -27,6 +28,7 @@ const paging = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
 const cutoffQuery = z.object({
+  attributionMode: z.enum(attributionModes).default('CURRENT_ASSOCIATION'),
   endDate: z.string().date().optional(),
   mode: z
     .enum(['AS_KNOWN_AT_TIME', 'RESTATED_AS_OF_RECORDED_THROUGH'])
@@ -75,6 +77,7 @@ function statementWindow(input: z.infer<typeof statementQuery>): Window {
   return {
     closing,
     mode: input.mode,
+    attributionMode: input.attributionMode,
     opening: {
       businessDate: openingDate,
       recordedThrough:
@@ -175,7 +178,11 @@ reportingRouter.get(
       ...(unitId ? { unitId } : {}),
     };
     res.json({
-      ...(await financialDashboard(closingCutoff(query), scope)),
+      ...(await financialDashboard(
+        closingCutoff(query),
+        scope,
+        query.attributionMode,
+      )),
       mode,
     });
   }),
@@ -250,6 +257,9 @@ function statement(view: 'summary' | 'lines' | 'export') {
       startDate: input.startDate,
       endDate: input.endDate,
       mode: result.mode,
+      attributionMode: result.attribution.mode,
+      attributionRecordedThrough:
+        result.attribution.recordedThrough.toISOString(),
       openingRecordedThrough: result.opening.recordedThrough.toISOString(),
       closingRecordedThrough: result.closing.recordedThrough.toISOString(),
       generatedAt: result.generatedAt.toISOString(),

@@ -50,6 +50,8 @@ const labels: Record<string, string> = {
   lateRecordedImpact: 'Prior-period movements first visible in this period',
 };
 const warningLabels: Record<string, string> = {
+  VERIFIED_POSTING_SNAPSHOT: 'Immutable posting attribution',
+  VERIFIED_REVIEW: 'Reviewed historical attribution',
   LEASE_UNIT_FALLBACK: 'Billed unit missing. Lease unit used.',
   BILLED_UNIT_MISMATCH: 'Billed unit differs from lease unit.',
   CURRENT_PROPERTY_ASSOCIATION:
@@ -59,6 +61,7 @@ const warningLabels: Record<string, string> = {
 };
 
 type Filters = {
+  attributionMode: string;
   startDate: string;
   endDate: string;
   mode: string;
@@ -68,12 +71,14 @@ type Filters = {
   unitId: string;
 };
 type Dashboard = {
+  attribution?: { mode: string; recordedThrough: string };
   amounts: Record<string, string>;
   integrityCount: number;
   businessDate: string;
   recordedThrough: string;
 };
 type Statement = {
+  attribution?: { mode: string; recordedThrough: string };
   property: { name: string; reference: string };
   opening: { businessDate: string; recordedThrough: string };
   closing: { businessDate: string; recordedThrough: string };
@@ -105,6 +110,7 @@ function initial(): Filters {
     startDate: endDate.slice(0, 7) + '-01',
     endDate,
     mode: known,
+    attributionMode: 'CURRENT_ASSOCIATION',
     recordedThrough: '',
     propertyId: '',
     buildingId: '',
@@ -312,6 +318,11 @@ export function FinancialReportingPage({
             Arrears and balances
           </Link>
         )}
+        {hasPermission('finance:attribution_read') && (
+          <Link className="underline" to="/finance/attribution">
+            Attribution reconciliation
+          </Link>
+        )}
       </nav>
       <form
         className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
@@ -404,6 +415,17 @@ export function FinancialReportingPage({
           />
         </label>
         <label>
+          Property attribution
+          <select
+            className={field}
+            value={filters.attributionMode}
+            onChange={(event) => update('attributionMode', event.target.value)}
+          >
+            <option value="CURRENT_ASSOCIATION">Current association</option>
+            <option value="VERIFIED_HISTORICAL">Verified historical</option>
+          </select>
+        </label>
+        <label>
           Historical mode
           <select
             className={field}
@@ -443,6 +465,25 @@ export function FinancialReportingPage({
       {optionsError && <p role="status">{optionsError}</p>}
       {error && <p role="alert">{error}</p>}
       {loading && <p role="status">Loading financial report…</p>}
+      {!loading &&
+        (statement ? result?.attribution : dashboard?.attribution) &&
+        (() => {
+          const attribution = statement
+            ? result?.attribution
+            : dashboard?.attribution;
+          return attribution?.mode === 'VERIFIED_HISTORICAL' ? (
+            <p>
+              Verified attribution recorded through{' '}
+              {attribution.recordedThrough}. Unresolved obligations are listed
+              in attribution reconciliation.
+            </p>
+          ) : (
+            <p>
+              Current property associations. Historical attribution is available
+              separately.
+            </p>
+          );
+        })()}
       {!loading && dashboard && (
         <>
           <p>

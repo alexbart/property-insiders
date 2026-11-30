@@ -1,4 +1,9 @@
 import {
+  attributionDefault,
+  verifiedAttributionJoin,
+  type AttributionMode,
+} from './historical-attribution';
+import {
   disputeSummary,
   performancePolicy,
   type DisputeStatus,
@@ -29,6 +34,7 @@ export const dimensions = [
   'lease',
 ] as const;
 export type ReportCutoff = Cutoff & {
+  attributionMode?: AttributionMode | undefined;
   mode: 'AS_KNOWN_AT_TIME' | 'RESTATED_AS_OF_RECORDED_THROUGH';
 };
 export type Filters = {
@@ -45,7 +51,22 @@ export function fullPortfolio(scope: FinancialScope, q: Filters) {
   return organisationWide(scope) && !Object.values(q).some(Boolean);
 }
 
-function projection(scope: FinancialScope, cutoff: Cutoff, q: Filters) {
+function projection(
+  scope: FinancialScope,
+  cutoff: Cutoff & { attributionMode?: AttributionMode | undefined },
+  q: Filters,
+) {
+  const mode = cutoff.attributionMode ?? attributionDefault;
+  const historical = mode === 'VERIFIED_HISTORICAL';
+  const selectedUnit = historical
+    ? Prisma.sql`historical.unit_id`
+    : Prisma.sql`u.id`;
+  const selectedProperty = historical
+    ? Prisma.sql`historical.property_id`
+    : Prisma.sql`u.property_id`;
+  const selectedBuilding = historical
+    ? Prisma.sql`historical.building_id`
+    : Prisma.sql`u.building_id`;
   const search = q.search?.replace(/[\\%_]/g, '\\$&');
   const recorded = cutoff.recordedThrough.toISOString();
   return Prisma.sql`
@@ -63,16 +84,17 @@ function projection(scope: FinancialScope, cutoff: Cutoff, q: Filters) {
     attributed AS (
       SELECT b.*, l.reference AS "leaseReference", l.tenant_id AS "tenantId", l.unit_id AS "leaseUnitId",
         t.reference AS "tenantReference", concat_ws(' ', t.first_name, t.last_name) AS "tenantName",
-        u.id AS "unitId", u.reference AS "unitReference", u.property_id AS "propertyId",
-        p.name AS property, u.building_id AS "buildingId", g.name AS building,
+        ${selectedUnit} AS "unitId", u.reference AS "unitReference", ${selectedProperty} AS "propertyId",
+        p.name AS property, ${selectedBuilding} AS "buildingId", g.name AS building,
         c.billed_unit_id AS "billedUnitId", ${cutoff.businessDate}::date - b.due_date AS days,
         COALESCE(pe.total,0) AS "penaltyOutstanding", rr.rent_charge_id IS NOT NULL AS "reversalRisk"
       FROM obligation_balances b JOIN rent c ON c.id=b.id JOIN leases l ON l.id=c.lease_id
       JOIN tenants t ON t.id=l.tenant_id
-      LEFT JOIN units u ON u.id=coalesce(c.billed_unit_id,l.unit_id)
-      LEFT JOIN properties p ON p.id=u.property_id LEFT JOIN buildings g ON g.id=u.building_id
+      ${verifiedAttributionJoin({ mode, recordedThrough: cutoff.recordedThrough })}
+      LEFT JOIN units u ON u.id=${historical ? selectedUnit : Prisma.sql`coalesce(c.billed_unit_id,l.unit_id)`}
+      LEFT JOIN properties p ON p.id=${selectedProperty} LEFT JOIN buildings g ON g.id=${selectedBuilding}
       LEFT JOIN penalty_by_rent pe ON pe.rent_charge_id=c.id LEFT JOIN reversal_risk rr ON rr.rent_charge_id=c.id
-      WHERE b.kind='RENT'
+      WHERE b.kind='RENT' ${historical ? Prisma.sql`AND historical.property_id IS NOT NULL` : Prisma.empty}
 
     ),
     classified AS (
@@ -120,9 +142,13 @@ function projection(scope: FinancialScope, cutoff: Cutoff, q: Filters) {
 const validOverdue = Prisma.sql`coalesce(sum(outstanding) FILTER (WHERE valid AND days>0),0)::text`;
 const excludedOutstanding = Prisma.sql`coalesce(sum(outstanding) FILTER (WHERE NOT valid),0)::text`;
 
-export function arrearsDashboardTotals(cutoff: Cutoff, filters: Filters) {
+export function arrearsDashboardTotals(
+  cutoff: Cutoff,
+  filters: Filters,
+  attributionMode: AttributionMode = attributionDefault,
+) {
   return Prisma.sql`
-    ${projection({}, cutoff, filters)}
+    ${projection({}, { ...cutoff, attributionMode }, filters)}
     SELECT jsonb_build_object(
       'validOverdueRent', ${validOverdue},
       'excludedRentOutstanding', ${excludedOutstanding},
@@ -190,12 +216,15 @@ export async function arrearsSummary(
       coalesce((SELECT jsonb_object_agg(bucket, amount) FROM (
         SELECT bucket,sum(outstanding)::text AS amount FROM report WHERE valid AND outstanding>0 GROUP BY bucket
       ) a),'{}'::jsonb) ageing,
-      ${includeFunds && fullPortfolio(scope, q) ? Prisma.sql`(SELECT coalesce(sum(unallocated),0)::text FROM payment_balances)` : Prisma.sql`NULL::text`} AS unallocated
+      ${includeFunds && cutoff.attributionMode !== 'VERIFIED_HISTORICAL' && fullPortfolio(scope, q) ? Prisma.sql`(SELECT coalesce(sum(unallocated),0)::text FROM payment_balances)` : Prisma.sql`NULL::text`} AS unallocated
     FROM report`;
   return {
     ...cutoff,
     currency: 'KES',
-    attribution: 'CURRENT_PROPERTY_AND_BUILDING',
+    attribution:
+      cutoff.attributionMode === 'VERIFIED_HISTORICAL'
+        ? 'VERIFIED_HISTORICAL'
+        : 'CURRENT_PROPERTY_AND_BUILDING',
     ...serialise(row!),
     ageing: Object.fromEntries(
       buckets.map((bucket) => [
@@ -209,7 +238,7 @@ export async function arrearsSummary(
 const chargeRows = Prisma.sql`SELECT id, reference, lease_id AS "leaseId", "leaseReference", "tenantId", "tenantName",
   "tenantReference", "unitId", "unitReference", "propertyId", property, "buildingId", building,
   due_date::text AS "dueDate", greatest(days,0) AS "daysOverdue", bucket, valid, issues,
-  "billedUnitId" IS NULL AS "leaseUnitFallback", 'CURRENT_PROPERTY_AND_BUILDING' AS attribution,
+  "billedUnitId" IS NULL AS "leaseUnitFallback",
   amount_minor::text AS original, adjusted::text, (adjusted-amount_minor)::text AS adjustment,
   applied::text AS allocated, outstanding::text
   FROM report`;
@@ -282,7 +311,11 @@ export async function arrearsRows(
   const query = grouped
     ? Prisma.sql`SELECT ${groupKey[kind]}, ${totals} FROM report GROUP BY ${groupBy[kind]}`
     : kind === 'integrity'
-      ? integrityRows(fullPortfolio(scope, q), cutoff)
+      ? integrityRows(
+          cutoff.attributionMode !== 'VERIFIED_HISTORICAL' &&
+            fullPortfolio(scope, q),
+          cutoff,
+        )
       : chargeRows;
   const [result] = await prisma.$queryRaw<
     Array<{ rows: Array<Record<string, unknown>>; total: number }>
@@ -294,12 +327,25 @@ export async function arrearsRows(
   return {
     ...cutoff,
     currency: 'KES',
-    attribution: 'CURRENT_PROPERTY_AND_BUILDING',
+    attribution:
+      cutoff.attributionMode === 'VERIFIED_HISTORICAL'
+        ? 'VERIFIED_HISTORICAL'
+        : 'CURRENT_PROPERTY_AND_BUILDING',
     page: page.page,
     limit: page.limit,
     total: result?.total ?? 0,
     rows: (result?.rows ?? []).map((value) => {
-      const row = serialise(value);
+      const row = {
+        ...serialise(value),
+        ...(kind === 'charges'
+          ? {
+              attribution:
+                cutoff.attributionMode === 'VERIFIED_HISTORICAL'
+                  ? 'VERIFIED_HISTORICAL'
+                  : 'CURRENT_PROPERTY_AND_BUILDING',
+            }
+          : {}),
+      };
       return typeof row['adjustment'] === 'string'
         ? { ...row, adjustment: moneyString(row['adjustment']) }
         : row;

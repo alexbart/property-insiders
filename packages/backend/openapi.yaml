@@ -21,6 +21,57 @@ tags:
   - name: Finance
     description: Permission-scoped rental receivables and ledger entries
 paths:
+  /finance/attribution/exceptions:
+    get:
+      summary: List unresolved historical attribution with signed administrator reconciliation totals
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: businessDate, in: query, schema: { type: string, format: date } }
+        - { name: recordedThrough, in: query, schema: { type: string, format: date-time } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 10000 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200': { description: Paged exceptions with exact signed KES rent and penalty outstanding totals }
+        '400': { description: Invalid report cutoff }
+        '403': { description: Administrator attribution-read permission required }
+  /finance/attribution/charges/{id}:
+    get:
+      summary: Inspect a posted charge mapping and attribution review history
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Current location and immutable snapshot and review history }
+        '403': { description: Administrator attribution-read permission required }
+        '404': { description: Posted charge unavailable }
+  /finance/attribution/charges/{id}/reviews:
+    post:
+      summary: Record a verified or disputed full-period historical attribution
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, priorReviewId, periodStart, periodEnd, evidenceReference, reason]
+              properties:
+                decision: { type: string, enum: [VERIFIED, DISPUTED] }
+                priorReviewId: { type: string, nullable: true }
+                periodStart: { type: string, format: date }
+                periodEnd: { type: string, format: date }
+                propertyId: { type: string, description: Required for a verified decision }
+                unitId: { type: string, description: Required for a verified decision }
+                buildingId: { type: string, nullable: true, description: Required for a verified decision and null where applicable }
+                evidenceReference: { type: string, minLength: 5, maxLength: 200 }
+                reason: { type: string, minLength: 5, maxLength: 500 }
+      responses:
+        '201': { description: Immutable review and audit event recorded }
+        '400': { description: Invalid mapping or evidence dates }
+        '403': { description: Administrator attribution-review permission required }
+        '409': { description: A newer review exists }
   /admin/landlord-financial-grants:
     get:
       summary: List administrator grant versions for one landlord and property
@@ -116,6 +167,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - { name: attributionMode, in: query, schema: { type: string, enum: [CURRENT_ASSOCIATION, VERIFIED_HISTORICAL], default: CURRENT_ASSOCIATION } }
         - name: endDate
           in: query
           required: false
@@ -226,6 +278,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - { name: attributionMode, in: query, schema: { type: string, enum: [CURRENT_ASSOCIATION, VERIFIED_HISTORICAL], default: CURRENT_ASSOCIATION } }
         - name: id
           in: path
           required: true
@@ -276,6 +329,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - { name: attributionMode, in: query, schema: { type: string, enum: [CURRENT_ASSOCIATION, VERIFIED_HISTORICAL], default: CURRENT_ASSOCIATION } }
         - name: id
           in: path
           required: true
@@ -334,6 +388,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - { name: attributionMode, in: query, schema: { type: string, enum: [CURRENT_ASSOCIATION, VERIFIED_HISTORICAL], default: CURRENT_ASSOCIATION } }
         - name: id
           in: path
           required: true
@@ -448,6 +503,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - { name: attributionMode, in: query, schema: { type: string, enum: [CURRENT_ASSOCIATION, VERIFIED_HISTORICAL], default: CURRENT_ASSOCIATION } }
         - name: propertyId
           in: query
           schema: { type: string }
@@ -509,6 +565,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - { name: attributionMode, in: query, schema: { type: string, enum: [CURRENT_ASSOCIATION, VERIFIED_HISTORICAL], default: CURRENT_ASSOCIATION } }
         - name: propertyId
           in: query
           schema: { type: string }
@@ -570,6 +627,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - { name: attributionMode, in: query, schema: { type: string, enum: [CURRENT_ASSOCIATION, VERIFIED_HISTORICAL], default: CURRENT_ASSOCIATION } }
         - name: propertyId
           in: query
           schema: { type: string }
@@ -635,6 +693,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - { name: attributionMode, in: query, schema: { type: string, enum: [CURRENT_ASSOCIATION, VERIFIED_HISTORICAL], default: CURRENT_ASSOCIATION } }
         - name: propertyId
           in: query
           schema: { type: string }
@@ -696,6 +755,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - { name: attributionMode, in: query, schema: { type: string, enum: [CURRENT_ASSOCIATION, VERIFIED_HISTORICAL], default: CURRENT_ASSOCIATION } }
         - name: propertyId
           in: query
           schema: { type: string }
