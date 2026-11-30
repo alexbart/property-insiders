@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { transact } from './finance-posting';
 import { arrearsWatchlist } from './arrears-read';
-import { paymentPerformance } from './payment-performance-read';
+import { disputeStatuses, paymentPerformance } from './payment-performance-read';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { prisma } from '@lib/prisma';
@@ -45,6 +45,7 @@ const query = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
 const exportLimit = 5000;
+const disputeStatusQuery = z.enum(disputeStatuses).optional();
 const login = asyncHandler(authenticate);
 export const arrearsRouter = Router();
 
@@ -182,12 +183,13 @@ arrearsRouter.get(
     const reportKind =
       kind === 'groups' ? z.enum(dimensions).parse(req.query['by']) : kind;
     const page = { ...r.page, page: 1, limit: exportLimit };
+    const { leaseId, ...watchlistScope } = r.scope;
     const result =
       reportKind === 'watchlist'
         ? await arrearsWatchlist(
-            r.scope,
+            watchlistScope,
             r.cutoff,
-            r.filters,
+            { ...r.filters, leaseId },
             page,
             z
               .enum([
@@ -199,6 +201,7 @@ arrearsRouter.get(
               .optional()
               .parse(req.query['standing']),
             watchlistRepeat(req.query['repeated']),
+            disputeStatusQuery.parse(req.query['disputeStatus']),
           )
         : await arrearsRows(r.scope, r.cutoff, r.filters, page, reportKind);
     if (result.total > exportLimit)
@@ -220,6 +223,7 @@ arrearsRouter.get(
             'units',
             'leases',
             'standing',
+            'disputeStatus',
             'validOutstanding',
             'validOverdue',
             'maximumOverdueDays',
@@ -429,14 +433,16 @@ arrearsRouter.get(
       ])
       .optional()
       .parse(req.query['standing']);
+    const { leaseId, ...watchlistScope } = r.scope;
     res.json(
       await arrearsWatchlist(
-        r.scope,
+        watchlistScope,
         r.cutoff,
-        r.filters,
+        { ...r.filters, leaseId },
         r.page,
         standing,
         watchlistRepeat(req.query['repeated']),
+        disputeStatusQuery.parse(req.query['disputeStatus']),
       ),
     );
   }),

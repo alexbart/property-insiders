@@ -397,7 +397,9 @@ it('keeps signed exceptions reconcilable and exports only authorised rows', asyn
 it('retains three late-settled months after current arrears clear', async () => {
   const { admin, actor, portal, outsider, tenant, contract, receipt } =
     await setup();
-  const { lease } = await contract();
+  const one = await contract();
+  const two = await contract();
+  const charges = [];
   const businessDate = today();
   const payment = await receipt(30000n);
   for (let month = 1; month <= 3; month += 1) {
@@ -407,14 +409,15 @@ it('retains three late-settled months after current arrears clear', async () => 
     const period = start.toISOString().slice(0, 7);
     const charge = await postRent(
       {
-        leaseId: lease.id,
+        leaseId: month === 1 ? one.lease.id : two.lease.id,
         amountMinor: 10000n,
         periodStart: period + '-01',
         periodEnd: period + '-28',
-        dueDate: period + '-05',
+        dueDate: daysAgo(month === 1 ? 15 : month === 2 ? 45 : 75),
       },
       actor,
     );
+    charges.push(charge);
     await allocate(payment.id, { rentChargeId: charge.id }, 10000n, actor);
   }
   const performance = await get(
@@ -444,8 +447,29 @@ it('retains three late-settled months after current arrears clear', async () => 
     expect.objectContaining({
       standing: 'GOOD_STANDING',
       validOverdue: '0.00',
+      lateMonths: 3,
+      repeatedLateSettlement: true,
     }),
   ]);
+  for (const filter of [
+    { propertyId: one.property.id },
+    { unitId: two.unit.id },
+    { leaseId: one.lease.id },
+    { search: charges[0]!.reference },
+    { bucket: 'DAYS_1_30' },
+  ]) {
+    const filtered = await get(base + '/watchlist', admin, {
+      tenantId: tenant.id,
+      businessDate,
+      recordedThrough: watchlist.body.recordedThrough,
+      repeated: 'true',
+      ...filter,
+    }).expect(200);
+    expect(filtered.body.rows).toEqual([expect.objectContaining({
+      tenantId: tenant.id, lateMonths: 3, settledMonths: 3, repeatedLateSettlement: true,
+    })]);
+    expect(filtered.body.rows[0].chargeCount).toBeLessThan(3);
+  }
   await get(
     '/api/tenants/' + tenant.id + '/payment-performance',
     outsider,
@@ -481,10 +505,12 @@ it('versions thresholds and documents disputes without changing rent or receipt 
     policyVersion: policy.body.id,
     completedMonthsWindow: 12,
     lateThreshold: 4,
+    disputeStatus: 'UNDER_REVIEW',
   });
   expect(view.body.rows).toEqual([
     expect.objectContaining({
       evidenceStatus: 'UNDER_REVIEW',
+      disputeStatus: 'UNDER_REVIEW',
       outstanding: '10.00',
     }),
   ]);
@@ -499,7 +525,34 @@ it('versions thresholds and documents disputes without changing rent or receipt 
   const csv = await get(base + '/export', admin, {
     tenantId: tenant.id,
     kind: 'watchlist',
+    disputeStatus: 'UNDER_REVIEW',
   }).expect(200);
   expect(csv.text).toContain('"tenantReference"');
   expect(csv.text).toContain('"lateMonths"');
+  expect(csv.text).toContain('"disputeStatus"');
+  expect(csv.text).toContain('"UNDER_REVIEW"');
+
+  const underReview = await get(base + '/watchlist', admin, {
+    tenantId: tenant.id, disputeStatus: 'UNDER_REVIEW',
+  }).expect(200);
+  expect(underReview.body.rows).toEqual([expect.objectContaining({
+    disputeStatus: 'UNDER_REVIEW', standing: 'PERSISTENT_ARREARS', validOverdue: '10.00',
+  })]);
+  await request(app)
+    .post('/api/finance/payment-performance/reviews/' + charge.id)
+    .set('x-test-user', admin)
+    .send({ status: 'RESOLVED', note: 'Contractual due date verified' })
+    .expect(201);
+
+  const resolved = await get(base + '/watchlist', admin, {
+    tenantId: tenant.id, disputeStatus: 'RESOLVED',
+  }).expect(200);
+  expect(resolved.body.rows).toEqual([expect.objectContaining({
+    disputeStatus: 'RESOLVED', standing: 'PERSISTENT_ARREARS', validOverdue: '10.00',
+  })]);
+  const historical = await get('/api/tenants/me/payment-performance', portal, {
+    businessDate: view.body.businessDate, recordedThrough: view.body.recordedThrough,
+  }).expect(200);
+  expect(historical.body.disputeStatus).toBe('UNDER_REVIEW');
+  expect(await prisma.paymentPerformanceReview.count({ where: { rentChargeId: charge.id } })).toBe(2);
 }, 20000);

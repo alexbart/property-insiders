@@ -1,5 +1,7 @@
 import {
+  disputeSummary,
   performancePolicy,
+  type DisputeStatus,
   performanceProjection,
 } from './payment-performance-read';
 import { Prisma } from '@prisma/client';
@@ -30,6 +32,7 @@ export type ReportCutoff = Cutoff & {
   mode: 'AS_KNOWN_AT_TIME' | 'RESTATED_AS_OF_RECORDED_THROUGH';
 };
 export type Filters = {
+  leaseId?: string | undefined;
   propertyId?: string | undefined;
   buildingId?: string | undefined;
   unitId?: string | undefined;
@@ -70,15 +73,7 @@ function projection(scope: FinancialScope, cutoff: ReportCutoff, q: Filters) {
       LEFT JOIN properties p ON p.id=u.property_id LEFT JOIN buildings g ON g.id=u.building_id
       LEFT JOIN penalty_by_rent pe ON pe.rent_charge_id=c.id LEFT JOIN reversal_risk rr ON rr.rent_charge_id=c.id
       WHERE b.kind='RENT'
-        ${q.propertyId ? Prisma.sql`AND u.property_id=${q.propertyId}` : Prisma.empty}
-        ${q.buildingId ? Prisma.sql`AND u.building_id=${q.buildingId}` : Prisma.empty}
-        ${q.unitId ? Prisma.sql`AND u.id=${q.unitId}` : Prisma.empty}
-        ${
-          search
-            ? Prisma.sql`AND (c.reference ILIKE ${'%' + search + '%'} OR l.reference ILIKE ${'%' + search + '%'}
-          OR t.reference ILIKE ${'%' + search + '%'} OR concat_ws(' ',t.first_name,t.last_name) ILIKE ${'%' + search + '%'})`
-            : Prisma.empty
-        }
+
     ),
     classified AS (
       SELECT a.*, CASE WHEN days <= 0 THEN 'NOT_YET_DUE' WHEN days <= 30 THEN 'DAYS_1_30'
@@ -102,9 +97,19 @@ function projection(scope: FinancialScope, cutoff: ReportCutoff, q: Filters) {
         ],NULL) AS issues
       FROM attributed a
     ),
-    report AS (
+    authorised_report AS (
       SELECT *, cardinality(issues)=0 AS valid FROM classified
-      ${q.bucket ? Prisma.sql`WHERE bucket=${q.bucket}` : Prisma.empty}
+    ),
+    report AS (
+      SELECT * FROM authorised_report WHERE true
+        ${q.leaseId ? Prisma.sql`AND lease_id=${q.leaseId}` : Prisma.empty}
+        ${q.propertyId ? Prisma.sql`AND "propertyId"=${q.propertyId}` : Prisma.empty}
+        ${q.buildingId ? Prisma.sql`AND "buildingId"=${q.buildingId}` : Prisma.empty}
+        ${q.unitId ? Prisma.sql`AND "unitId"=${q.unitId}` : Prisma.empty}
+        ${q.bucket ? Prisma.sql`AND bucket=${q.bucket}` : Prisma.empty}
+        ${search ? Prisma.sql`AND (reference ILIKE ${'%' + search + '%'}
+          OR "leaseReference" ILIKE ${'%' + search + '%'} OR "tenantReference" ILIKE ${'%' + search + '%'}
+          OR "tenantName" ILIKE ${'%' + search + '%'})` : Prisma.empty}
     )`;
 }
 
@@ -294,6 +299,7 @@ export async function arrearsWatchlist(
     | 'PERSISTENT_ARREARS'
     | 'UNDER_REVIEW',
   repeated?: boolean,
+  disputeStatus?: DisputeStatus,
 ) {
   const policy = await performancePolicy(cutoff);
   const [result] = await prisma.$queryRaw<
@@ -303,7 +309,7 @@ export async function arrearsWatchlist(
       SELECT f."tenantId", date_trunc('month',f."periodStart"::date) AS month,
         bool_and(f."evidenceStatus"='VERIFIED' AND r.valid) AS complete,
         max(f."settlementDaysAfterDue") AS delay
-      FROM results f JOIN report r ON r.id=f.id
+      FROM results f JOIN authorised_report r ON r.id=f.id
       WHERE f.adjusted::numeric<>0
         AND f."periodStart"::date>=date_trunc('month',${cutoff.businessDate}::date)-make_interval(months => ${policy.windowMonths}::int)
         AND f."periodStart"::date<date_trunc('month',${cutoff.businessDate}::date)
@@ -311,6 +317,8 @@ export async function arrearsWatchlist(
     ), performance_totals AS (
       SELECT "tenantId",count(*) FILTER (WHERE complete AND delay>0)::int AS "lateMonths",
         count(*) FILTER (WHERE complete)::int AS "settledMonths" FROM performance_months GROUP BY "tenantId"
+    ), dispute_totals AS (
+      SELECT "tenantId", ${disputeSummary} AS "disputeStatus" FROM results GROUP BY "tenantId"
     ), grouped AS (
       SELECT "tenantId", "tenantName", "tenantReference", ${totals}, (array_agg(DISTINCT property ORDER BY property) FILTER (WHERE property IS NOT NULL))[1:10] AS properties, (array_agg(DISTINCT "unitReference" ORDER BY "unitReference") FILTER (WHERE "unitReference" IS NOT NULL))[1:10] AS units, (array_agg(DISTINCT "leaseReference" ORDER BY "leaseReference"))[1:10] AS leases,
         greatest(coalesce(max(days) FILTER (WHERE valid AND outstanding>0),0),0)::int AS "maximumOverdueDays",
@@ -318,11 +326,12 @@ export async function arrearsWatchlist(
         count(*) FILTER (WHERE valid AND days>0 AND outstanding>0)>0 AS overdue
       FROM report GROUP BY "tenantId","tenantName","tenantReference"
     ), selected AS (
-      SELECT grouped.*, coalesce(p."lateMonths",0) AS "lateMonths", coalesce(p."settledMonths",0) AS "settledMonths", coalesce(p."lateMonths",0)>=${policy.lateThreshold} AS "repeatedLateSettlement", CASE WHEN persistent THEN 'PERSISTENT_ARREARS' WHEN overdue THEN 'CURRENTLY_OVERDUE'
+      SELECT grouped.*, coalesce(d."disputeStatus",'NONE') AS "disputeStatus", coalesce(p."lateMonths",0) AS "lateMonths", coalesce(p."settledMonths",0) AS "settledMonths", coalesce(p."lateMonths",0)>=${policy.lateThreshold} AS "repeatedLateSettlement", CASE WHEN persistent THEN 'PERSISTENT_ARREARS' WHEN overdue THEN 'CURRENTLY_OVERDUE'
         WHEN "excludedCount">0 THEN 'UNDER_REVIEW' ELSE 'GOOD_STANDING' END AS standing
       FROM grouped LEFT JOIN performance_totals p USING ("tenantId")
+      LEFT JOIN dispute_totals d USING ("tenantId")
     ), filtered AS (
-      SELECT * FROM selected WHERE true ${standing ? Prisma.sql`AND standing=${standing}` : Prisma.empty} ${repeated === undefined ? Prisma.empty : Prisma.sql`AND "repeatedLateSettlement"=${repeated}`}
+      SELECT * FROM selected WHERE true ${disputeStatus ? Prisma.sql`AND "disputeStatus"=${disputeStatus}` : Prisma.empty} ${standing ? Prisma.sql`AND standing=${standing}` : Prisma.empty} ${repeated === undefined ? Prisma.empty : Prisma.sql`AND "repeatedLateSettlement"=${repeated}`}
     )
     SELECT (SELECT count(*)::int FROM filtered) AS total,
       coalesce((SELECT jsonb_agg(row) FROM (SELECT * FROM filtered ORDER BY "validOverdue"::numeric DESC,"tenantId"
