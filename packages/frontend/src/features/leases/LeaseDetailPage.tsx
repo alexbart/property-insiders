@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { confirmDialog } from '@/lib/dialog';
 import { FinancialSummary } from '@/features/finance/FinancialLedgerPage';
+import { LeaseRentCharges, RentBillingPage } from '@/features/finance/RentBillingPage';
 import {
   leaseApi,
   message,
@@ -344,7 +345,11 @@ export function LeaseDetailPage() {
           </dl>
         )}
         {tab === 'Financial Summary' && hasPermission('finance:summary_read') && (
-          <FinancialSummary path={`/leases/${lease.id}/financial-summary`} />
+          <div className="space-y-5">
+            <FinancialSummary path={`/leases/${lease.id}/financial-summary`} />
+            {hasPermission('finance:read') && <LeaseRentCharges leaseId={lease.id} />}
+            {staff && hasPermission('finance:billing_preview') && <RentBillingPage leaseId={lease.id} />}
+          </div>
         )}
         {tab === 'Documents' && (
           <>

@@ -19,6 +19,287 @@ tags:
   - name: Finance
     description: Permission-scoped rental receivables and ledger entries
 paths:
+  /finance/billing/preview:
+    post:
+      operationId: previewRentBilling
+      tags: [Finance]
+      security:
+        - bearerAuth: []
+      description: Requires the corresponding administrator billing permission.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BillingSelection'
+      responses:
+        '200':
+          description: Scoped billing data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingPreview'
+        '400':
+          description: Validation failed
+        '401':
+          description: Authentication required
+        '403':
+          description: Billing scope denied
+        '404':
+          description: Record or enabled scheduler not found
+        '409':
+          description: Stale preview or idempotency conflict
+  /finance/billing/generate:
+    post:
+      operationId: generateRentBilling
+      tags: [Finance]
+      security:
+        - bearerAuth: []
+      description: Requires the corresponding administrator billing permission. HTTP 202 indicates the run has pending items.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BillingConfirmation'
+      responses:
+        '200':
+          description: Completed billing run
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingRun'
+        '202':
+          description: Billing run has pending items
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingRun'
+        '400':
+          description: Validation failed
+        '401':
+          description: Authentication required
+        '403':
+          description: Billing scope denied
+        '404':
+          description: Record or enabled scheduler not found
+        '409':
+          description: Stale preview or idempotency conflict
+  /finance/billing/runs:
+    get:
+      operationId: listRentBillingRuns
+      tags: [Finance]
+      security:
+        - bearerAuth: []
+      description: Requires the corresponding administrator billing permission.
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 10000, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+        - name: month
+          in: query
+          schema: { type: string, example: '2026-12' }
+      responses:
+        '200':
+          description: Scoped billing data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingRunPage'
+        '400':
+          description: Validation failed
+        '401':
+          description: Authentication required
+        '403':
+          description: Billing scope denied
+        '404':
+          description: Record or enabled scheduler not found
+        '409':
+          description: Stale preview or idempotency conflict
+  /finance/billing/runs/{id}:
+    get:
+      operationId: getRentBillingRun
+      tags: [Finance]
+      security:
+        - bearerAuth: []
+      description: Requires the corresponding administrator billing permission.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Scoped billing data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingRun'
+        '400':
+          description: Validation failed
+        '401':
+          description: Authentication required
+        '403':
+          description: Billing scope denied
+        '404':
+          description: Record or enabled scheduler not found
+        '409':
+          description: Stale preview or idempotency conflict
+  /finance/billing/runs/{id}/items:
+    get:
+      operationId: listRentBillingRunItems
+      tags: [Finance]
+      security:
+        - bearerAuth: []
+      description: Requires the corresponding administrator billing permission.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 10000, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: Scoped billing data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingItemPage'
+        '400':
+          description: Validation failed
+        '401':
+          description: Authentication required
+        '403':
+          description: Billing scope denied
+        '404':
+          description: Record or enabled scheduler not found
+        '409':
+          description: Stale preview or idempotency conflict
+  /finance/billing/runs/{id}/retry:
+    post:
+      operationId: retryRentBillingRun
+      tags: [Finance]
+      security:
+        - bearerAuth: []
+      description: Requires the corresponding administrator billing permission. HTTP 202 indicates the run has pending items.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Completed billing run
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingRun'
+        '202':
+          description: Billing run has pending items
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingRun'
+        '400':
+          description: Validation failed
+        '401':
+          description: Authentication required
+        '403':
+          description: Billing scope denied
+        '404':
+          description: Record or enabled scheduler not found
+        '409':
+          description: Stale preview or idempotency conflict
+  /leases/{id}/rent-charges/generate:
+    post:
+      operationId: generateLeaseRentCharge
+      tags: [Finance]
+      security:
+        - bearerAuth: []
+      description: Requires the corresponding administrator billing permission. HTTP 202 indicates the run has pending items.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BillingConfirmation'
+      responses:
+        '200':
+          description: Completed billing run
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingRun'
+        '202':
+          description: Billing run has pending items
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingRun'
+        '400':
+          description: Validation failed
+        '401':
+          description: Authentication required
+        '403':
+          description: Billing scope denied
+        '404':
+          description: Record or enabled scheduler not found
+        '409':
+          description: Stale preview or idempotency conflict
+  /internal/rent-billing/tick:
+    get:
+      operationId: processScheduledRentBilling
+      tags: [Finance]
+      security:
+        - billingSchedulerAuth: []
+      description: Requires an enabled scheduler and an approved portfolio and start month. HTTP 202 indicates the run has pending items.
+      responses:
+        '200':
+          description: Completed billing run
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingRun'
+        '202':
+          description: Billing run has pending items
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingRun'
+        '204':
+          description: No scheduled work due today
+        '400':
+          description: Validation failed
+        '401':
+          description: Authentication required
+        '403':
+          description: Billing scope denied
+        '404':
+          description: Record or enabled scheduler not found
+        '409':
+          description: Stale preview or idempotency conflict
   /finance/summary:
     get:
       tags: [Finance]
@@ -2514,10 +2795,127 @@ paths:
 
 components:
   securitySchemes:
+    billingSchedulerAuth:
+      type: http
+      scheme: bearer
+      description: Backend-only CRON_SECRET
     bearerAuth:
       type: http
       scheme: bearer
   schemas:
+    BillingSelection:
+      type: object
+      required: [month]
+      properties:
+        month: { type: string, pattern: '^[2-9][0-9]{3}-(0[1-9]|1[0-2])$', example: '2026-12' }
+        propertyId: { type: string }
+        buildingId: { type: string }
+        leaseIds:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items: { type: string }
+        recoveryReason: { type: string, minLength: 10, maxLength: 300, description: Administrator approval reference for historical recovery }
+    BillingConfirmation:
+      allOf:
+        - $ref: '#/components/schemas/BillingSelection'
+        - type: object
+          required: [fingerprint, verifiedTerms]
+          properties:
+            fingerprint: { type: string, pattern: '^[a-f0-9]{64}$' }
+            verifiedTerms: { type: boolean, enum: [true] }
+    BillingCalculation:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ELIGIBLE, SKIPPED, REVIEW] }
+        reason: { type: string, enum: [BILLING_MONTH_NOT_ALLOWED, LEASE_NOT_ACTIVATED, OUTSIDE_CONTRACT, VERIFY_CONTRACTUAL_TERMS, ZERO_CHARGE, ALREADY_BILLED, OVERLAPPING_POSTED_CHARGE] }
+        amount:
+          $ref: '#/components/schemas/FinancialAmount'
+        monthlyRent:
+          $ref: '#/components/schemas/FinancialAmount'
+        chargeReference: { type: string }
+        periodStart: { type: string, format: date }
+        periodEnd: { type: string, format: date }
+        dueDate: { type: string, format: date }
+        billableDays: { type: integer }
+        monthDays: { type: integer }
+        policyVersion: { type: string }
+    BillingPreview:
+      type: object
+      required: [rows, fingerprint, eligible, alreadyBilled, skipped, review, total]
+      properties:
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              leaseId: { type: string }
+              reference: { type: string }
+              tenant: { type: string }
+              unit: { type: string }
+              property: { type: string }
+              building: { type: string, nullable: true }
+              calculation:
+                $ref: '#/components/schemas/BillingCalculation'
+        fingerprint: { type: string }
+        eligible: { type: integer }
+        alreadyBilled: { type: integer }
+        skipped: { type: integer }
+        review: { type: integer }
+        total:
+          $ref: '#/components/schemas/FinancialAmount'
+    BillingRun:
+      type: object
+      required: [id, month, trigger, createdAt, status, counts, total]
+      properties:
+        id: { type: string }
+        month: { type: string }
+        trigger: { type: string, enum: [MANUAL_SINGLE, MANUAL_BULK, SCHEDULED] }
+        requesterId: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        completedAt: { type: string, format: date-time, nullable: true }
+        status: { type: string, enum: [RUNNING, COMPLETED, COMPLETED_WITH_ERRORS] }
+        counts:
+          type: object
+          additionalProperties: { type: integer }
+        total:
+          $ref: '#/components/schemas/FinancialAmount'
+    BillingRunPage:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/BillingRun'
+        total: { type: integer }
+        page: { type: integer }
+        limit: { type: integer }
+    BillingItemPage:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              leaseId: { type: string }
+              status: { type: string, enum: [PENDING, GENERATED, SKIPPED, FAILED] }
+              reason: { type: string, nullable: true }
+              attempts: { type: integer }
+              processedAt: { type: string, format: date-time, nullable: true }
+              calculation:
+                $ref: '#/components/schemas/BillingCalculation'
+              charge:
+                type: object
+                nullable: true
+                properties:
+                  id: { type: string }
+                  reference: { type: string }
+        total: { type: integer }
+        page: { type: integer }
+        limit: { type: integer }
     FinancialAmount:
       type: string
       pattern: '^-?[0-9]+\.[0-9]{2}$'
@@ -2587,6 +2985,8 @@ components:
         outstanding:
           $ref: '#/components/schemas/FinancialAmount'
         dueDate: { type: string, format: date }
+        periodStart: { type: string, format: date, description: Inclusive rent charge start }
+        periodEnd: { type: string, format: date, description: Inclusive rent charge end }
         settlement: { type: string, enum: [SETTLED, PARTIALLY_APPLIED, UNAPPLIED, INTEGRITY_ERROR] }
         direction: { type: string, enum: [DEBIT, CREDIT, RECEIPT, COUNTER_ENTRY] }
         method: { type: string }

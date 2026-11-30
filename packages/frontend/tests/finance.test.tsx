@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
   FinancialLedgerPage,
@@ -45,7 +46,7 @@ it('labels a reversed payment’s original receipt separately from its zero net 
           },
     }),
   );
-  render(<FinancialLedgerPage />);
+  render(<FinancialLedgerPage />, { wrapper: MemoryRouter });
   fireEvent.click(screen.getByRole('button', { name: 'Payments' }));
   fireEvent.click(
     await screen.findByRole('button', { name: payment.reference }),
@@ -82,7 +83,7 @@ it('uses real register and detail response shapes, and resets pagination on sear
           : { rows: [entry], total: 2, limit: 1 },
     }),
   );
-  render(<FinancialLedgerPage />);
+  render(<FinancialLedgerPage />, { wrapper: MemoryRouter });
   expect(screen.getByText('Loading financial entries…')).toBeInTheDocument();
   await screen.findByText(entry.reference);
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
@@ -107,7 +108,7 @@ it('shows an empty register, an API error and permission denial', async () => {
     (permission: string) => permission === 'finance:read',
   );
   mock.get.mockResolvedValue({ data: { rows: [], total: 0, limit: 25 } });
-  const page = render(<FinancialLedgerPage />);
+  const page = render(<FinancialLedgerPage />, { wrapper: MemoryRouter });
   expect(
     await screen.findByText('No financial entries found.'),
   ).toBeInTheDocument();

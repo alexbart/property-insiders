@@ -109,13 +109,18 @@ export function FinancialSummary({
 
 export function FinancialLedgerPage() {
   const { hasPermission } = useAuth();
-  const [view, setView] = useState<keyof typeof views>('ledger');
+  const [initialCharge] = useState(
+    () => new URLSearchParams(window.location.search).get('rentCharge') ?? '',
+  );
+  const [view, setView] = useState<keyof typeof views>(
+    initialCharge ? 'rent-charges' : 'ledger',
+  );
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState('');
   const [date, setDate] = useState('');
   const [recorded, setRecorded] = useState('');
   const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState('');
+  const [selected, setSelected] = useState(initialCharge);
   const cutoff = {
     businessDate: date || undefined,
     recordedThrough: recorded ? new Date(recorded).toISOString() : undefined,
@@ -149,6 +154,11 @@ export function FinancialLedgerPage() {
   return (
     <section className="space-y-5">
       <h1 className="text-2xl font-semibold">Financial ledger</h1>
+      {hasPermission('finance:billing_preview') && (
+        <Link className="underline" to="/finance/billing">
+          Rent Billing
+        </Link>
+      )}
       <div className="flex flex-wrap gap-3">
         <label>
           Reference{' '}

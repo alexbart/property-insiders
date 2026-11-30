@@ -21,6 +21,7 @@ import { LeaseDetailPage } from '@/features/leases/LeaseDetailPage';
 import { LeaseCreatePage, LeaseEditPage, LeaseRenewalPage } from '@/features/leases/LeaseForm';
 import { Wrench, Eye, Home, ClipboardList, Settings } from 'lucide-react';
 import { FinancialLedgerPage } from '@/features/finance/FinancialLedgerPage';
+import { BillingRunDetailPage, BillingRunsPage, RentBillingPage } from '@/features/finance/RentBillingPage';
 import { LandlordsPage } from '@/features/landlords/LandlordsPage';
 import { LandlordDetailPage } from '@/features/landlords/LandlordDetailPage';
 import { LandlordCreatePage } from '@/features/landlords/LandlordCreatePage';
@@ -152,6 +153,13 @@ export function App(): JSX.Element {
 
             <Route element={<PermissionRoute permission="finance:read" />}>
               <Route path="/finance" element={<FinancialLedgerPage />} />
+            </Route>
+            <Route element={<PermissionRoute permission="finance:billing_preview" role="ADMIN" />}>
+              <Route path="/finance/billing" element={<RentBillingPage />} />
+            </Route>
+            <Route element={<PermissionRoute permission="finance:billing_read" role="ADMIN" />}>
+              <Route path="/finance/billing/runs" element={<BillingRunsPage />} />
+              <Route path="/finance/billing/runs/:id" element={<BillingRunDetailPage />} />
             </Route>
 
             {/* Maintenance - requires maintenance:read */}
