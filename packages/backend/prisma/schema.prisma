@@ -120,6 +120,7 @@ model AuditLog {
 }
 
 model User {
+  financialEvidenceReviews FinancialEvidenceReview[]
   receiptsIssued Receipt[]
   correctionProposals FinancialCorrectionProposal[]
   correctionDecisions FinancialCorrectionDecision[]
@@ -399,6 +400,7 @@ enum TenantDocumentType {
 }
 
 model Tenant {
+  financialEvidenceReviews FinancialEvidenceReview[]
   receipts Receipt[]
   suggestedPayments Payment[] @relation("SuggestedPaymentTenant")
   id                        String              @id @default(cuid())
@@ -716,6 +718,7 @@ model RentBillingRunItem {
 }
 
 model Payment {
+  financialEvidenceReviews FinancialEvidenceReview[]
   receipt Receipt?
   allocationRequests PaymentAllocationRequest[]
   id String @id @default(cuid())
@@ -906,6 +909,8 @@ model PaymentPerformanceReview {
 }
 
 model Receipt {
+  evidenceReviewId String? @map("evidence_review_id")
+  evidenceReview FinancialEvidenceReview? @relation(fields: [evidenceReviewId], references: [id], onDelete: Restrict)
   id String @id @default(cuid())
   number String @unique
   paymentId String @unique @map("payment_id")
@@ -949,6 +954,8 @@ enum FinancialCorrectionDisposition {
 }
 
 model FinancialCorrectionProposal {
+  evidenceReviewId String? @map("evidence_review_id")
+  evidenceReview FinancialEvidenceReview? @relation(fields: [evidenceReviewId], references: [id], onDelete: Restrict)
   id String @id @default(cuid())
   makerId String @map("maker_id")
   kind FinancialCorrectionKind
@@ -986,4 +993,49 @@ model FinancialCorrectionExecution {
   recordedAt DateTime @db.Timestamptz(3) @map("recorded_at")
   decision FinancialCorrectionDecision @relation(fields: [decisionId], references: [id], onDelete: Restrict)
   @@map("financial_correction_executions")
+}
+
+enum FinancialEvidenceKind {
+  ATTRIBUTION
+  EXTERNAL_REVERSAL
+  REFUND
+}
+
+enum FinancialEvidenceOutcome {
+  VERIFIED
+  DISPUTED
+  REJECTED
+  INCOMPLETE
+}
+
+enum FinancialEvidenceMethod {
+  MANUAL_DOCUMENT_REVIEW
+  MANUAL_PROVIDER_PORTAL_REVIEW
+}
+
+model FinancialEvidenceReview {
+  id String @id @default(cuid())
+  kind FinancialEvidenceKind
+  outcome FinancialEvidenceOutcome
+  method FinancialEvidenceMethod
+  paymentId String @map("payment_id")
+  tenantId String? @map("tenant_id")
+  reviewerId String @map("reviewer_id")
+  documentReference String @map("document_reference")
+  findings String
+  reuseReason String? @map("reuse_reason")
+  provider String?
+  eventReference String? @map("event_reference")
+  eventAmountMinor BigInt? @map("event_amount_minor")
+  eventAt DateTime? @db.Timestamptz(3) @map("event_at")
+  reviewedAt DateTime @db.Timestamptz(3) @map("reviewed_at")
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  reviewer User @relation(fields: [reviewerId], references: [id], onDelete: Restrict)
+  receipts Receipt[]
+  proposals FinancialCorrectionProposal[]
+  @@index([documentReference])
+  @@index([provider, eventReference])
+  @@index([paymentId, kind, reviewedAt])
+  @@map("financial_evidence_reviews")
 }

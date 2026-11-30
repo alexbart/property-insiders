@@ -12,6 +12,7 @@ type Receipt = {
   id: string;
   number: string;
   status: 'ISSUED' | 'VOID';
+  evidenceVerification?: 'LEGACY_MANUAL' | 'DOCUMENTED_MANUAL_REVIEW';
   paymentReference: string;
   tenantName: string;
   amount: string;
@@ -65,8 +66,7 @@ export function ReceiptsPage() {
     const input = {
       paymentId: paymentId.trim(),
       tenantId: tenantId.trim(),
-      verificationEvidence: evidence.trim(),
-      verified: true,
+      evidenceReviewId: evidence.trim(),
     };
     const payload = JSON.stringify(input);
     if (attempt.current?.payload !== payload)
@@ -166,11 +166,11 @@ export function ReceiptsPage() {
                   />
                 </label>
                 <label className="grid gap-1">
-                  Verification evidence reference
+                  Verified attribution review ID
                   <input
                     className={field}
                     required
-                    maxLength={120}
+                    maxLength={64}
                     value={evidence}
                     onChange={(event) => {
                       setEvidence(event.target.value);
@@ -184,8 +184,20 @@ export function ReceiptsPage() {
                     checked={verified}
                     onChange={(event) => setVerified(event.target.checked)}
                   />{' '}
-                  I verified attribution against independent evidence
+                  I matched the verified evidence review to this payment and
+                  tenant
                 </label>
+                <Link
+                  className="underline"
+                  to={
+                    '/finance/evidence-reviews?paymentId=' +
+                    encodeURIComponent(paymentId) +
+                    '&tenantId=' +
+                    encodeURIComponent(tenantId)
+                  }
+                >
+                  Open attribution evidence reviews
+                </Link>
                 <p>
                   A receipt acknowledges funds received. Rent settlement is
                   recorded through allocations.
@@ -233,6 +245,9 @@ export function ReceiptsPage() {
               {row.unallocated} unallocated at issuance
             </p>
             {row.void && <p>Voided by reversal {row.void.reference}</p>}
+            {row.evidenceVerification === 'LEGACY_MANUAL' && (
+              <p>Legacy manual verification</p>
+            )}
             {row.replacesNumber && <p>Replaces receipt {row.replacesNumber}</p>}
             {row.replacement && (
               <p>Replacement receipt {row.replacement.number}</p>

@@ -13,6 +13,7 @@ import { Permission, RoleName } from '@security/permissions';
 import { yearlyReference } from '@lib/yearly-reference';
 import { lockPayment, transact, type Actor, type Tx } from './finance-posting';
 import { moneyString } from './money';
+import { requireAttributionReview } from './financial-evidence';
 
 export const fingerprintOf = (input: unknown) =>
   createHash('sha256').update(JSON.stringify(input)).digest('hex');
@@ -57,7 +58,16 @@ export function receiptView(row: ReceiptView, showEvidence: boolean) {
     id: row.id,
     status: row.void ? 'VOID' : 'ISSUED',
     ...publicSnapshot,
-    ...(showEvidence ? { verificationEvidence, issuedById } : {}),
+    evidenceVerification: row.evidenceReviewId
+      ? 'DOCUMENTED_MANUAL_REVIEW'
+      : 'LEGACY_MANUAL',
+    ...(showEvidence
+      ? {
+          verificationEvidence,
+          issuedById,
+          evidenceReviewId: row.evidenceReviewId,
+        }
+      : {}),
     replacesNumber:
       row.replaces && (showEvidence || row.replaces.tenantId === row.tenantId)
         ? row.replaces.number
@@ -94,7 +104,7 @@ export function liveAllocations(tx: Tx, paymentId: string) {
 
 export async function issueReceipt(
   paymentId: string,
-  input: { tenantId: string; verificationEvidence: string },
+  input: { tenantId: string; evidenceReviewId: string },
   key: string,
   actor: Actor,
 ) {
@@ -102,7 +112,7 @@ export async function issueReceipt(
   const fingerprint = fingerprintOf([
     paymentId,
     input.tenantId,
-    input.verificationEvidence,
+    input.evidenceReviewId,
   ]);
   return transact(async (tx, clock) => {
     const access = await authorizationService.getUserPermissionsInTransaction(
@@ -164,6 +174,12 @@ export async function issueReceipt(
       select: { id: true, reference: true, firstName: true, lastName: true },
     });
     if (!tenant) throw new NotFoundError('Verified tenant');
+    const evidence = await requireAttributionReview(
+      tx,
+      input.evidenceReviewId,
+      payment.id,
+      tenant.id,
+    );
     const allocations = await liveAllocations(tx, payment.id);
     const charges = new Set<string>();
     let allocatedToRent = 0n;
@@ -253,7 +269,7 @@ export async function issueReceipt(
       allocatedToRent: moneyString(allocatedToRent),
       allocatedToPenalties: moneyString(allocatedToPenalties),
       replacesNumber: previous?.tenantId === tenant.id ? previous.number : null,
-      verificationEvidence: input.verificationEvidence,
+      verificationEvidence: evidence.documentReference,
     };
     const row = await tx.receipt.create({
       data: {
@@ -262,6 +278,7 @@ export async function issueReceipt(
         tenantId: tenant.id,
         issuedById: actor.id,
         replacesId: previous?.id ?? null,
+        evidenceReviewId: evidence.id,
         issueKey,
         fingerprint,
         issuedAt: clock.recordedAt,

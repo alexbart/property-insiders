@@ -124,15 +124,46 @@ async function fixture() {
       },
       actor,
     );
-  const payment = async (amount?: bigint) =>
-    confirmPayment((await capture(amount)).id, {
+  const attributionIds = new Map<string, string>();
+  const reviewAttribution = async (
+    paymentId: string,
+    tenantId = tenant.id,
+    documentReference = key(),
+    outcome = 'VERIFIED',
+    reuseReason?: string,
+  ) => {
+    const response = await send(
+      '/v1/api/finance/evidence-reviews',
+      checker.id,
+      {
+        kind: 'ATTRIBUTION',
+        paymentId,
+        tenantId,
+        documentReference,
+        outcome,
+        method: 'MANUAL_DOCUMENT_REVIEW',
+        findings:
+          'Independent transaction record and tenant confirmation checked',
+        ...(reuseReason ? { reuseReason } : {}),
+      },
+    );
+    if (response.status === 201 && outcome === 'VERIFIED')
+      attributionIds.set(paymentId + tenantId, response.body.id);
+    return response;
+  };
+  const payment = async (amount?: bigint) => {
+    const result = await confirmPayment((await capture(amount)).id, {
       id: maker.id,
       requestId: key(),
     });
+    expect((await reviewAttribution(result.id)).status).toBe(201);
+    return result;
+  };
   const issue = (
     paymentId: string,
     idempotency = key(),
     tenantId = tenant.id,
+    reviewId?: string,
   ) =>
     send(
       receipts,
@@ -140,11 +171,32 @@ async function fixture() {
       {
         paymentId,
         tenantId,
-        verificationEvidence: 'verified-file-1',
-        verified: true,
+        evidenceReviewId:
+          reviewId ??
+          attributionIds.get(paymentId + tenantId) ??
+          'unknown-review',
       },
       idempotency,
     );
+  const providerReview = (
+    paymentId: string,
+    kind: string,
+    event: { transactionCode: string; amount: string; occurredAt: string },
+    outcome = 'VERIFIED',
+    reviewer = checker.id,
+  ) =>
+    send('/v1/api/finance/evidence-reviews', reviewer, {
+      kind,
+      paymentId,
+      outcome,
+      method: 'MANUAL_PROVIDER_PORTAL_REVIEW',
+      documentReference: key(),
+      findings: 'Completed provider event independently checked',
+      provider: 'MPESA',
+      eventReference: event.transactionCode,
+      eventAmount: event.amount,
+      eventAt: event.occurredAt,
+    });
   const propose = async (instructions: object, idempotency = key()) => {
     const preview = (
       await send(corrections + '/preview', maker.id, instructions).expect(200)
@@ -182,6 +234,8 @@ async function fixture() {
     capture,
     payment,
     issue,
+    reviewAttribution,
+    providerReview,
     propose,
     decide,
     order,
@@ -222,7 +276,7 @@ it('issues one immutable annual receipt for verified unallocated funds and restr
     unallocated: '100.00',
     allocatedToRent: '0.00',
     tenantName: 'Sample Tenant',
-    verificationEvidence: 'verified-file-1',
+    evidenceVerification: 'DOCUMENTED_MANUAL_REVIEW',
   });
   expect(receipt.number).toMatch(/^RCT-\d{4}-\d{6}$/);
   const second = await f.payment();
@@ -332,7 +386,49 @@ it('keeps an allocation-only receipt valid, then atomically records a full refun
     ...instructions,
     external: { ...instructions.external, amount: '90' },
   }).expect(400);
-  const refund = await f.propose(instructions);
+  await send(corrections + '/preview', f.maker.id, instructions).expect(409);
+  const incomplete = await f
+    .providerReview(payment.id, 'REFUND', instructions.external, 'INCOMPLETE')
+    .expect(201);
+  await send(corrections + '/preview', f.maker.id, {
+    ...instructions,
+    external: {
+      ...instructions.external,
+      evidenceReviewId: incomplete.body.id,
+    },
+  }).expect(409);
+  const ownProof = await f
+    .providerReview(
+      payment.id,
+      'REFUND',
+      instructions.external,
+      'VERIFIED',
+      f.maker.id,
+    )
+    .expect(201);
+  await send(corrections + '/preview', f.maker.id, {
+    ...instructions,
+    external: { ...instructions.external, evidenceReviewId: ownProof.body.id },
+  }).expect(403);
+  const proof = await f
+    .providerReview(payment.id, 'REFUND', instructions.external)
+    .expect(201);
+  const reviewed = {
+    ...instructions,
+    external: { ...instructions.external, evidenceReviewId: proof.body.id },
+  };
+  const superseded = await f.propose(reviewed);
+  await f
+    .providerReview(payment.id, 'REFUND', instructions.external, 'DISPUTED')
+    .expect(201);
+  await f.decide(superseded).expect(409);
+  const fresh = await f
+    .providerReview(payment.id, 'REFUND', instructions.external)
+    .expect(201);
+  const refund = await f.propose({
+    ...instructions,
+    external: { ...instructions.external, evidenceReviewId: fresh.body.id },
+  });
   expect(refund.preview.voidsReceipt).toBe(receipt.number);
   const originalAudit = auditService.logInTransaction.bind(auditService);
   const spy = vi
@@ -385,13 +481,20 @@ it('keeps an allocation-only receipt valid, then atomically records a full refun
     ).body.netRecognisedAmount,
   ).toBe('0.00');
   const other = await f.payment();
-  const duplicate = await f.propose({ ...instructions, targetId: other.id });
-  await f.decide(duplicate).expect(409);
+  await f.providerReview(other.id, 'REFUND', instructions.external).expect(409);
+  await send(corrections + '/preview', f.maker.id, {
+    ...reviewed,
+    targetId: other.id,
+  }).expect(409);
+  const event = { ...instructions.external, transactionCode: mpesa() };
+  const providerProof = await f
+    .providerReview(other.id, 'EXTERNAL_REVERSAL', event)
+    .expect(201);
   const providerReversal = await f.propose({
     ...instructions,
     targetId: other.id,
     reversalKind: 'EXTERNAL_REVERSAL',
-    external: { ...instructions.external, transactionCode: mpesa() },
+    external: { ...event, evidenceReviewId: providerProof.body.id },
   });
   await f.decide(providerReversal).expect(201);
   expect(
@@ -422,6 +525,7 @@ it('executes a confirmed correction only after independent approval and issues a
   const execution = await f.decide(proposal).expect(201);
   const result = execution.body.proposal.decision.execution.result;
   expect(execution.body.proposal.status).toBe('EXECUTED');
+  expect((await f.reviewAttribution(result.entityId)).status).toBe(201);
   const replacement = (await f.issue(result.entityId).expect(201)).body.receipt;
   expect(replacement).toMatchObject({
     amount: '95.00',
@@ -525,6 +629,7 @@ it('keeps replacement receipt links inside each tenant scope when attribution ch
       userId: f.outsider.id,
     },
   });
+  expect((await f.reviewAttribution(entityId, owner.id)).status).toBe(201);
   const replacement = (await f.issue(entityId, key(), owner.id).expect(201))
     .body.receipt;
   expect(replacement.replacesNumber).toBe(original.number);
@@ -537,3 +642,76 @@ it('keeps replacement receipt links inside each tenant scope when attribution ch
       .replacesNumber,
   ).toBeNull();
 });
+
+it('binds documented attribution to payment and tenant, preserves disputes and requires reasons for reuse', async () => {
+  const f = await fixture();
+  const one = await f.payment();
+  const two = await f.payment();
+  const other = await prisma.tenant.create({
+    data: {
+      reference: key(),
+      firstName: 'Other',
+      lastName: 'Party',
+      phoneNumber: '+254700000007',
+      userId: f.outsider.id,
+    },
+  });
+  const review = await f.reviewAttribution(
+    one.id,
+    f.tenant.id,
+    'document-example',
+  );
+  expect(review.status).toBe(201);
+  expect(review.body).toMatchObject({
+    paymentId: one.id,
+    tenantId: f.tenant.id,
+    reviewerId: f.checker.id,
+    outcome: 'VERIFIED',
+  });
+  await f.issue(one.id, key(), other.id, review.body.id).expect(409);
+  await f.issue(two.id, key(), f.tenant.id, review.body.id).expect(409);
+  expect(
+    (await f.reviewAttribution(two.id, f.tenant.id, 'DOCUMENT-EXAMPLE')).status,
+  ).toBe(409);
+  expect(
+    (
+      await f.reviewAttribution(
+        two.id,
+        f.tenant.id,
+        'document-example',
+        'VERIFIED',
+        'Statement lists both payments',
+      )
+    ).status,
+  ).toBe(201);
+
+  expect(
+    (await f.reviewAttribution(one.id, other.id, key(), 'VERIFIED')).status,
+  ).toBe(201);
+  await f.issue(one.id).expect(409);
+  expect(
+    (await f.reviewAttribution(one.id, other.id, key(), 'DISPUTED')).status,
+  ).toBe(201);
+  await f.issue(one.id).expect(409);
+  expect(
+    (await f.reviewAttribution(one.id, other.id, key(), 'REJECTED')).status,
+  ).toBe(201);
+  const receipt = (await f.issue(one.id).expect(201)).body.receipt;
+  expect(receipt.evidenceReviewId).toBe(review.body.id);
+  expect(
+    await prisma.financialEvidenceReview.count({
+      where: { paymentId: one.id, tenantId: other.id },
+    }),
+  ).toBe(3);
+  await get('/v1/api/finance/evidence-reviews', f.tenantUser.id).expect(403);
+  expect(
+    (await get(receipts + '/' + receipt.id, f.tenantUser.id).expect(200)).body
+      .evidenceReviewId,
+  ).toBeUndefined();
+  await get(receipts + '/' + receipt.id, f.outsider.id).expect(404);
+  expect(
+    (await prisma.payment.findUniqueOrThrow({ where: { id: one.id } }))
+      .amountMinor,
+  ).toBe(10000n);
+  expect(await prisma.reversal.count({ where: { paymentId: one.id } })).toBe(0);
+}, 20000);

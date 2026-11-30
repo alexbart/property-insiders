@@ -22,6 +22,7 @@ import { LeaseCreatePage, LeaseEditPage, LeaseRenewalPage } from '@/features/lea
 import { Wrench, Eye, Home, ClipboardList, Settings } from 'lucide-react';
 import { FinancialLedgerPage } from '@/features/finance/FinancialLedgerPage';
 import { ReceiptsPage } from '@/features/finance/ReceiptsPage';
+import { FinancialEvidencePage } from '@/features/finance/FinancialEvidencePage';
 import { FinancialCorrectionsPage } from '@/features/finance/FinancialCorrectionsPage';
 import { PenaltyManagementPage } from '@/features/finance/PenaltyManagementPage';
 import { ArrearsPage } from '@/features/finance/ArrearsPage';
@@ -164,6 +165,7 @@ export function App(): JSX.Element {
             </Route>
             <Route element={<PermissionRoute permission="finance:evidence_read" role="ADMIN" />}>
               <Route path="/finance/corrections" element={<FinancialCorrectionsPage />} />
+              <Route path="/finance/evidence-reviews" element={<FinancialEvidencePage />} />
             </Route>
             <Route element={<PermissionRoute permission="finance:penalty_preview" role="ADMIN" />}>
               <Route path="/finance/penalties" element={<PenaltyManagementPage />} />

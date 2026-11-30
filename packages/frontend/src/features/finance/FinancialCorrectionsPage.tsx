@@ -47,7 +47,12 @@ type Instructions = {
   reason: string;
   evidenceReference: string;
   reversalKind?: string;
-  external?: { transactionCode: string; amount: string; occurredAt: string };
+  external?: {
+    transactionCode: string;
+    amount: string;
+    occurredAt: string;
+    evidenceReviewId: string;
+  };
   transactionCode?: string;
   transactionAt?: string;
   amount?: string;
@@ -63,6 +68,7 @@ type Proposal = {
   preview: Impact;
   status: string;
   fingerprint: string;
+  evidenceVerification?: 'LEGACY_MANUAL' | 'DOCUMENTED_MANUAL_REVIEW' | null;
   recordedAt: string;
   decision: {
     disposition: string;
@@ -128,6 +134,7 @@ export function FinancialCorrectionsPage() {
   const [eventTime, setEventTime] = useState('');
   const [correctsId, setCorrectsId] = useState('');
   const [evidence, setEvidence] = useState('');
+  const [evidenceReviewId, setEvidenceReviewId] = useState('');
   const [reason, setReason] = useState('');
   const [draft, setDraft] = useState<{
     instructions: Instructions;
@@ -185,6 +192,7 @@ export function FinancialCorrectionsPage() {
       if (external)
         instructions.external = {
           transactionCode: providerCode,
+          evidenceReviewId: evidenceReviewId.trim(),
           amount,
           occurredAt: new Date(eventTime).toISOString(),
         };
@@ -416,6 +424,31 @@ export function FinancialCorrectionsPage() {
               </label>
             </>
           )}
+          {external && (
+            <div className="grid gap-1">
+              <label>
+                Verified provider review ID
+                <input
+                  className={field}
+                  required
+                  maxLength={64}
+                  value={evidenceReviewId}
+                  onChange={(event) => setEvidenceReviewId(event.target.value)}
+                />
+              </label>
+              <Link
+                className="underline"
+                to={
+                  '/finance/evidence-reviews?paymentId=' +
+                  encodeURIComponent(targetId) +
+                  '&kind=' +
+                  reversalKind
+                }
+              >
+                Open provider evidence reviews
+              </Link>
+            </div>
+          )}
           <label className="grid gap-1">
             Evidence reference
             <input
@@ -528,6 +561,20 @@ export function FinancialCorrectionsPage() {
           <ImpactDetails impact={selected.preview} />
           <p>Reason {selected.instructions.reason}</p>
           <p>Evidence {selected.instructions.evidenceReference}</p>
+          {selected.evidenceVerification === 'LEGACY_MANUAL' && (
+            <p>Legacy manual verification</p>
+          )}
+          {selected.instructions.external?.evidenceReviewId && (
+            <Link
+              className="underline"
+              to={
+                '/finance/evidence-reviews?paymentId=' +
+                selected.instructions.targetId
+              }
+            >
+              Evidence review {selected.instructions.external.evidenceReviewId}
+            </Link>
+          )}
           {selected.instructions.external && (
             <p>
               Provider event {selected.instructions.external.transactionCode} ·

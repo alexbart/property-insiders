@@ -25,6 +25,7 @@ import {
 } from './finance-posting';
 import { fingerprintOf, liveAllocations } from './receipts';
 import { moneyString, parseMoney } from './money';
+import { requireProviderReview } from './financial-evidence';
 
 export const financialId = z.string().trim().min(1).max(64);
 export const evidenceReference = z.string().trim().min(1).max(120);
@@ -42,7 +43,12 @@ const instant = z
 const code = z.string().max(32).transform(normalizedMpesaCode);
 const common = { targetId: financialId, reason: reasonText, evidenceReference };
 const external = z
-  .object({ transactionCode: code, amount, occurredAt: instant })
+  .object({
+    transactionCode: code,
+    amount,
+    occurredAt: instant,
+    evidenceReviewId: financialId.optional(),
+  })
   .strict();
 
 export const correctionInstructions = z.discriminatedUnion('kind', [
@@ -328,8 +334,26 @@ async function assessedState(tx: Tx, input: Instructions, now: Date) {
 
 async function quote(tx: Tx, input: Instructions, makerId: string, now: Date) {
   const state = await assessedState(tx, input, now);
+  let evidenceReviewId: string | null = null;
+  if (input.kind === 'PAYMENT_REVERSAL' && input.reversalKind !== 'INTERNAL') {
+    if (!input.external?.evidenceReviewId)
+      throw new ConflictError(
+        'A documented provider evidence review is required; create a fresh preview',
+      );
+    const evidence = await requireProviderReview(tx, {
+      id: input.external.evidenceReviewId,
+      kind: input.reversalKind,
+      paymentId: input.targetId,
+      eventReference: input.external.transactionCode,
+      amount: parseMoney(input.external.amount),
+      eventAt: input.external.occurredAt,
+      makerId,
+    });
+    evidenceReviewId = evidence.id;
+  }
   return {
     ...state,
+    evidenceReviewId,
     fingerprint: fingerprintOf({ makerId, input, state }),
   };
 }
@@ -356,6 +380,12 @@ type Proposal = Prisma.FinancialCorrectionProposalGetPayload<{
 export function correctionView(row: Proposal) {
   return {
     ...row,
+    evidenceVerification: row.evidenceReviewId
+      ? 'DOCUMENTED_MANUAL_REVIEW'
+      : row.kind === 'PAYMENT_REVERSAL' &&
+          correctionInstructions.parse(row.instructions).external
+        ? 'LEGACY_MANUAL'
+        : null,
     status: row.decision?.execution
       ? 'EXECUTED'
       : (row.decision?.disposition ?? 'PENDING'),
@@ -417,6 +447,7 @@ export function proposeCorrection(
         idempotencyKey: key,
         fingerprint,
         instructions: input,
+        evidenceReviewId: current.evidenceReviewId,
         preview: current.amounts,
         recordedAt: clock.recordedAt,
       },

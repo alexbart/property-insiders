@@ -397,6 +397,48 @@ paths:
         '401': { description: Authentication required }
         '403': { description: Access denied }
         '404': { description: Resource missing or outside scope }
+  /finance/evidence-reviews:
+    get:
+      operationId: listFinancialEvidenceReviews
+      tags: [Finance]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: paymentId, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Paged append-only administrator evidence reviews }
+        '403': { description: Administrator evidence-read permission required }
+    post:
+      operationId: recordFinancialEvidenceReview
+      tags: [Finance]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, paymentId, documentReference, method, outcome, findings]
+              properties:
+                kind: { type: string, enum: [ATTRIBUTION, REFUND, EXTERNAL_REVERSAL] }
+                paymentId: { type: string }
+                tenantId: { type: string, description: Required for attribution reviews }
+                documentReference: { type: string }
+                findings: { type: string }
+                reuseReason: { type: string, description: Required to reuse a document across payments }
+                method: { type: string, enum: [MANUAL_DOCUMENT_REVIEW, MANUAL_PROVIDER_PORTAL_REVIEW] }
+                outcome: { type: string, enum: [VERIFIED, DISPUTED, REJECTED, INCOMPLETE] }
+                provider: { type: string, enum: [MPESA] }
+                eventReference: { type: string, description: Required for provider event reviews }
+                eventAmount: { type: string, description: Exact completed full amount for verified provider reviews }
+                eventAt: { type: string, format: date-time, description: Required for verified provider reviews }
+      responses:
+        '201': { description: Review recorded with reviewer and timestamp }
+        '400': { description: Invalid documentary evidence or event facts }
+        '403': { description: Administrator evidence-review permission required }
+        '409': { description: Conflicting provider event or undocumented reuse }
   /finance/receipts:
     get:
       operationId: listPaymentReceipts
@@ -472,21 +514,14 @@ paths:
               required:
                 - paymentId
                 - tenantId
-                - verificationEvidence
-                - verified
+                - evidenceReviewId
               properties:
                 paymentId:
                   type: string
                 tenantId:
                   type: string
-                verificationEvidence:
+                evidenceReviewId:
                   type: string
-                  minLength: 1
-                  maxLength: 120
-                verified:
-                  type: boolean
-                  enum:
-                    - true
       responses:
         '200':
           description: 'Previously issued receipt'
@@ -4498,6 +4533,8 @@ components:
         number:
           type: string
           pattern: '^RCT-[0-9]{4}-[0-9]{6}$'
+        evidenceReviewId: { type: string, nullable: true }
+        evidenceVerification: { type: string, nullable: false, enum: [DOCUMENTED_MANUAL_REVIEW, LEGACY_MANUAL] }
         status:
           type: string
           enum:
@@ -4606,6 +4643,9 @@ components:
             occurredAt:
               type: string
               format: date-time
+            evidenceReviewId:
+              type: string
+              description: Required current independently verified provider review
         transactionCode:
           type: string
         transactionAt:
@@ -4660,6 +4700,8 @@ components:
         recordedAt:
           type: string
           format: date-time
+        evidenceReviewId: { type: string, nullable: true }
+        evidenceVerification: { type: string, nullable: true, enum: [DOCUMENTED_MANUAL_REVIEW, LEGACY_MANUAL, null] }
         status:
           type: string
           enum:
