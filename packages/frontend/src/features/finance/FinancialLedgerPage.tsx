@@ -154,6 +154,7 @@ export function FinancialLedgerPage() {
   return (
     <section className="space-y-5">
       <h1 className="text-2xl font-semibold">Financial ledger</h1>
+      {hasPermission('finance:payment_read') && <Link className="mr-4 underline" to="/finance/mpesa">M-Pesa payments</Link>}
       {hasPermission('finance:billing_preview') && (
         <Link className="underline" to="/finance/billing">
           Rent Billing

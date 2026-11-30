@@ -186,7 +186,8 @@ it('serializes allocation and exposes original recognition at historical cutoffs
     capturePayment({ ...input, code: input.code.toUpperCase() }, actor),
   ).rejects.toThrow();
   await expect(allocate(captured.id, target, 100n, actor)).rejects.toThrow();
-  await confirmPayment(captured.id, actor);
+  await expect(confirmPayment(captured.id, actor)).rejects.toThrow(/different administrator/);
+  await confirmPayment(captured.id, { ...actor, id: (await user('ADMIN')).id });
   const attempts = await Promise.allSettled([
     allocate(captured.id, target, 6000n, actor),
     allocate(captured.id, target, 6000n, actor),
@@ -369,7 +370,7 @@ it('quarantines wrong codes and keeps pending and unallocated funds out of tenan
       where: { id: original.externalTransactionId! },
     }),
   ).toMatchObject({ quarantinedAt: expect.any(Date) });
-  await confirmPayment(replacement.id, actor);
+  await confirmPayment(replacement.id, { ...actor, id: (await user('ADMIN')).id });
   expect((await get(replacement.id, admin.id).expect(200)).body).toMatchObject({
     unallocated: '15.00',
   });

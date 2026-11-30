@@ -396,6 +396,7 @@ enum TenantDocumentType {
 }
 
 model Tenant {
+  suggestedPayments Payment[] @relation("SuggestedPaymentTenant")
   id                        String              @id @default(cuid())
   reference                 String              @unique
   firstName                 String              @map("first_name")
@@ -538,6 +539,7 @@ enum LeaseDocumentType {
 }
 
 model Lease {
+  suggestedPayments Payment[] @relation("SuggestedPaymentLease")
   id                 String @id @default(cuid())
   reference          String @unique
   tenantId           String @map("tenant_id")
@@ -729,6 +731,11 @@ model Payment {
   payerPhone String? @map("payer_phone")
   accountReference String? @map("account_reference")
   notes String?
+  paybillNumber String? @map("paybill_number")
+  suggestedTenantId String? @map("suggested_tenant_id")
+  suggestedLeaseId String? @map("suggested_lease_id")
+  suggestedTenant Tenant? @relation("SuggestedPaymentTenant", fields: [suggestedTenantId], references: [id], onDelete: Restrict)
+  suggestedLease Lease? @relation("SuggestedPaymentLease", fields: [suggestedLeaseId], references: [id], onDelete: Restrict)
   externalTransaction ExternalPaymentTransaction? @relation(fields: [externalTransactionId], references: [id], onDelete: Restrict)
   replaces Payment? @relation("PaymentReplacement", fields: [replacesPaymentId], references: [id], onDelete: Restrict)
   replacedBy Payment? @relation("PaymentReplacement")

@@ -6,13 +6,19 @@ import { auditService } from '@modules/audit/audit.service';
 import { ActorType } from '@modules/audit/audit.types';
 import {
   ConflictError,
+  ForbiddenError,
   NotFoundError,
   ValidationError,
 } from '@middleware/error-handler';
 import { entryAmount, moneyString } from './money';
 
 type Tx = Prisma.TransactionClient;
-type Actor = { id: string; requestId: string };
+type Actor = {
+  id: string;
+  requestId: string;
+  ip?: string;
+  userAgentHash?: string;
+};
 type RentActor = Actor | { id: null; requestId: string };
 export class RentBillingAuditError extends Error {
   constructor() {
@@ -37,6 +43,9 @@ type Capture = {
   payerPhone?: string;
   accountReference?: string;
   notes?: string;
+  paybillNumber?: string;
+  suggestedTenantId?: string;
+  suggestedLeaseId?: string;
 };
 type PaymentReversal =
   | { kind: 'INTERNAL' }
@@ -151,7 +160,19 @@ async function audited(
     actorType: actor.id === null ? ActorType.SYSTEM : ActorType.USER,
     ...(actor.id === null
       ? { metadata: { systemActor: 'rent-billing' } }
-      : { userId: actor.id }),
+      : {
+          userId: actor.id,
+          ...(actor.ip || actor.userAgentHash
+            ? {
+                metadata: {
+                  ...(actor.ip ? { ip: actor.ip } : {}),
+                  ...(actor.userAgentHash
+                    ? { userAgentHash: actor.userAgentHash }
+                    : {}),
+                },
+              }
+            : {}),
+        }),
     requestId: actor.requestId,
     entity,
     entityId: row.id,
@@ -372,6 +393,27 @@ async function insertCapture(
   replacesPaymentId?: string,
 ) {
   const { code: _code, ...details } = input;
+  if (input.suggestedLeaseId) {
+    const lease = await tx.lease.findUnique({
+      where: { id: input.suggestedLeaseId },
+      select: { tenantId: true },
+    });
+    if (
+      !lease ||
+      (input.suggestedTenantId && lease.tenantId !== input.suggestedTenantId)
+    )
+      throw new ValidationError(
+        'Select a lease associated with the suggested tenant',
+      );
+    details.suggestedTenantId = lease.tenantId;
+  } else if (
+    input.suggestedTenantId &&
+    !(await tx.tenant.findUnique({
+      where: { id: input.suggestedTenantId },
+      select: { id: true },
+    }))
+  )
+    throw new ValidationError('Suggested tenant was not found');
   const row = await tx.payment.create({
     data: {
       ...details,
@@ -387,6 +429,45 @@ async function insertCapture(
   return row;
 }
 
+function captureFingerprint(input: Capture, prefix: string[] = []) {
+  const values = [
+    ...prefix,
+    input.method,
+    input.code ? normalizedMpesaCode(input.code) : null,
+    input.amountMinor.toString(),
+    input.transactionAt.toISOString(),
+    input.payerName ?? null,
+    input.payerPhone ?? null,
+    input.accountReference ?? null,
+    input.notes ?? null,
+  ];
+  if (input.paybillNumber || input.suggestedTenantId || input.suggestedLeaseId)
+    values.push(
+      input.paybillNumber ?? null,
+      input.suggestedTenantId ?? null,
+      input.suggestedLeaseId ?? null,
+    );
+  return createHash('sha256').update(JSON.stringify(values)).digest('hex');
+}
+
+async function replayCapture(
+  tx: Tx,
+  scope: string,
+  key: string,
+  fingerprint: string,
+) {
+  if (!/^[A-Za-z0-9._-]{1,128}$/.test(key))
+    throw new ValidationError('Invalid idempotency key');
+  await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${JSON.stringify([scope, key])}, 0))`;
+  const prior = await tx.financialCaptureKey.findUnique({
+    where: { scope_key: { scope, key } },
+    include: { payment: true },
+  });
+  if (prior && prior.fingerprint !== fingerprint)
+    conflict('This idempotency key belongs to a different payment capture');
+  return prior?.payment;
+}
+
 export async function capturePayment(
   input: Capture,
   actor: Actor,
@@ -395,35 +476,10 @@ export async function capturePayment(
   return transact(async (tx, clock) => {
     validateCapture(input, clock);
     const scope = `payment-capture:${actor.id}`;
-    const fingerprint = createHash('sha256')
-      .update(
-        JSON.stringify([
-          input.method,
-          input.code ? normalizedMpesaCode(input.code) : null,
-          input.amountMinor.toString(),
-          input.transactionAt.toISOString(),
-          input.payerName ?? null,
-          input.payerPhone ?? null,
-          input.accountReference ?? null,
-          input.notes ?? null,
-        ]),
-      )
-      .digest('hex');
+    const fingerprint = captureFingerprint(input);
     if (idempotencyKey !== undefined) {
-      if (!/^[A-Za-z0-9._-]{1,128}$/.test(idempotencyKey))
-        throw new ValidationError('Invalid idempotency key');
-      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${JSON.stringify([scope, idempotencyKey])}, 0))`;
-      const prior = await tx.financialCaptureKey.findUnique({
-        where: { scope_key: { scope, key: idempotencyKey } },
-        include: { payment: true },
-      });
-      if (prior) {
-        if (prior.fingerprint !== fingerprint)
-          conflict(
-            'This idempotency key belongs to a different payment capture',
-          );
-        return prior.payment;
-      }
+      const prior = await replayCapture(tx, scope, idempotencyKey, fingerprint);
+      if (prior) return prior;
     }
     const external = input.code ? await identity(tx, clock, input.code) : null;
     if (external) {
@@ -508,19 +564,37 @@ async function recognize(tx: Tx, clock: Clock, actor: Actor, payment: Payment) {
   return row;
 }
 
-export async function confirmPayment(id: string, actor: Actor) {
+export async function confirmPayment(
+  id: string,
+  actor: Actor,
+  manualMpesa = false,
+) {
   return transact(async (tx, clock) => {
     const payment = await findPayment(tx, id);
     if (payment.externalTransactionId)
       await lockIdentity(tx, payment.externalTransactionId);
-    return recognize(tx, clock, actor, await lockPayment(tx, id));
+    const locked = await lockPayment(tx, id);
+    if (manualMpesa && locked.method !== 'MPESA')
+      throw new NotFoundError('Payment capture');
+    if (locked.method === 'MPESA' && locked.actorId === actor.id)
+      throw new ForbiddenError(
+        'A different administrator must confirm this payment',
+      );
+    return recognize(tx, clock, actor, locked);
   });
 }
 
-export async function rejectPayment(id: string, reason: string, actor: Actor) {
+export async function rejectPayment(
+  id: string,
+  reason: string,
+  actor: Actor,
+  manualMpesa = false,
+) {
   const note = requiredReason(reason);
   return transact(async (tx) => {
     const payment = await lockPayment(tx, id);
+    if (manualMpesa && payment.method !== 'MPESA')
+      throw new NotFoundError('Payment capture');
     if (payment.status !== 'PENDING_CONFIRMATION')
       conflict('Only a pending payment can be rejected');
     const row = await tx.payment.update({
@@ -838,10 +912,22 @@ export async function correctCapture(
   corrected: Capture,
   reason: string,
   actor: Actor,
+  pendingOnlyKey?: string,
 ) {
   const note = requiredReason(reason);
   return transact(async (tx, clock) => {
     validateCapture(corrected, clock);
+    const scope = `mpesa-replacement:${actor.id}`;
+    const fingerprint = captureFingerprint(corrected, [id, note]);
+    if (pendingOnlyKey !== undefined) {
+      const replay = await replayCapture(
+        tx,
+        scope,
+        pendingOnlyKey,
+        fingerprint,
+      );
+      if (replay) return replay;
+    }
     const prior = await findPayment(tx, id);
     if (prior.method !== corrected.method)
       conflict('A correction must retain the payment method');
@@ -858,6 +944,11 @@ export async function correctCapture(
     ].sort();
     for (const item of identities) await lockIdentity(tx, item);
     const original = await lockPayment(tx, id);
+    if (
+      pendingOnlyKey !== undefined &&
+      !['PENDING_CONFIRMATION', 'REJECTED'].includes(original.status)
+    )
+      conflict('Only pending or rejected captures can be replaced here');
     if (
       await tx.payment.findUnique({
         where: { replacesPaymentId: id },
@@ -916,6 +1007,16 @@ export async function correctCapture(
       'PAYMENT_CAPTURE_CORRECTED',
       { originalReference: original.reference, reason: note },
     );
+    if (pendingOnlyKey !== undefined)
+      await tx.financialCaptureKey.create({
+        data: {
+          scope,
+          key: pendingOnlyKey,
+          fingerprint,
+          paymentId: replacement.id,
+          recordedAt: clock.recordedAt,
+        },
+      });
     return original.status === 'CONFIRMED'
       ? recognize(tx, clock, actor, replacement)
       : replacement;

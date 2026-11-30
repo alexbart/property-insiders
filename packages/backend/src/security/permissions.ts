@@ -97,6 +97,11 @@ export enum Permission {
   BILLING_GENERATE = 'finance:billing_generate',
   BILLING_BULK_GENERATE = 'finance:billing_bulk_generate',
   BILLING_RETRY = 'finance:billing_retry',
+  PAYMENT_CAPTURE = 'finance:payment_capture',
+  PAYMENT_READ = 'finance:payment_read',
+  PAYMENT_CONFIRM = 'finance:payment_confirm',
+  PAYMENT_REJECT = 'finance:payment_reject',
+  PAYMENT_UNALLOCATED_READ = 'finance:payment_unallocated_read',
 
   // Authentication
   AUTH_LOGIN = 'auth:login',
@@ -124,6 +129,11 @@ export enum RoleName {
 
 export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
   [RoleName.ADMIN]: [
+    Permission.PAYMENT_CAPTURE,
+    Permission.PAYMENT_READ,
+    Permission.PAYMENT_CONFIRM,
+    Permission.PAYMENT_REJECT,
+    Permission.PAYMENT_UNALLOCATED_READ,
     Permission.BILLING_READ,
     Permission.BILLING_PREVIEW,
     Permission.BILLING_GENERATE,
