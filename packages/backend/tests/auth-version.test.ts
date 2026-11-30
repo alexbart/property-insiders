@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
-import { prisma } from '../src/lib/prisma';
+import { prisma, runtimeDatabaseUrl } from '../src/lib/prisma';
 
 const auth = vi.hoisted(() => ({
   signInWithPassword: vi.fn(),
@@ -48,8 +48,20 @@ it('authenticates a linked identity and rejects an unprovisioned account', async
   auth.getUser.mockResolvedValueOnce({ data: { user: null }, error: { status: 503 } });
   const unavailable = await request(app).get('/v1/api/auth/me')
     .set('Authorization', 'Bearer fixture-access').expect(503);
-  expect(unavailable.body.error.code).toBe('AUTHENTICATION_UNAVAILABLE');
+  expect(unavailable.body.error.code).toBe('AUTH_PROVIDER_UNAVAILABLE');
 
   auth.signInWithPassword.mockResolvedValueOnce({ data: { user: { id: randomUUID() }, session: {} }, error: null });
   await request(app).post('/v1/api/auth/login').send({ email, password: 'fixture-password' }).expect(401);
+});
+
+it('configures Prisma for the Supabase transaction pooler only', () => {
+  const target = 'postgresql://postgres.fixture@example.pooler.supabase.com:6543/postgres?schema=public';
+  const url = new URL(runtimeDatabaseUrl(target)!);
+  expect(url.searchParams.get('pgbouncer')).toBe('true');
+  expect(url.searchParams.get('sslmode')).toBe('require');
+  expect(url.searchParams.get('schema')).toBe('public');
+  const session = target.replace(':6543', ':5432');
+  const local = 'postgresql://localhost:55433/property_insiders';
+  expect(runtimeDatabaseUrl(session)).toBe(session);
+  expect(runtimeDatabaseUrl(local)).toBe(local);
 });

@@ -75,7 +75,9 @@ export async function authenticate(
   } catch (err) {
     if (err instanceof AppError) throw err;
     logger.error({ requestId: req.id, stage }, 'Authentication dependency unavailable');
-    throw new AppError('AUTHENTICATION_UNAVAILABLE', 'Authentication is temporarily unavailable', 503);
+    const code = stage === 'application_profile' ? 'AUTH_PROFILE_UNAVAILABLE' :
+      stage === 'supabase_configuration' ? 'AUTH_PROVIDER_MISCONFIGURED' : 'AUTH_PROVIDER_UNAVAILABLE';
+    throw new AppError(code, 'Authentication is temporarily unavailable', 503);
   }
 }
 
