@@ -378,12 +378,12 @@ type Proposal = Prisma.FinancialCorrectionProposalGetPayload<{
   include: typeof correctionLinks;
 }>;
 export function correctionView(row: Proposal) {
+  const instructions = correctionInstructions.parse(row.instructions);
   return {
     ...row,
     evidenceVerification: row.evidenceReviewId
       ? 'DOCUMENTED_MANUAL_REVIEW'
-      : row.kind === 'PAYMENT_REVERSAL' &&
-          correctionInstructions.parse(row.instructions).external
+      : instructions.kind === 'PAYMENT_REVERSAL' && instructions.external
         ? 'LEGACY_MANUAL'
         : null,
     status: row.decision?.execution
