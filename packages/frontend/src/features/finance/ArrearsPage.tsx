@@ -473,6 +473,7 @@ export function ArrearsPage() {
       {summary && <Balances summary={summary} />}
       {summary && (
         <CurrentWatchlist
+          canExport={canExport}
           params={{
             ...params(requested),
             businessDate: summary.businessDate,
@@ -802,9 +803,10 @@ function PerformanceHistory({
   );
 }
 
-function CurrentWatchlist({ params }: { params: Params }) {
+function CurrentWatchlist({ params, canExport }: { params: Params; canExport: boolean }) {
   const [open, setOpen] = useState(false);
   const [standing, setStanding] = useState('');
+  const [repeated, setRepeated] = useState('');
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<Result>();
   const [error, setError] = useState('');
@@ -817,6 +819,7 @@ function CurrentWatchlist({ params }: { params: Params }) {
         params: {
           ...(JSON.parse(encodedParams) as Params),
           standing: standing || undefined,
+          repeated: repeated || undefined,
           page,
         },
       })
@@ -834,7 +837,28 @@ function CurrentWatchlist({ params }: { params: Params }) {
     return () => {
       active = false;
     };
-  }, [open, encodedParams, standing, page]);
+  }, [open, encodedParams, standing, repeated, page]);
+  async function downloadWatchlist() {
+    try {
+      const { data } = await apiClient.get<Blob>(endpoint + '/export', {
+        responseType: 'blob',
+        params: {
+          ...params,
+          kind: 'watchlist',
+          standing: standing || undefined,
+          repeated: repeated || undefined,
+        },
+      });
+      const url = URL.createObjectURL(data);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'arrears-watchlist.csv';
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (failure) {
+      setError(errorText(failure));
+    }
+  }
   return (
     <section className="space-y-2">
       <Button variant="outline" onClick={() => setOpen(!open)}>
@@ -860,6 +884,26 @@ function CurrentWatchlist({ params }: { params: Params }) {
               <option value="UNDER_REVIEW">Under review</option>
             </select>
           </label>
+          <label>
+            Repeated late settlement{' '}
+            <select
+              className={field}
+              value={repeated}
+              onChange={(event) => {
+                setRepeated(event.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">All accounts</option>
+              <option value="true">Repeated late settlement</option>
+              <option value="false">Below repeat threshold</option>
+            </select>
+          </label>
+          {canExport && (
+            <Button variant="outline" onClick={() => void downloadWatchlist()}>
+              Export watchlist CSV
+            </Button>
+          )}
           {error && <p role="alert">{error}</p>}
           {!result && !error && <p role="status">Loading watchlist…</p>}
           {result?.rows.length === 0 && <p>No accounts match.</p>}
@@ -878,6 +922,12 @@ function CurrentWatchlist({ params }: { params: Params }) {
                   KES {display(row['validOverdue'])} overdue ·{' '}
                   {display(row['maximumOverdueDays'])} days maximum ·{' '}
                   {display(row['lateMonths'])} late-settled months
+                  {row['repeatedLateSettlement'] === true && ' · Repeated late settlement'}
+                </p>
+                <p>
+                  KES {display(row['validOutstanding'])} outstanding ·{' '}
+                  Properties {display(row['properties'])} · Units {display(row['units'])} ·{' '}
+                  Leases {display(row['leases'])}
                 </p>
               </li>
             ))}
