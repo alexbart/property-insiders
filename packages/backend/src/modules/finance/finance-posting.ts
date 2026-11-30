@@ -708,20 +708,43 @@ export async function postPenalty(
     await lockTargets(tx, [target]);
     if (entryAmount(input.principalMinor) > (await outstanding(tx, target)))
       conflict('Penalty principal exceeds unpaid rent');
-    const row = await tx.penaltyEntry.create({
-      data: {
-        ...input,
-        ...(await fields(tx, clock, actor, 'PEN')),
-        amountMinor: entryAmount(input.amountMinor),
-        accrualDate: clock.effectiveDate,
-      },
-    });
-    await audited(tx, actor, 'PenaltyEntry', row, 'PENALTY_POSTED', {
-      amount: moneyString(row.amountMinor),
-      rentChargeId: row.rentChargeId,
-    });
-    return row;
+    return writeLockedPenalty(tx, clock, input, actor, clock.effectiveDate);
   });
+}
+
+export async function writeLockedPenalty(
+  tx: Tx,
+  clock: Clock,
+  input: {
+    rentChargeId: string;
+    principalMinor: bigint;
+    amountMinor: bigint;
+    rate: string;
+    policyVersion: string;
+  },
+  actor: Actor,
+  accrualDate: Date,
+  evidence?: {
+    assessmentKey: string;
+    calculationFingerprint: string;
+    calculationSnapshot: Prisma.InputJsonObject;
+  },
+) {
+  const row = await tx.penaltyEntry.create({
+    data: {
+      ...input,
+      ...(await fields(tx, clock, actor, 'PEN')),
+      amountMinor: entryAmount(input.amountMinor),
+      accrualDate,
+      ...evidence,
+    },
+  });
+  await audited(tx, actor, 'PenaltyEntry', row, 'PENALTY_POSTED', {
+    amount: moneyString(row.amountMinor),
+    rentChargeId: row.rentChargeId,
+    ...(evidence ? { calculation: evidence.calculationSnapshot } : {}),
+  });
+  return row;
 }
 
 export async function adjust(
