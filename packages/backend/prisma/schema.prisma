@@ -800,6 +800,9 @@ model PenaltyEntry {
   principalMinor BigInt @map("principal_minor")
   rate Decimal @db.Decimal(12, 8)
   policyVersion String @map("policy_version")
+  assessmentKey String? @unique @map("assessment_key")
+  calculationFingerprint String? @map("calculation_fingerprint")
+  calculationSnapshot Json? @map("calculation_snapshot")
   rentCharge RentCharge @relation(fields: [rentChargeId], references: [id], onDelete: Restrict)
   allocations PaymentAllocation[]
   adjustments FinancialAdjustment[]

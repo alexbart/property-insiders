@@ -397,6 +397,109 @@ paths:
         '401': { description: Authentication required }
         '403': { description: Access denied }
         '404': { description: Resource missing or outside scope }
+  /finance/penalties/charges:
+    get:
+      operationId: listPenaltyCharges
+      tags: [Finance]
+      security:
+        - bearerAuth: []
+      description: Lists posted rent charges by contractual due date for administrator penalty previews.
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: search
+          in: query
+          schema: { type: string, maxLength: 64 }
+      responses:
+        '200': { description: Paginated charge references and tenant and lease references }
+        '401': { description: Authentication required }
+        '403': { description: Administrator penalty-preview permission required }
+  /finance/penalties/charges/{id}/preview:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: previewPenaltyAssessment
+      tags: [Finance]
+      security:
+        - bearerAuth: []
+      description: Calculates one completed Nairobi day's penalty using immutable rent ledger evidence. Older days can be previewed for review.
+      parameters:
+        - name: accrualDate
+          in: query
+          description: Defaults to the latest completed Nairobi calendar day.
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Read-only penalty calculation and confirmation fingerprint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PenaltyAssessmentPreview'
+        '400': { description: Invalid or unfinished accrual day }
+        '401': { description: Authentication required }
+        '403': { description: Administrator penalty-preview permission required }
+        '404': { description: Posted rent charge unavailable }
+  /finance/penalties/charges/{id}/history:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: listPenaltyAssessmentHistory
+      tags: [Finance]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+      responses:
+        '200': { description: Paginated posted assessments and their immutable calculation snapshots where available }
+        '401': { description: Authentication required }
+        '403': { description: Administrator penalty-read permission required }
+        '404': { description: Posted rent charge unavailable }
+  /finance/penalties/charges/{id}/assessments:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: postPenaltyAssessment
+      tags: [Finance]
+      security:
+        - bearerAuth: []
+      description: Posts one explicitly confirmed, current penalty assessment. Local development or test only, with explicit enablement. Production and Vercel deployments reject posting.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9._-]+$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [accrualDate, fingerprint, confirmed]
+              properties:
+                accrualDate: { type: string, format: date }
+                fingerprint: { type: string, pattern: '^[0-9a-f]{64}$' }
+                confirmed: { type: boolean, enum: [true] }
+      responses:
+        '200': { description: Replay of the previously posted assessment }
+        '201': { description: Assessment and ledger audit committed together }
+        '400': { description: Invalid confirmation or idempotency key }
+        '401': { description: Authentication required }
+        '403': { description: Posting disabled or permission denied }
+        '404': { description: Posted rent charge unavailable }
+        '409': { description: 'Stale or ineligible preview, duplicate accrual date, or conflicting idempotency key' }
   /finance/arrears/watchlist:
     get:
       operationId: listArrearsWatchlist
@@ -3906,6 +4009,37 @@ components:
       type: http
       scheme: bearer
   schemas:
+    PenaltyAssessmentPreview:
+      type: object
+      required: [rentChargeId, accrualDate, recordedThrough, dueDate, graceEnd, rate, principal, roundedDailyAssessment, originalRent, grossAssessed, capHeadroom, proposedPenalty, status, warnings, policyVersion, fingerprint, postingEnabled]
+      properties:
+        rentChargeId: { type: string }
+        chargeReference: { type: string }
+        leaseId: { type: string }
+        leaseReference: { type: string }
+        tenantReference: { type: string }
+        tenantName: { type: string }
+        accrualDate: { type: string, format: date }
+        recordedThrough: { type: string, format: date-time }
+        dueDate: { type: string, format: date }
+        graceEnd: { type: string, format: date }
+        rate: { type: string, example: '0.03' }
+        principal: { type: string, description: Unpaid rent at the close of the accrual day in decimal KES }
+        adjustedRent: { type: string }
+        netRentAllocated: { type: string }
+        roundedDailyAssessment: { type: string, description: Daily assessment before the cap in decimal KES }
+        originalRent: { type: string, description: Original posted rent and lifetime gross cap in decimal KES }
+        grossAssessed: { type: string, description: Lifetime gross assessments before this preview in decimal KES }
+        capHeadroom: { type: string, description: Remaining lifetime gross cap in decimal KES }
+        proposedPenalty: { type: string, description: Eligible daily penalty bounded by cap headroom in decimal KES }
+        assessedReference: { type: string, nullable: true }
+        status:
+          type: string
+          enum: [ELIGIBLE, ALREADY_ASSESSED, CHARGE_NOT_VISIBLE, IN_GRACE, SETTLED, CAP_REACHED, ROUNDS_TO_ZERO, REVIEW_REQUIRED]
+        warnings: { type: array, items: { type: string } }
+        policyVersion: { type: string }
+        fingerprint: { type: string, pattern: '^[0-9a-f]{64}$' }
+        postingEnabled: { type: boolean }
     PaymentDisputeStatus:
       type: string
       enum: [NONE, UNDER_REVIEW, RESOLVED]

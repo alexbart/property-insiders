@@ -20,6 +20,7 @@ import { arrearsRouter } from './modules/finance/arrears-routes';
 import { mpesaRouter } from './modules/finance/mpesa-routes';
 import { allocationRouter } from './modules/finance/allocation-routes';
 import { billingRouter } from './modules/finance/billing-routes';
+import { penaltyRouter } from './modules/finance/penalty-routes';
 import { landlordRouter } from './modules/landlords/landlord-routes';
 import { propertyRouter } from './modules/properties/property-routes';
 import { buildingRouter } from './modules/buildings/building-routes';
@@ -39,7 +40,7 @@ export function createApp(): express.Application {
     origin: [new URL(env.CORS_ORIGIN).origin],
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-ID'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-ID', 'Idempotency-Key'],
   }));
 
   app.use(compression());
@@ -80,6 +81,7 @@ export function createApp(): express.Application {
   api.use(mpesaRouter);
   api.use(allocationRouter);
   api.use(billingRouter);
+  api.use(penaltyRouter);
   api.use('/tenants', tenantRouter);
   api.use('/leases', leaseRouter);
 

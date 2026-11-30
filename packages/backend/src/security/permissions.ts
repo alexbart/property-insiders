@@ -105,6 +105,9 @@ export enum Permission {
   ALLOCATION_READ = 'finance:allocation_read',
   ALLOCATION_POST = 'finance:allocation_post',
   ARREARS_READ = 'finance:arrears_read',
+  PENALTY_PREVIEW = 'finance:penalty_preview',
+  PENALTY_READ = 'finance:penalty_read',
+  PENALTY_POST = 'finance:penalty_post',
   ARREARS_INTEGRITY_READ = 'finance:arrears_integrity_read',
   ARREARS_EXPORT = 'finance:arrears_export',
   PERFORMANCE_MANAGE = 'finance:payment_performance_manage',
@@ -136,6 +139,9 @@ export enum RoleName {
 export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
   [RoleName.ADMIN]: [
     Permission.ARREARS_READ,
+    Permission.PENALTY_PREVIEW,
+    Permission.PENALTY_READ,
+    Permission.PENALTY_POST,
     Permission.ARREARS_INTEGRITY_READ,
     Permission.ARREARS_EXPORT,
     Permission.PERFORMANCE_MANAGE,
