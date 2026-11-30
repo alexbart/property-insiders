@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
-import { prisma } from '../src/lib/prisma';
+import { logger } from '../src/middleware/logger';
+import { prisma, runtimeDatabaseUrl } from '../src/lib/prisma';
 
 const auth = vi.hoisted(() => ({
   signInWithPassword: vi.fn(),
@@ -48,8 +49,37 @@ it('authenticates a linked identity and rejects an unprovisioned account', async
   auth.getUser.mockResolvedValueOnce({ data: { user: null }, error: { status: 503 } });
   const unavailable = await request(app).get('/v1/api/auth/me')
     .set('Authorization', 'Bearer fixture-access').expect(503);
-  expect(unavailable.body.error.code).toBe('AUTHENTICATION_UNAVAILABLE');
+  expect(unavailable.body.error.code).toBe('AUTH_PROVIDER_UNAVAILABLE');
 
   auth.signInWithPassword.mockResolvedValueOnce({ data: { user: { id: randomUUID() }, session: {} }, error: null });
   await request(app).post('/v1/api/auth/login').send({ email, password: 'fixture-password' }).expect(401);
+});
+
+it('configures Prisma for the Supabase transaction pooler only', () => {
+  const target = 'postgresql://postgres.fixture@example.pooler.supabase.com:6543/postgres?schema=public';
+  const url = new URL(runtimeDatabaseUrl(target)!);
+  expect(url.searchParams.get('pgbouncer')).toBe('true');
+  expect(url.searchParams.get('sslmode')).toBe('require');
+  expect(url.searchParams.get('schema')).toBe('public');
+  const session = target.replace(':6543', ':5432');
+  const local = 'postgresql://localhost:55433/property_insiders';
+  expect(runtimeDatabaseUrl(session)).toBe(session);
+  expect(runtimeDatabaseUrl(local)).toBe(local);
+});
+
+it('records a safe database code when readiness fails', async () => {
+  const query = vi.spyOn(prisma, '$queryRaw').mockRejectedValueOnce({ code: 'P2010', meta: { code: '42P05' }, message: 'sensitive fixture' });
+  const log = vi.spyOn(logger, 'error');
+  try {
+    const response = await request(createApp()).get('/v1/api/health/ready').expect(503);
+    expect(log).toHaveBeenCalledWith({
+      requestId: response.headers['x-request-id'],
+      stage: 'database_connection',
+      databaseCode: '42P05',
+    }, 'Readiness check failed');
+    expect(response.text).not.toContain('sensitive fixture');
+  } finally {
+    query.mockRestore();
+    log.mockRestore();
+  }
 });
