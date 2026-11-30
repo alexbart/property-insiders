@@ -179,7 +179,11 @@ async function resolveDisclosureScope(
       exceptions: Array<{ id: string; status: string }>;
     }>
   >(Prisma.sql`
-    WITH eligible_period AS (
+    WITH tracking AS (
+      SELECT min(finished_at) AS started_at FROM "_prisma_migrations"
+      WHERE migration_name='20261201010000_add_historical_rent_attribution'
+        AND finished_at IS NOT NULL AND rolled_back_at IS NULL
+    ), eligible_period AS (
       SELECT c.id, CASE WHEN historical.status='VERIFIED_REVIEW' AND approved.review_id IS NULL
         THEN 'INDEPENDENT_APPROVAL_REQUIRED' ELSE historical.status END AS status, CASE
         WHEN historical.status='VERIFIED_POSTING_SNAPSHOT' AND NOT EXISTS (
@@ -190,11 +194,15 @@ async function resolveDisclosureScope(
         ) THEN historical.property_id
         WHEN historical.status='VERIFIED_REVIEW' AND approved.review_id IS NOT NULL THEN historical.property_id
         END AS supported_property,
-        CASE WHEN snapshot.rent_charge_id IS NULL OR snapshot.requires_review THEN true
-          ELSE snapshot.property_id=${propertyId}
+        CASE WHEN origin.property_id IS NULL OR EXISTS (
+          SELECT 1 FROM rent_attribution_reviews r WHERE r.rent_charge_id=c.id
+          AND r.recorded_at<=${through.toISOString()}::timestamptz
+          AND r.unit_id IS NOT NULL AND r.unit_id<>origin.unit_id
+        ) THEN true
+          ELSE origin.property_id=${propertyId}
             OR EXISTS (
-              SELECT 1 FROM unit_attribution_changes ch WHERE ch.unit_id=snapshot.unit_id
-                AND ch.recorded_at>=snapshot.captured_at AND ch.recorded_at<=${through.toISOString()}::timestamptz
+              SELECT 1 FROM unit_attribution_changes ch WHERE ch.unit_id=origin.unit_id
+                AND ch.recorded_at<=${through.toISOString()}::timestamptz
                 AND ch.changed_on BETWEEN c.period_start AND c.period_end
                 AND ${propertyId} IN (ch.prior_property_id,ch.next_property_id)
             )
@@ -203,9 +211,32 @@ async function resolveDisclosureScope(
                 AND r.recorded_at<=${through.toISOString()}::timestamptz AND r.property_id=${propertyId}
             ) END AS possibly_relevant
       FROM rent_charges c
+      CROSS JOIN tracking
       ${verifiedAttributionJoin({ mode: 'VERIFIED_HISTORICAL', recordedThrough: through })}
       LEFT JOIN landlord_attribution_approvals approved ON approved.review_id=verified_review.id
         AND approved.recorded_at<=${through.toISOString()}::timestamptz
+      LEFT JOIN units tracked ON tracked.id=c.billed_unit_id
+      LEFT JOIN LATERAL (
+        SELECT ch.prior_property_id FROM unit_attribution_changes ch
+        WHERE ch.unit_id=tracked.id AND ch.changed_on>=c.period_start
+        ORDER BY ch.recorded_at,ch.id LIMIT 1
+      ) first_change ON true
+      LEFT JOIN LATERAL (
+        SELECT CASE
+          WHEN snapshot.rent_charge_id IS NOT NULL AND NOT snapshot.requires_review
+            THEN snapshot.unit_id
+          WHEN tracking.started_at <= (c.period_start::timestamp AT TIME ZONE 'Africa/Nairobi')
+            AND tracked.created_at <= (c.period_start::timestamp AT TIME ZONE 'Africa/Nairobi' AT TIME ZONE 'UTC')
+            THEN tracked.id
+        END AS unit_id,
+        CASE
+          WHEN snapshot.rent_charge_id IS NOT NULL AND NOT snapshot.requires_review
+            THEN snapshot.property_id
+          WHEN tracking.started_at <= (c.period_start::timestamp AT TIME ZONE 'Africa/Nairobi')
+            AND tracked.created_at <= (c.period_start::timestamp AT TIME ZONE 'Africa/Nairobi' AT TIME ZONE 'UTC')
+            THEN coalesce(first_change.prior_property_id,tracked.property_id)
+        END AS property_id
+      ) origin ON true
       WHERE c.status='POSTED' AND c.posted_at<= (${ledgerThrough.toISOString()}::timestamptz AT TIME ZONE 'UTC')
         AND c.recorded_at<=${ledgerThrough.toISOString()}::timestamptz
         AND c.period_start>=${input.startDate}::date AND c.period_end<=${input.endDate}::date

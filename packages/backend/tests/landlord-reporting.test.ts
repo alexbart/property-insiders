@@ -413,3 +413,60 @@ it('rechecks the pinned grant after generation and blocks a former owner after t
   });
   await f.get(f.urls.statement).query(f.input).expect(404);
 }, 30000);
+
+it('scopes late unresolved charges to tracked historical properties and fails closed on missing coverage', async () => {
+  vi.stubEnv('LANDLORD_FINANCIAL_REPORTING_ENABLED', 'true');
+  const first = await fixture();
+  const other = await fixture();
+  const migration = '20261201010000_add_historical_rent_attribution';
+  const [baseline] = await prisma.$queryRaw<Array<{ finished_at: Date }>>`
+    SELECT finished_at FROM "_prisma_migrations" WHERE migration_name=${migration} AND rolled_back_at IS NULL
+  `;
+  const period = businessDate(-3);
+  const from = new Date(businessDate(-8) + 'T00:00:00Z');
+  await prisma.unit.update({
+    where: { id: first.unit.id },
+    data: { createdAt: from },
+  });
+  const late = await first.charge(period);
+  await first.issue();
+  await other.issue();
+  await first.verify().expect(201);
+  await other.verify().expect(201);
+  try {
+    await prisma.$executeRaw`UPDATE "_prisma_migrations" SET finished_at=${from} WHERE migration_name=${migration} AND rolled_back_at IS NULL`;
+    await first.get(first.urls.statement).query(first.input).expect(409);
+    await other.get(other.urls.statement).query(other.input).expect(200);
+    const exceptions =
+      adminRoot + '/properties/' + other.property.id + '/exceptions';
+    const range = {
+      startDate: other.input.startDate,
+      endDate: other.input.endDate,
+    };
+    expect(
+      (await other.get(exceptions, other.admin.id).query(range).expect(200))
+        .body.rows,
+    ).not.toContainEqual(expect.objectContaining({ id: late.id }));
+    await prisma.unit.update({
+      where: { id: first.unit.id },
+      data: { propertyId: other.property.id },
+    });
+    // The recorded move occurred after the billed day. Reconstruct the earlier property from the event.
+    await first.get(first.urls.statement).query(first.input).expect(409);
+    await other.get(other.urls.statement).query(other.input).expect(200);
+    await prisma.unitAttributionChange.create({
+      data: {
+        unitId: first.unit.id,
+        priorPropertyId: first.property.id,
+        nextPropertyId: other.property.id,
+        changedOn: new Date(period),
+        recordedAt: new Date(period + 'T14:00:00Z'),
+      },
+    });
+    await first.get(first.urls.statement).query(first.input).expect(409);
+    await other.get(other.urls.statement).query(other.input).expect(409);
+  } finally {
+    await prisma.$executeRaw`UPDATE "_prisma_migrations" SET finished_at=${baseline!.finished_at} WHERE migration_name=${migration} AND rolled_back_at IS NULL`;
+  }
+  await other.get(other.urls.statement).query(other.input).expect(409);
+}, 30000);
