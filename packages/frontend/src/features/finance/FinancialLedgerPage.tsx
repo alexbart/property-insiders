@@ -18,6 +18,8 @@ type Entry = {
   type: string;
   status: string;
   amount: string;
+  originalAmount?: string;
+  netRecognisedAmount?: string;
   outstanding?: string;
   allocated?: string;
   unallocated?: string;
@@ -245,7 +247,17 @@ export function FinancialLedgerPage() {
                   'Effective date',
                   'Status',
                   'Direction',
-                  'Amount (KES)',
+                  ...(view === 'payments'
+                    ? [
+                        'Original payment (KES)',
+                        'Net recognised (KES)',
+                        'Applied to your leases (KES)',
+                      ]
+                    : [
+                        view === 'ledger'
+                          ? 'Event amount (KES)'
+                          : 'Amount (KES)',
+                      ]),
                 ].map((label) => (
                   <th className="p-2" scope="col" key={label}>
                     {label}
@@ -276,7 +288,23 @@ export function FinancialLedgerPage() {
                   <td className="p-2">{entry.effectiveDate}</td>
                   <td className="p-2">{entry.status}</td>
                   <td className="p-2">{entry.direction ?? '—'}</td>
-                  <td className="p-2 tabular-nums">{entry.amount}</td>
+                  {view === 'payments' ? (
+                    <>
+                      <td className="p-2 tabular-nums">
+                        {entry.originalAmount ?? '—'}
+                      </td>
+                      <td className="p-2 tabular-nums">
+                        {entry.netRecognisedAmount ?? '—'}
+                      </td>
+                      <td className="p-2 tabular-nums">
+                        {entry.originalAmount === undefined
+                          ? entry.allocated
+                          : '—'}
+                      </td>
+                    </>
+                  ) : (
+                    <td className="p-2 tabular-nums">{entry.amount}</td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -321,8 +349,26 @@ export function FinancialLedgerPage() {
             <dl className="space-y-1">
               <dt>Reference</dt>
               <dd>{entryDetail.reference}</dd>
-              <dt>Amount</dt>
-              <dd>KES {entryDetail.amount}</dd>
+              {view === 'payments' &&
+              entryDetail.originalAmount !== undefined ? (
+                <>
+                  <dt>Original payment</dt>
+                  <dd>KES {entryDetail.originalAmount}</dd>
+                  <dt>Net recognised</dt>
+                  <dd>KES {entryDetail.netRecognisedAmount}</dd>
+                </>
+              ) : (
+                <>
+                  <dt>
+                    {view === 'payments'
+                      ? 'Applied to your leases'
+                      : view === 'ledger'
+                        ? 'Event amount'
+                        : 'Amount'}
+                  </dt>
+                  <dd>KES {entryDetail.amount}</dd>
+                </>
+              )}
               {entryDetail.method && (
                 <>
                   <dt>Method</dt>
@@ -333,7 +379,12 @@ export function FinancialLedgerPage() {
                 ['adjusted', 'allocated', 'unallocated', 'outstanding'] as const
               ).map(
                 (key) =>
-                  entryDetail[key] !== undefined && (
+                  entryDetail[key] !== undefined &&
+                  !(
+                    view === 'payments' &&
+                    key === 'allocated' &&
+                    entryDetail.originalAmount === undefined
+                  ) && (
                     <div key={key}>
                       <dt className="capitalize">{key}</dt>
                       <dd>KES {entryDetail[key]}</dd>

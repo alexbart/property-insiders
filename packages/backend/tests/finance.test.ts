@@ -151,6 +151,7 @@ it('keeps references unique, aggregate precision exact and financial rows append
 });
 
 it('serializes allocation and exposes original recognition at historical cutoffs', async () => {
+  const initialTotals = (await financeSummary({}, cutoff())).balances;
   const admin = await user('ADMIN');
   const portal = await user('TENANT');
   const outsider = await user('TENANT');
@@ -223,6 +224,8 @@ it('serializes allocation and exposes original recognition at historical cutoffs
     allocated: '60.00',
   });
   expect(tenantPayment.body.unallocated).toBeUndefined();
+  expect(tenantPayment.body.originalAmount).toBeUndefined();
+  expect(tenantPayment.body.netRecognisedAmount).toBeUndefined();
   expect(JSON.stringify(tenantPayment.body)).not.toContain('PRIVATE-PHONE');
   await get(`/leases/${rental.id}/financial-summary`, outsider.id).expect(404);
   await get(`/finance/rent-charges/${rent.id}`, outsider.id).expect(404);
@@ -269,13 +272,64 @@ it('serializes allocation and exposes original recognition at historical cutoffs
   ).expect(200);
   expect(historic.body).toMatchObject({
     amount: '100.00',
+    originalAmount: '100.00',
+    netRecognisedAmount: '100.00',
     unallocated: '10.00',
     status: 'CONFIRMED',
   });
+  const original = await get(
+    `/finance/payments/${captured.id}`,
+    admin.id,
+  ).expect(200);
+  expect(original.body).toMatchObject({
+    status: 'REVERSED',
+    amount: '0.00',
+    originalAmount: '100.00',
+    netRecognisedAmount: '0.00',
+    allocated: '0.00',
+    unallocated: '0.00',
+  });
+  const recognised = await get(
+    `/finance/payments?search=${replacement.reference}`,
+    admin.id,
+  ).expect(200);
+  expect(recognised.body.rows).toEqual([
+    expect.objectContaining({
+      status: 'CONFIRMED',
+      originalAmount: '15.00',
+      netRecognisedAmount: '15.00',
+      unallocated: '15.00',
+    }),
+  ]);
+  const knownReplacement = cutoff();
+  expect(
+    (await financeSummary({}, knownReplacement)).balances.netPayments,
+  ).toBe(
+    moneyString(BigInt(initialTotals.netPayments!.replace('.', '')) + 1500n),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 20));
   await reversePayment(replacement.id, 'Provider returned payment', actor, {
     kind: 'EXTERNAL_REVERSAL',
     evidenceCode: randomUUID().replaceAll('-', ''),
   });
+  const reversed = await get(
+    `/finance/payments/${replacement.id}`,
+    admin.id,
+  ).expect(200);
+  expect(reversed.body).toMatchObject({
+    originalAmount: '15.00',
+    netRecognisedAmount: '0.00',
+    amount: '0.00',
+    status: 'REVERSED',
+  });
+  const current = (await financeSummary({}, cutoff())).balances;
+  expect(current.netPayments).toBe(initialTotals.netPayments);
+  expect(current.unallocated).toBe(initialTotals.unallocated);
+  expect(
+    (await financeSummary({}, knownReplacement)).balances.netPayments,
+  ).toBe(
+    moneyString(BigInt(initialTotals.netPayments!.replace('.', '')) + 1500n),
+  );
   await expect(capturePayment(input, actor)).rejects.toThrow();
   expect(
     await prisma.payment.count({

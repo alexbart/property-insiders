@@ -2557,6 +2557,7 @@ components:
         recordedThrough: { type: string, format: date-time }
     FinancialEntry:
       type: object
+      description: In the organisation-wide payment register, amount is the net recognised amount after reversals. In a scoped payment register it is the eligible amount applied to the scoped leases. Ledger activity rows report the event amount and direction.
       required: [id, reference, type, status, effectiveDate, recordedAt, amount, currency]
       properties:
         id: { type: string }
@@ -2569,6 +2570,14 @@ components:
         currency: { type: string, enum: [KES] }
         amount:
           $ref: '#/components/schemas/FinancialAmount'
+        originalAmount:
+          description: The original confirmed receipt amount, retained after reversal. Present only in the organisation-wide payment register.
+          allOf:
+            - $ref: '#/components/schemas/FinancialAmount'
+        netRecognisedAmount:
+          description: The original confirmed amount less reversals included at both requested cutoffs. A fully reversed payment is 0.00. Present only in the organisation-wide payment register.
+          allOf:
+            - $ref: '#/components/schemas/FinancialAmount'
         adjusted:
           $ref: '#/components/schemas/FinancialAmount'
         allocated:
