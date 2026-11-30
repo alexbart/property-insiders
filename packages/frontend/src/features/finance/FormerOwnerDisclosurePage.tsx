@@ -1,0 +1,378 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { isAxiosError } from 'axios';
+import { Link } from 'react-router-dom';
+import { Button } from '@/components/ui/Button';
+import { useAuth } from '@/features/auth/AuthContext';
+import { apiClient } from '@/lib/api';
+
+const root = '/admin/former-owner-disclosures';
+const field = 'block w-full rounded border px-2 py-1';
+const requestFields = [
+  ['landlordId', 'Former landlord ID'],
+  ['propertyId', 'Property ID'],
+  ['requesterEvidence', 'Requester identity evidence reference'],
+  ['ownershipEvidence', 'Historical ownership evidence reference'],
+  ['purpose', 'Disclosure purpose'],
+  ['recipientId', 'Verified recipient reference'],
+  ['recipientEvidence', 'Recipient identity evidence reference'],
+  [
+    'corporateAuthority',
+    'Corporate authority evidence reference (if applicable)',
+  ],
+  ['supersedesId', 'Prior rejected or cancelled case ID (optional)'],
+] as const;
+const amounts = [
+  ['RENT_BILLED', 'Rent billed'],
+  ['RENT_ADJUSTMENTS', 'Signed rent adjustments'],
+  ['RENT_ALLOCATED', 'Rent allocated'],
+  ['RENT_OUTSTANDING', 'Outstanding rent principal'],
+  ['RENT_OVERDUE', 'Valid overdue principal'],
+] as const;
+type Detail = {
+  id: string;
+  state: string;
+  legalHold: boolean;
+  request: Record<string, unknown>;
+  artifact: { sha256: string } | null;
+  events: Array<{
+    id: string;
+    kind: string;
+    actorId: string;
+    recordedAt: string;
+  }>;
+};
+type Item = { id: string; createdAt: string };
+function message(error: unknown) {
+  return isAxiosError<{ error?: { message?: string } }>(error)
+    ? (error.response?.data?.error?.message ?? 'Disclosure request failed.')
+    : 'Disclosure request failed.';
+}
+export function FormerOwnerDisclosurePage() {
+  const { hasPermission } = useAuth();
+  const [rows, setRows] = useState<Item[]>();
+  const [detail, setDetail] = useState<Detail>();
+  const [preview, setPreview] = useState<string>();
+  const [caseId, setCaseId] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [action, setAction] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    void apiClient
+      .get<{ rows: Item[] }>(root, { signal: controller.signal })
+      .then(({ data }) => setRows(data.rows))
+      .catch((reason: unknown) => {
+        if (!controller.signal.aborted) setError(message(reason));
+      });
+    return () => controller.abort();
+  }, []);
+  async function run(job: () => Promise<void>) {
+    setBusy(true);
+    setError('');
+    setSuccess('');
+    try {
+      await job();
+    } catch (reason) {
+      setError(message(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function inspect(id: string) {
+    const { data } = await apiClient.get<Detail>(
+      root + '/' + encodeURIComponent(id),
+    );
+    setDetail(data);
+    setCaseId(data.id);
+    setPreview(undefined);
+    setAction('');
+  }
+  function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const fields = form.getAll('fields');
+    const request = Object.fromEntries(
+      Array.from(form.entries()).filter(
+        ([key, value]) => key !== 'fields' && value !== '',
+      ),
+    );
+    void run(async () => {
+      const { data } = await apiClient.post<{ id: string }>(root, {
+        ...request,
+        fields,
+        recordedThrough: String(request['recordedThrough']) + ':00+03:00',
+      });
+      await inspect(data.id);
+      const list = await apiClient.get<{ rows: Item[] }>(root);
+      setRows(list.data.rows);
+      setCreating(false);
+      setSuccess('Request recorded.');
+    });
+  }
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!detail) return;
+    const form = new FormData(event.currentTarget);
+    const path = root + '/' + encodeURIComponent(detail.id);
+    void run(async () => {
+      if (action === 'APPROVED' || action === 'REJECTED') {
+        await apiClient.post(path + '/decision', {
+          decision: action,
+          sha256: detail.artifact?.sha256,
+          reason: form.get('reason'),
+        });
+      } else if (action === 'cancel') {
+        await apiClient.post(path + '/cancel', { reason: form.get('reason') });
+      } else {
+        await apiClient.post(path + '/retention', {
+          kind: action,
+          reason: form.get('reason'),
+          ...(form.get('retainThrough')
+            ? { retainThrough: form.get('retainThrough') }
+            : {}),
+        });
+      }
+      await inspect(detail.id);
+      setSuccess('Case decision recorded.');
+    });
+  }
+  return (
+    <section className="space-y-4">
+      <h1 className="text-2xl font-semibold">
+        Former-owner historical disclosures
+      </h1>
+      <p>
+        Administrator case preparation and review. Production release and
+        deletion are disabled.
+      </p>
+      <Link className="underline" to="/finance/dashboard">
+        Financial dashboard
+      </Link>
+      {error && <p role="alert">{error}</p>}
+      {success && <p role="status">{success}</p>}
+      {busy && <p role="status">Working…</p>}
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void run(() => inspect(caseId));
+        }}
+        className="flex items-end gap-2"
+      >
+        <label>
+          Disclosure case ID
+          <input
+            value={caseId}
+            onChange={(event) => setCaseId(event.target.value)}
+            className={field}
+            required
+          />
+        </label>
+        <Button type="submit" disabled={busy}>
+          Inspect case
+        </Button>
+      </form>
+      {rows?.length === 0 && <p>No disclosure cases recorded.</p>}
+      {rows?.length ? (
+        <label>
+          Recent cases
+          <select
+            className={field}
+            value={rows.some((row) => row.id === caseId) ? caseId : ''}
+            disabled={busy}
+            onChange={(event) => {
+              if (event.target.value)
+                void run(() => inspect(event.target.value));
+            }}
+          >
+            <option value="">Choose a case</option>
+            {rows.map((row) => (
+              <option key={row.id} value={row.id}>
+                {row.createdAt} · {row.id}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      {hasPermission('finance:former_owner_prepare') && (
+        <Button type="button" onClick={() => setCreating(!creating)}>
+          {creating ? 'Close request form' : 'New request'}
+        </Button>
+      )}
+      {creating && (
+        <form className="space-y-3 rounded border p-3" onSubmit={create}>
+          <div className="grid gap-2 md:grid-cols-2">
+            {requestFields.map(([key, label]) => (
+              <label key={key}>
+                {label}
+                <input
+                  className={field}
+                  name={key}
+                  required={
+                    key !== 'corporateAuthority' && key !== 'supersedesId'
+                  }
+                  maxLength={500}
+                />
+              </label>
+            ))}
+            <label>
+              Statement start
+              <input className={field} name="startDate" type="date" required />
+            </label>
+            <label>
+              Statement end
+              <input className={field} name="endDate" type="date" required />
+            </label>
+            <label>
+              Recorded through (Nairobi time)
+              <input
+                className={field}
+                name="recordedThrough"
+                type="datetime-local"
+                required
+              />
+            </label>
+          </div>
+          <fieldset>
+            <legend>Aggregate fields</legend>
+            {amounts.map(([key, label]) => (
+              <label key={key} className="inline-block mr-3">
+                <input type="checkbox" name="fields" value={key} /> {label}
+              </label>
+            ))}
+          </fieldset>
+          <Button type="submit" disabled={busy}>
+            Record request
+          </Button>
+        </form>
+      )}
+      {detail && (
+        <section className="space-y-3 rounded border p-3">
+          <h2 className="font-semibold">Case {detail.id}</h2>
+          <p>
+            {detail.state.replace(/_/g, ' ')}
+            {detail.legalHold ? ' · Legal hold' : ''}
+          </p>
+          <dl className="grid gap-2 sm:grid-cols-2">
+            {Object.entries(detail.request).map(([key, value]) => (
+              <div key={key}>
+                <dt className="font-medium">
+                  {requestFields.find(([name]) => name === key)?.[1] ?? key}
+                </dt>
+                <dd>
+                  {Array.isArray(value) ? value.join(', ') : String(value)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {detail.artifact && (
+            <p className="break-all">
+              Artifact SHA-256 {detail.artifact.sha256}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {hasPermission('finance:former_owner_prepare') &&
+              detail.state === 'REQUESTED' && (
+                <Button
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      const { data } = await apiClient.post<{
+                        report: unknown;
+                      }>(root + '/' + detail.id + '/prepare', {});
+                      await inspect(detail.id);
+                      setPreview(JSON.stringify(data.report, null, 2));
+                      setSuccess('Artifact prepared for independent review.');
+                    })
+                  }
+                >
+                  Prepare CSV
+                </Button>
+              )}
+            {hasPermission('finance:former_owner_approve') &&
+              detail.state === 'UNDER_REVIEW' && (
+                <>
+                  <Button
+                    disabled={busy}
+                    onClick={() =>
+                      void run(async () => {
+                        const { data } = await apiClient.get<{
+                          preview: string;
+                        }>(root + '/' + detail.id + '/review-artifact');
+                        setPreview(data.preview);
+                      })
+                    }
+                  >
+                    Preview exact CSV
+                  </Button>
+                  <Button onClick={() => setAction('APPROVED')}>Approve</Button>
+                  <Button onClick={() => setAction('REJECTED')}>Reject</Button>
+                </>
+              )}
+            {hasPermission('finance:former_owner_prepare') &&
+              ['REQUESTED', 'UNDER_REVIEW', 'APPROVED'].includes(
+                detail.state,
+              ) && (
+                <Button onClick={() => setAction('cancel')}>Cancel case</Button>
+              )}
+            <Button
+              onClick={() =>
+                setAction(
+                  detail.legalHold ? 'LEGAL_HOLD_LIFTED' : 'LEGAL_HOLD_PLACED',
+                )
+              }
+            >
+              {detail.legalHold ? 'Lift legal hold' : 'Place legal hold'}
+            </Button>
+            <Button onClick={() => setAction('RETENTION_EXCEPTION_RECORDED')}>
+              Record retention exception
+            </Button>
+          </div>
+          {preview && (
+            <pre className="overflow-x-auto rounded bg-gray-50 p-3 text-sm">
+              {preview}
+            </pre>
+          )}
+          {action && (
+            <form className="space-y-2" onSubmit={submit}>
+              <label>
+                Decision reason
+                <textarea
+                  className={field}
+                  name="reason"
+                  minLength={10}
+                  maxLength={500}
+                  required
+                />
+              </label>
+              {action === 'RETENTION_EXCEPTION_RECORDED' && (
+                <label>
+                  Preserve through
+                  <input
+                    type="date"
+                    name="retainThrough"
+                    className={field}
+                    required
+                  />
+                </label>
+              )}
+              <Button type="submit" disabled={busy}>
+                Record {action.replace(/_/g, ' ').toLowerCase()}
+              </Button>
+            </form>
+          )}
+          <h3 className="font-semibold">Case history</h3>
+          <ul>
+            {detail.events.map((event) => (
+              <li key={event.id}>
+                {event.kind.replace(/_/g, ' ')} · {event.recordedAt} ·{' '}
+                {event.actorId}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </section>
+  );
+}

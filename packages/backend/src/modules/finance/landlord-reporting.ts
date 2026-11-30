@@ -62,7 +62,7 @@ const query = z
 type ReportRequest = z.infer<typeof query>;
 type ReportPeriod = Pick<ReportRequest, 'startDate' | 'endDate'>;
 
-async function revision(tx: Tx, lock = false) {
+export async function revision(tx: Tx, lock = false) {
   const [state] = await tx.$queryRaw<Array<{ revision: bigint }>>(Prisma.sql`
     SELECT revision FROM landlord_disclosure_revision WHERE id=1 ${lock ? Prisma.sql`FOR SHARE` : Prisma.empty}
   `);
@@ -219,6 +219,7 @@ async function resolveDisclosureScope(
       LEFT JOIN LATERAL (
         SELECT ch.prior_property_id FROM unit_attribution_changes ch
         WHERE ch.unit_id=tracked.id AND ch.changed_on>=c.period_start
+          AND ch.recorded_at<=${through.toISOString()}::timestamptz
         ORDER BY ch.recorded_at,ch.id LIMIT 1
       ) first_change ON true
       LEFT JOIN LATERAL (
@@ -234,7 +235,7 @@ async function resolveDisclosureScope(
             THEN snapshot.property_id
           WHEN tracking.started_at <= (c.period_start::timestamp AT TIME ZONE 'Africa/Nairobi')
             AND tracked.created_at <= (c.period_start::timestamp AT TIME ZONE 'Africa/Nairobi' AT TIME ZONE 'UTC')
-            THEN coalesce(first_change.prior_property_id,tracked.property_id)
+            THEN coalesce(first_change.prior_property_id,snapshot.property_id)
         END AS property_id
       ) origin ON true
       WHERE c.status='POSTED' AND c.posted_at<= (${ledgerThrough.toISOString()}::timestamptz AT TIME ZONE 'UTC')
@@ -257,7 +258,7 @@ async function resolveDisclosureScope(
   return scope!;
 }
 
-async function disclosureScope(
+export async function disclosureScope(
   tx: Tx,
   input: ReportPeriod,
   propertyId: string,
@@ -276,7 +277,9 @@ async function disclosureScope(
 }
 
 export type LandlordActivity = {
-  label: 'Entitled-period financial activity';
+  label:
+    | 'Entitled-period financial activity'
+    | 'Historical entitled-period financial activity';
   property: { name: string; reference: string };
   startDate: string;
   endDate: string;
@@ -288,7 +291,7 @@ export type LandlordActivity = {
   amounts: Partial<Record<Field, string>>;
   currency: 'KES';
 };
-function activityCsv(report: LandlordActivity) {
+export function activityCsv(report: LandlordActivity) {
   const rows = [
     ['Property', report.property.name],
     ['Property reference', report.property.reference],

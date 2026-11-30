@@ -1,3 +1,4 @@
+import { disclosureScope } from '../src/modules/finance/landlord-reporting';
 import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { parse } from 'csv-parse/sync';
@@ -454,17 +455,29 @@ it('scopes late unresolved charges to tracked historical properties and fails cl
     // The recorded move occurred after the billed day. Reconstruct the earlier property from the event.
     await first.get(first.urls.statement).query(first.input).expect(409);
     await other.get(other.urls.statement).query(other.input).expect(200);
+    const earlierCutoff = new Date();
+    await new Promise((resolve) => setTimeout(resolve, 5));
     await prisma.unitAttributionChange.create({
       data: {
         unitId: first.unit.id,
-        priorPropertyId: first.property.id,
-        nextPropertyId: other.property.id,
+        priorPropertyId: other.property.id,
+        nextPropertyId: first.property.id,
         changedOn: new Date(period),
-        recordedAt: new Date(period + 'T14:00:00Z'),
+        recordedAt: new Date(),
       },
     });
     await first.get(first.urls.statement).query(first.input).expect(409);
     await other.get(other.urls.statement).query(other.input).expect(409);
+    await expect(
+      prisma.$transaction((tx) =>
+        disclosureScope(tx, range, other.property.id, earlierCutoff),
+      ),
+    ).resolves.toEqual([]);
+    await expect(
+      prisma.$transaction((tx) =>
+        disclosureScope(tx, range, other.property.id, new Date()),
+      ),
+    ).rejects.toThrow(/unavailable/);
   } finally {
     await prisma.$executeRaw`UPDATE "_prisma_migrations" SET finished_at=${baseline!.finished_at} WHERE migration_name=${migration} AND rolled_back_at IS NULL`;
   }
