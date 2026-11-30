@@ -1,3 +1,4 @@
+import { ScopedArrearsSummary } from '@/features/finance/ArrearsPage';
 import { useEffect, useState } from 'react';
 import { isAxiosError } from 'axios';
 import { Card } from '@/components/ui/Card';
@@ -61,6 +62,7 @@ export function OwnTenantPage() {
           </div>
         </dl>
       )}
+      {profile && <ScopedArrearsSummary path="/tenants/me/financial-summary" />}
     </Card>
   );
 }

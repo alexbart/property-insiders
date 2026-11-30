@@ -19,6 +19,678 @@ tags:
   - name: Finance
     description: Permission-scoped rental receivables and ledger entries
 paths:
+  /finance/payment-performance/policies:
+    get:
+      operationId: listPaymentPerformancePolicies
+      tags: [Finance]
+      description: Requires administrator payment performance management permission.
+      security:
+        - bearerAuth: []
+      responses:
+        '200': { description: Paginated append-only policy versions }
+        '403': { description: Permission denied }
+    post:
+      operationId: createPaymentPerformancePolicy
+      tags: [Finance]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [windowMonths, lateThreshold]
+              properties:
+                windowMonths: { type: integer, minimum: 1, maximum: 24 }
+                lateThreshold: { type: integer, minimum: 1, maximum: 24 }
+      responses:
+        '201': { description: Audited policy version }
+        '400': { description: Threshold must fit the window }
+        '403': { description: Permission denied }
+  /finance/payment-performance/reviews/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: listPaymentPerformanceReviews
+      tags: [Finance]
+      security:
+        - bearerAuth: []
+      responses:
+        '200': { description: Private review history for a rent charge }
+        '403': { description: Permission denied }
+    post:
+      operationId: recordPaymentPerformanceReview
+      tags: [Finance]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, note]
+              properties:
+                status: { type: string, enum: [UNDER_REVIEW, RESOLVED] }
+                note: { type: string, minLength: 5, maxLength: 500 }
+      responses:
+        '201': { description: Audited non-financial review event }
+        '400': { description: Invalid review metadata }
+        '403': { description: Permission denied }
+        '404': { description: Posted charge missing }
+  /finance/arrears/summary:
+    get:
+      operationId: getArrearsSummary
+      tags: [Finance]
+      description: 'Requires administrator arrears access. Integrity and CSV exports require their corresponding additional permissions.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: propertyId
+          in: query
+          schema: { type: string }
+        - name: buildingId
+          in: query
+          schema: { type: string }
+        - name: unitId
+          in: query
+          schema: { type: string }
+        - name: tenantId
+          in: query
+          schema: { type: string }
+        - name: leaseId
+          in: query
+          schema: { type: string }
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: bucket
+          in: query
+          schema: { type: string }
+        - name: businessDate
+          in: query
+          schema: { type: string, format: date }
+        - name: recordedThrough
+          in: query
+          schema: { type: string, format: date-time }
+        - name: mode
+          in: query
+          schema: { type: string, enum: [AS_KNOWN_AT_TIME, RESTATED_AS_OF_RECORDED_THROUGH] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        '200':
+          description: Scoped report at both cutoffs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [businessDate, recordedThrough, currency]
+                properties:
+                  businessDate: { type: string, format: date }
+                  recordedThrough: { type: string, format: date-time }
+                  currency: { type: string, enum: [KES] }
+                additionalProperties: true
+        '400': { description: Invalid filters or cutoffs }
+        '401': { description: Authentication required }
+        '403': { description: Access denied }
+        '404': { description: Resource missing or outside scope }
+  /finance/arrears:
+    get:
+      operationId: listArrearsCharges
+      tags: [Finance]
+      description: 'Requires administrator arrears access. Integrity and CSV exports require their corresponding additional permissions.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: propertyId
+          in: query
+          schema: { type: string }
+        - name: buildingId
+          in: query
+          schema: { type: string }
+        - name: unitId
+          in: query
+          schema: { type: string }
+        - name: tenantId
+          in: query
+          schema: { type: string }
+        - name: leaseId
+          in: query
+          schema: { type: string }
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: bucket
+          in: query
+          schema: { type: string }
+        - name: businessDate
+          in: query
+          schema: { type: string, format: date }
+        - name: recordedThrough
+          in: query
+          schema: { type: string, format: date-time }
+        - name: mode
+          in: query
+          schema: { type: string, enum: [AS_KNOWN_AT_TIME, RESTATED_AS_OF_RECORDED_THROUGH] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        '200':
+          description: Scoped report at both cutoffs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [businessDate, recordedThrough, currency]
+                properties:
+                  businessDate: { type: string, format: date }
+                  recordedThrough: { type: string, format: date-time }
+                  currency: { type: string, enum: [KES] }
+                additionalProperties: true
+        '400': { description: Invalid filters or cutoffs }
+        '401': { description: Authentication required }
+        '403': { description: Access denied }
+        '404': { description: Resource missing or outside scope }
+  /finance/arrears/groups:
+    get:
+      operationId: groupArrears
+      tags: [Finance]
+      description: 'Requires administrator arrears access. Integrity and CSV exports require their corresponding additional permissions.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: propertyId
+          in: query
+          schema: { type: string }
+        - name: buildingId
+          in: query
+          schema: { type: string }
+        - name: unitId
+          in: query
+          schema: { type: string }
+        - name: tenantId
+          in: query
+          schema: { type: string }
+        - name: leaseId
+          in: query
+          schema: { type: string }
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: bucket
+          in: query
+          schema: { type: string }
+        - name: businessDate
+          in: query
+          schema: { type: string, format: date }
+        - name: recordedThrough
+          in: query
+          schema: { type: string, format: date-time }
+        - name: mode
+          in: query
+          schema: { type: string, enum: [AS_KNOWN_AT_TIME, RESTATED_AS_OF_RECORDED_THROUGH] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+        - name: by
+          in: query
+          required: true
+          schema: { type: string, enum: [property, building, unit, tenant, lease] }
+      responses:
+        '200':
+          description: Scoped report at both cutoffs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [businessDate, recordedThrough, currency]
+                properties:
+                  businessDate: { type: string, format: date }
+                  recordedThrough: { type: string, format: date-time }
+                  currency: { type: string, enum: [KES] }
+                additionalProperties: true
+        '400': { description: Invalid filters or cutoffs }
+        '401': { description: Authentication required }
+        '403': { description: Access denied }
+        '404': { description: Resource missing or outside scope }
+  /finance/arrears/integrity:
+    get:
+      operationId: listArrearsIntegrity
+      tags: [Finance]
+      description: 'Requires administrator arrears access. Integrity and CSV exports require their corresponding additional permissions.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: propertyId
+          in: query
+          schema: { type: string }
+        - name: buildingId
+          in: query
+          schema: { type: string }
+        - name: unitId
+          in: query
+          schema: { type: string }
+        - name: tenantId
+          in: query
+          schema: { type: string }
+        - name: leaseId
+          in: query
+          schema: { type: string }
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: bucket
+          in: query
+          schema: { type: string }
+        - name: businessDate
+          in: query
+          schema: { type: string, format: date }
+        - name: recordedThrough
+          in: query
+          schema: { type: string, format: date-time }
+        - name: mode
+          in: query
+          schema: { type: string, enum: [AS_KNOWN_AT_TIME, RESTATED_AS_OF_RECORDED_THROUGH] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        '200':
+          description: Scoped report at both cutoffs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [businessDate, recordedThrough, currency]
+                properties:
+                  businessDate: { type: string, format: date }
+                  recordedThrough: { type: string, format: date-time }
+                  currency: { type: string, enum: [KES] }
+                additionalProperties: true
+        '400': { description: Invalid filters or cutoffs }
+        '401': { description: Authentication required }
+        '403': { description: Access denied }
+        '404': { description: Resource missing or outside scope }
+  /finance/arrears/export:
+    get:
+      operationId: exportArrears
+      tags: [Finance]
+      description: 'Requires administrator arrears access. Integrity and CSV exports require their corresponding additional permissions.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: propertyId
+          in: query
+          schema: { type: string }
+        - name: buildingId
+          in: query
+          schema: { type: string }
+        - name: unitId
+          in: query
+          schema: { type: string }
+        - name: tenantId
+          in: query
+          schema: { type: string }
+        - name: leaseId
+          in: query
+          schema: { type: string }
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: bucket
+          in: query
+          schema: { type: string }
+        - name: businessDate
+          in: query
+          schema: { type: string, format: date }
+        - name: recordedThrough
+          in: query
+          schema: { type: string, format: date-time }
+        - name: mode
+          in: query
+          schema: { type: string, enum: [AS_KNOWN_AT_TIME, RESTATED_AS_OF_RECORDED_THROUGH] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+        - name: by
+          in: query
+          schema: { type: string, enum: [property, building, unit, tenant, lease] }
+        - name: kind
+          in: query
+          schema: { type: string, enum: [charges, groups, integrity, watchlist] }
+      responses:
+        '200':
+          description: Scoped report at both cutoffs
+          content:
+            text/csv:
+              schema: { type: string }
+        '400': { description: Invalid filters or cutoffs }
+        '401': { description: Authentication required }
+        '403': { description: Access denied }
+        '404': { description: Resource missing or outside scope }
+  /finance/arrears/watchlist:
+    get:
+      operationId: listArrearsWatchlist
+      tags: [Finance]
+      description: 'Requires administrator arrears access. Integrity and CSV exports require their corresponding additional permissions.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: propertyId
+          in: query
+          schema: { type: string }
+        - name: buildingId
+          in: query
+          schema: { type: string }
+        - name: unitId
+          in: query
+          schema: { type: string }
+        - name: tenantId
+          in: query
+          schema: { type: string }
+        - name: leaseId
+          in: query
+          schema: { type: string }
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: bucket
+          in: query
+          schema: { type: string }
+        - name: businessDate
+          in: query
+          schema: { type: string, format: date }
+        - name: recordedThrough
+          in: query
+          schema: { type: string, format: date-time }
+        - name: mode
+          in: query
+          schema: { type: string, enum: [AS_KNOWN_AT_TIME, RESTATED_AS_OF_RECORDED_THROUGH] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+        - name: standing
+          in: query
+          schema: { type: string, enum: [GOOD_STANDING, CURRENTLY_OVERDUE, PERSISTENT_ARREARS, UNDER_REVIEW] }
+      responses:
+        '200':
+          description: Scoped report at both cutoffs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [businessDate, recordedThrough, currency]
+                properties:
+                  businessDate: { type: string, format: date }
+                  recordedThrough: { type: string, format: date-time }
+                  currency: { type: string, enum: [KES] }
+                additionalProperties: true
+        '400': { description: Invalid filters or cutoffs }
+        '401': { description: Authentication required }
+        '403': { description: Access denied }
+        '404': { description: Resource missing or outside scope }
+  /finance/payment-performance/summary:
+    get:
+      operationId: readStaffPaymentPerformance
+      tags: [Finance]
+      description: 'Requires administrator arrears access. Integrity and CSV exports require their corresponding additional permissions.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: propertyId
+          in: query
+          schema: { type: string }
+        - name: buildingId
+          in: query
+          schema: { type: string }
+        - name: unitId
+          in: query
+          schema: { type: string }
+        - name: tenantId
+          in: query
+          schema: { type: string }
+        - name: leaseId
+          in: query
+          schema: { type: string }
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: bucket
+          in: query
+          schema: { type: string }
+        - name: businessDate
+          in: query
+          schema: { type: string, format: date }
+        - name: recordedThrough
+          in: query
+          schema: { type: string, format: date-time }
+        - name: mode
+          in: query
+          schema: { type: string, enum: [AS_KNOWN_AT_TIME, RESTATED_AS_OF_RECORDED_THROUGH] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        '200':
+          description: Scoped report at both cutoffs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [businessDate, recordedThrough, currency]
+                properties:
+                  businessDate: { type: string, format: date }
+                  recordedThrough: { type: string, format: date-time }
+                  currency: { type: string, enum: [KES] }
+                additionalProperties: true
+        '400': { description: Invalid filters or cutoffs }
+        '401': { description: Authentication required }
+        '403': { description: Access denied }
+        '404': { description: Resource missing or outside scope }
+  /tenants/{id}/financial-summary:
+    get:
+      operationId: getTenantFinancialSummary
+      tags: [Finance]
+      description: 'Administrators with arrears access and linked tenants may read their authorised account data.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: businessDate
+          in: query
+          schema: { type: string, format: date }
+        - name: recordedThrough
+          in: query
+          schema: { type: string, format: date-time }
+        - name: mode
+          in: query
+          schema: { type: string, enum: [AS_KNOWN_AT_TIME, RESTATED_AS_OF_RECORDED_THROUGH] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        '200':
+          description: Scoped report at both cutoffs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [businessDate, recordedThrough, currency]
+                properties:
+                  businessDate: { type: string, format: date }
+                  recordedThrough: { type: string, format: date-time }
+                  currency: { type: string, enum: [KES] }
+                additionalProperties: true
+        '400': { description: Invalid filters or cutoffs }
+        '401': { description: Authentication required }
+        '403': { description: Access denied }
+        '404': { description: Resource missing or outside scope }
+  /leases/{id}/financial-summary/arrears:
+    get:
+      operationId: getLeaseArrearsSummary
+      tags: [Finance]
+      description: 'Administrators with arrears access and linked tenants may read their authorised account data.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: businessDate
+          in: query
+          schema: { type: string, format: date }
+        - name: recordedThrough
+          in: query
+          schema: { type: string, format: date-time }
+        - name: mode
+          in: query
+          schema: { type: string, enum: [AS_KNOWN_AT_TIME, RESTATED_AS_OF_RECORDED_THROUGH] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        '200':
+          description: Scoped report at both cutoffs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [businessDate, recordedThrough, currency]
+                properties:
+                  businessDate: { type: string, format: date }
+                  recordedThrough: { type: string, format: date-time }
+                  currency: { type: string, enum: [KES] }
+                additionalProperties: true
+        '400': { description: Invalid filters or cutoffs }
+        '401': { description: Authentication required }
+        '403': { description: Access denied }
+        '404': { description: Resource missing or outside scope }
+  /tenants/{id}/payment-performance:
+    get:
+      operationId: getTenantPaymentPerformance
+      tags: [Finance]
+      description: 'Administrators with arrears access and linked tenants may read their authorised account data.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: businessDate
+          in: query
+          schema: { type: string, format: date }
+        - name: recordedThrough
+          in: query
+          schema: { type: string, format: date-time }
+        - name: mode
+          in: query
+          schema: { type: string, enum: [AS_KNOWN_AT_TIME, RESTATED_AS_OF_RECORDED_THROUGH] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        '200':
+          description: Scoped report at both cutoffs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [businessDate, recordedThrough, currency]
+                properties:
+                  businessDate: { type: string, format: date }
+                  recordedThrough: { type: string, format: date-time }
+                  currency: { type: string, enum: [KES] }
+                additionalProperties: true
+        '400': { description: Invalid filters or cutoffs }
+        '401': { description: Authentication required }
+        '403': { description: Access denied }
+        '404': { description: Resource missing or outside scope }
+  /leases/{id}/payment-performance:
+    get:
+      operationId: getLeasePaymentPerformance
+      tags: [Finance]
+      description: 'Administrators with arrears access and linked tenants may read their authorised account data.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: businessDate
+          in: query
+          schema: { type: string, format: date }
+        - name: recordedThrough
+          in: query
+          schema: { type: string, format: date-time }
+        - name: mode
+          in: query
+          schema: { type: string, enum: [AS_KNOWN_AT_TIME, RESTATED_AS_OF_RECORDED_THROUGH] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        '200':
+          description: Scoped report at both cutoffs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [businessDate, recordedThrough, currency]
+                properties:
+                  businessDate: { type: string, format: date }
+                  recordedThrough: { type: string, format: date-time }
+                  currency: { type: string, enum: [KES] }
+                additionalProperties: true
+        '400': { description: Invalid filters or cutoffs }
+        '401': { description: Authentication required }
+        '403': { description: Access denied }
+        '404': { description: Resource missing or outside scope }
   /finance/payments/{id}/allocations:
     get:
       operationId: listPaymentAllocations

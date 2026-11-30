@@ -477,6 +477,18 @@ npx @redocly/openapi-cli@latest lint openapi.yaml --format=verbose
 
 ## Rental receivables subledger
 
+### Arrears and outstanding balances
+
+Use `/finance/arrears/summary`, `/finance/arrears`, and `/finance/arrears/groups?by=property|building|unit|tenant|lease` for administrator reports. The charge register and groups accept property, building, unit, tenant, lease, ageing and reference/name search filters. `/tenants/:id/financial-summary` (including `me`) and `/leases/:id/financial-summary/arrears` return resource-scoped balances for administrators and the linked tenant. Existing signed `overdueRent` and `rentOutstanding` fields keep their original semantics.
+
+Each posted rent charge starts at original principal. Debits increase adjusted rent, credits decrease it, and allocations net of allocation reversals reduce the outstanding balance. Age the remaining valid positive principal by its original due date and the Nairobi reporting date. Due today is not overdue. Penalties are separate. The raw signed outstanding total equals valid outstanding plus excluded signed principal. Exclusion counts and amounts are returned alongside valid totals. Confirmed unallocated receipts are shown separately only in authorised unfiltered organisation reports.
+
+`AS_KNOWN_AT_TIME` uses a recorded cutoff on the selected Nairobi reporting date and defaults to day-end for past dates and now for today. `RESTATED_AS_OF_RECORDED_THROUGH` uses an explicit recorded timestamp on or after the reporting date. Both modes require every event to pass both cutoffs. Future cutoffs are rejected. A restated view reflects the selected recorded cutoff.
+
+Attribution uses the billed unit where available and flags legacy fallback to the lease unit and billed-unit mismatches. The unit's property and building assignments are current associations. Ownership entitlements remain outside this report. Organisation reconciliation lists signed debt exceptions, payment over-allocation and invalid allocation targets through `/finance/arrears/integrity`, with scoped debt exceptions available under filters.
+
+`/finance/arrears/export` requires arrears export permission and accepts `kind=charges|groups|integrity`. Supply `by` for grouped exports and integrity permission for reconciliation. Exports use the same scope and cutoffs, formula-safe CSV, deterministic ordering, audit and a 5,000-row limit. Cutoffs and generation time are also returned in response headers.
+
 ### Manual rent allocation
 
 Administrators with allocation read permission use GET `/finance/payments/:id/allocations` for paginated history and GET `/finance/payments/:id/allocations/eligible-charges` for the selected tenant's posted and outstanding rent charges. Candidates are ordered by due date and charge ID. First-page suggestions apply available funds in that order within the selected search results. Suggestions require explicit staff confirmation.
@@ -537,3 +549,13 @@ Financial foreign keys restrict deletion. Database triggers preserve originals a
 The approved M-Pesa namespace is currently `DEFAULT`. A retry with the same capture key and payload returns the original capture. A different payload with that key or a repeat of a reserved code is rejected. A pending or rejected capture can be superseded by a linked replacement. Correcting a confirmed amount counter-posts its payment and live allocations atomically, then recognises a linked, unallocated replacement against the same external identity. Correcting a wrong code quarantines the old identity and reserves the new one. An actual provider reversal or refund is recorded with supporting evidence. Internal corrections preserve the audit trail without implying that money was returned.
 
 Slice 1 exposes read-only finance and an authorised lease summary. The migration creates empty ledger tables. Existing leases, rents and deposits provide no opening entries. Payment capture, scheduled rent generation, penalty accrual, approval workflows and landlord statements belong to later slices.
+
+### Payment performance and current watchlist
+
+The current watchlist groups rent arrears by tenant and is limited to arrears administrators. Tenant and lease payment-performance endpoints use the existing financial account scope. The history records the contractual due date, ledger settlement date, delays, and separate original transaction, confirmation and allocation evidence times. The ledger settlement date establishes the result under policy version ledger-settlement-3-of-6-v1. It does not independently verify when money was sent.
+
+The rolling indicator counts a calendar month once when all applicable posted rent charges in the month are settled and at least one was settled late. It examines the preceding six completed calendar months. Unresolved months and months with no applicable rent do not count as settled or late. Adjustment and allocation reversal events stay visible through the two cutoffs.
+
+Administrators with `finance:payment_performance_manage` can append a new threshold/window through `/finance/payment-performance/policies` and record a dispute or resolution through `/finance/payment-performance/reviews/:id`. The two reporting cutoffs select which version and review status applies. The default is three late-settled months over the last six completed months. An active dispute excludes the affected month from the settled and late counts. Private review notes remain in the administrator review history. These records and their audits change no financial amounts. Recording a review does not adjust the source charge or receipt.
+
+Watchlist CSV uses `kind=watchlist` with the same historical, property and tenancy filters, plus `standing` and `repeated`. Grouped showing of tenant summaries does not grant access to a tenant record outside the approved report scope.

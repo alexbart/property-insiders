@@ -1,4 +1,5 @@
 import { LeaseDirectory } from '@/features/leases/LeasesPage';
+import { ScopedArrearsSummary } from '@/features/finance/ArrearsPage';
 import { useState, useEffect, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -735,6 +736,7 @@ export function TenantDetailPage() {
           </div>
         </div>
       </Card>
+      <ScopedArrearsSummary path={`/tenants/${tenant.id}/financial-summary`} tenantId={tenant.id} />
       <LeaseDirectory embedded resource={`/tenants/${tenant.id}/leases`} />
     </div>
   );

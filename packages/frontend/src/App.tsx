@@ -21,6 +21,7 @@ import { LeaseDetailPage } from '@/features/leases/LeaseDetailPage';
 import { LeaseCreatePage, LeaseEditPage, LeaseRenewalPage } from '@/features/leases/LeaseForm';
 import { Wrench, Eye, Home, ClipboardList, Settings } from 'lucide-react';
 import { FinancialLedgerPage } from '@/features/finance/FinancialLedgerPage';
+import { ArrearsPage } from '@/features/finance/ArrearsPage';
 import { MpesaCapturePage, MpesaPaymentDetailPage, MpesaPaymentsPage } from '@/features/finance/MpesaPaymentsPage';
 import { BillingRunDetailPage, BillingRunsPage, RentBillingPage } from '@/features/finance/RentBillingPage';
 import { LandlordsPage } from '@/features/landlords/LandlordsPage';
@@ -154,6 +155,9 @@ export function App(): JSX.Element {
 
             <Route element={<PermissionRoute permission="finance:read" />}>
               <Route path="/finance" element={<FinancialLedgerPage />} />
+            </Route>
+            <Route element={<PermissionRoute permission="finance:arrears_read" role="ADMIN" />}>
+              <Route path="/finance/arrears" element={<ArrearsPage />} />
             </Route>
             <Route element={<PermissionRoute permission="finance:payment_read" role="ADMIN" />}>
               <Route path="/finance/mpesa" element={<MpesaPaymentsPage />} />
