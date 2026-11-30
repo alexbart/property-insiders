@@ -27,6 +27,7 @@ import { FinancialCorrectionsPage } from '@/features/finance/FinancialCorrection
 import { PenaltyManagementPage } from '@/features/finance/PenaltyManagementPage';
 import { AttributionReviewPage } from '@/features/finance/AttributionReviewPage';
 import { LandlordActivityPage } from '@/features/finance/LandlordActivityPage';
+import { FormerOwnerDisclosurePage } from '@/features/finance/FormerOwnerDisclosurePage';
 import { FinancialReportingPage } from '@/features/finance/FinancialReportingPage';
 import { ArrearsPage } from '@/features/finance/ArrearsPage';
 import { MpesaCapturePage, MpesaPaymentDetailPage, MpesaPaymentsPage } from '@/features/finance/MpesaPaymentsPage';
@@ -179,6 +180,9 @@ export function App(): JSX.Element {
             </Route>
             <Route element={<PermissionRoute permission="finance:attribution_read" role="ADMIN" />}>
               <Route path="/finance/attribution" element={<AttributionReviewPage />} />
+            </Route>
+            <Route element={<PermissionRoute permission="finance:former_owner_inspect" role="ADMIN" />}>
+              <Route path="/finance/former-owner-disclosures" element={<FormerOwnerDisclosurePage />} />
             </Route>
             <Route path="/landlord/finance" element={<LandlordActivityPage />} />
             <Route element={<PermissionRoute permission="finance:dashboard_read" role="ADMIN" />}>

@@ -1199,3 +1199,51 @@ model LandlordAttributionApproval {
   approver User @relation(fields: [approvedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
   @@map("landlord_attribution_approvals")
 }
+model FormerOwnerPolicy {
+  version String @id
+  deliveredDays Int @map("delivered_days")
+  draftDays Int @map("draft_days")
+  evidenceYears Int @map("evidence_years")
+  auditYears Int @map("audit_years")
+  deletionApproved Boolean @default(false) @map("deletion_approved")
+  cases FormerOwnerCase[]
+  @@map("former_owner_disclosure_policies")
+}
+
+model FormerOwnerCase {
+  id String @id
+  preparerId String @map("preparer_id")
+  policyVersion String @map("policy_version")
+  request Json
+  createdAt DateTime @db.Timestamptz(3) @map("created_at")
+  policy FormerOwnerPolicy @relation(fields:[policyVersion], references:[version], onDelete:Restrict, onUpdate:NoAction)
+  artifact FormerOwnerArtifact?
+  events FormerOwnerEvent[]
+  @@map("former_owner_disclosures")
+}
+
+model FormerOwnerArtifact {
+  caseId String @id @map("case_id")
+  sha256 String
+  scopeHash String @map("scope_hash")
+  encrypted Bytes
+  nonce Bytes
+  tag Bytes
+  generatedAt DateTime @db.Timestamptz(3) @map("generated_at")
+  mimeType String @map("mime_type")
+  disclosure FormerOwnerCase @relation(fields:[caseId], references:[id], onDelete:Restrict, onUpdate:NoAction)
+  @@map("former_owner_artifacts")
+}
+
+model FormerOwnerEvent {
+  id String @id
+  sequence BigInt @unique @default(autoincrement())
+  caseId String @map("case_id")
+  actorId String @map("actor_id")
+  kind String
+  recordedAt DateTime @db.Timestamptz(3) @map("recorded_at")
+  details Json
+  disclosure FormerOwnerCase @relation(fields:[caseId], references:[id], onDelete:Restrict, onUpdate:NoAction)
+  @@index([caseId,sequence])
+  @@map("former_owner_events")
+}

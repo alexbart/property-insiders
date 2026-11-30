@@ -21,6 +21,198 @@ tags:
   - name: Finance
     description: Permission-scoped rental receivables and ledger entries
 paths:
+  /admin/former-owner-disclosures:
+    get:
+      summary: List recent administrator disclosure cases
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Recent cases }
+        '403': { description: Administrator case inspection permission required }
+    post:
+      summary: Record a versioned former-owner disclosure request
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [landlordId, propertyId, requesterEvidence, ownershipEvidence, purpose, recipientId, recipientEvidence, startDate, endDate, recordedThrough, fields]
+              properties:
+                landlordId: { type: string }
+                propertyId: { type: string }
+                requesterEvidence: { type: string }
+                ownershipEvidence: { type: string }
+                purpose: { type: string }
+                recipientId: { type: string }
+                recipientEvidence: { type: string }
+                corporateAuthority: { type: string }
+                supersedesId: { type: string }
+                startDate: { type: string, format: date }
+                endDate: { type: string, format: date }
+                recordedThrough: { type: string, format: date-time }
+                fields:
+                  type: array
+                  minItems: 1
+                  uniqueItems: true
+                  items: { type: string, enum: [RENT_BILLED, RENT_ADJUSTMENTS, RENT_ALLOCATED, RENT_OUTSTANDING, RENT_OVERDUE] }
+      responses:
+        '201': { description: Case requested }
+        '400': { description: Invalid historical scope or evidence }
+        '403': { description: Administrator case preparation permission required }
+  /admin/former-owner-disclosures/{id}:
+    get:
+      summary: Inspect case scope and events
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Case and audit history }
+        '403': { description: Administrator case inspection permission required }
+        '404': { description: Case unavailable }
+  /admin/former-owner-disclosures/{id}/review-artifact:
+    get:
+      summary: Preview the exact artifact for independent review
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Audited CSV preview in JSON }
+        '403': { description: Administrator approval permission required }
+        '409': { description: Case is not independently reviewable }
+  /admin/former-owner-disclosures/{id}/prepare:
+    post:
+      summary: Prepare the scoped encrypted artifact
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Operation completed }
+        '403': { description: Permission or release policy blocks this action }
+        '409': { description: Case state or evidence requires review }
+  /admin/former-owner-disclosures/{id}/decision:
+    post:
+      summary: Approve or reject the exact artifact
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                decision: { type: string, enum: [APPROVED, REJECTED] }
+                sha256: { type: string }
+                reason: { type: string }
+      responses:
+        '204': { description: Operation completed }
+        '403': { description: Permission or release policy blocks this action }
+        '409': { description: Case state or evidence requires review }
+  /admin/former-owner-disclosures/{id}/cancel:
+    post:
+      summary: Cancel before authorised release
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string }
+      responses:
+        '204': { description: Operation completed }
+        '403': { description: Permission or release policy blocks this action }
+        '409': { description: Case state or evidence requires review }
+  /admin/former-owner-disclosures/{id}/release:
+    post:
+      summary: Authorise private release outside production
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                recipientId: { type: string }
+                recipientEvidence: { type: string }
+                sha256: { type: string }
+      responses:
+        '204': { description: Operation completed }
+        '403': { description: Permission or release policy blocks this action }
+        '409': { description: Case state or evidence requires review }
+  /admin/former-owner-disclosures/{id}/download:
+    post:
+      summary: Access the approved CSV outside production
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                recipientId: { type: string }
+                recipientEvidence: { type: string }
+                sha256: { type: string }
+      responses:
+        '200':
+          description: Exact audited CSV
+          content:
+            text/csv:
+              schema: { type: string }
+        '403': { description: Permission or release policy blocks this action }
+        '409': { description: Case state or evidence requires review }
+  /admin/former-owner-disclosures/{id}/delivery:
+    post:
+      summary: Record confirmed recipient delivery outside production
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                recipientId: { type: string }
+                recipientEvidence: { type: string }
+                sha256: { type: string }
+      responses:
+        '204': { description: Operation completed }
+        '403': { description: Permission or release policy blocks this action }
+        '409': { description: Case state or evidence requires review }
+  /admin/former-owner-disclosures/{id}/retention:
+    post:
+      summary: Record preservation controls
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                kind: { type: string, enum: [LEGAL_HOLD_PLACED, LEGAL_HOLD_LIFTED, RETENTION_EXCEPTION_RECORDED, DELETION_REQUESTED] }
+                reason: { type: string }
+                retainThrough: { type: string, format: date }
+      responses:
+        '204': { description: Operation completed }
+        '403': { description: Permission or release policy blocks this action }
+        '409': { description: Case state or evidence requires review }
   /landlord/finance/properties:
     get:
       summary: List property reporting options covered by current landlord grants
