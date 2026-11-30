@@ -120,6 +120,10 @@ model AuditLog {
 }
 
 model User {
+  financialGrants LandlordFinancialGrant[] @relation("FinancialGrantSubject")
+  approvedFinancialGrants LandlordFinancialGrant[] @relation("FinancialGrantApprover")
+  financialGrantEvents LandlordFinancialGrantEvent[]
+
   financialEvidenceReviews FinancialEvidenceReview[]
   receiptsIssued Receipt[]
   correctionProposals FinancialCorrectionProposal[]
@@ -221,6 +225,9 @@ model RolePermission {
 }
 
 model Landlord {
+  financialIdentityRevision Int @default(0) @map("financial_identity_revision")
+  financialGrants LandlordFinancialGrant[]
+
   id              String        @id @default(cuid())
   type            LandlordType
   name            String
@@ -256,6 +263,9 @@ model Landlord {
 }
 
 model Property {
+  financialOwnershipRevision Int @default(0) @map("financial_ownership_revision")
+  financialGrants LandlordFinancialGrant[]
+
   id              String   @id @default(cuid())
   reference       String   @unique @map("reference")
   name            String
@@ -1038,4 +1048,60 @@ model FinancialEvidenceReview {
   @@index([provider, eventReference])
   @@index([paymentId, kind, reviewedAt])
   @@map("financial_evidence_reviews")
+}
+
+enum LandlordFinancialGrantEventKind {
+  ISSUED
+  SUSPENDED
+  REVOKED
+  SUPERSEDED
+}
+
+model LandlordFinancialGrant {
+  id               String @id
+  landlordId       String @map("landlord_id")
+  userId           String @map("user_id")
+  propertyId       String @map("property_id")
+  identityRevision Int @map("identity_revision")
+  authIdentity     String @map("auth_identity")
+  episodeKey       String @map("episode_key")
+  episodeStart     DateTime @db.Date @map("episode_start")
+  reportStart      DateTime @db.Date @map("report_start")
+  reportEnd        DateTime @db.Date @map("report_end")
+  fields           String[]
+  dashboard        Boolean
+  statements       Boolean
+  export           Boolean
+  expiresAt        DateTime @db.Timestamptz(3) @map("expires_at")
+  issuedAt         DateTime @default(now()) @db.Timestamptz(3) @map("issued_at")
+  approvedById     String @map("approved_by_id")
+  evidenceReference String @map("evidence_reference")
+  policyVersion    String @map("policy_version")
+  replacesId       String? @unique @map("replaces_id")
+  landlord         Landlord @relation(fields: [landlordId], references: [id], onDelete: Restrict)
+  user             User @relation("FinancialGrantSubject", fields: [userId], references: [id], onDelete: Restrict)
+  property         Property @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  approvedBy       User @relation("FinancialGrantApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  replaces         LandlordFinancialGrant? @relation("FinancialGrantVersions", fields: [replacesId], references: [id], onDelete: Restrict)
+  replacement      LandlordFinancialGrant? @relation("FinancialGrantVersions")
+  events           LandlordFinancialGrantEvent[]
+
+  @@index([landlordId, propertyId])
+  @@index([userId, propertyId])
+  @@map("landlord_financial_grants")
+}
+
+model LandlordFinancialGrantEvent {
+  id         String @id
+  grantId    String @map("grant_id")
+  kind       LandlordFinancialGrantEventKind
+  actorId    String @map("actor_id")
+  reason     String
+  requestId  String @map("request_id")
+  recordedAt DateTime @default(now()) @db.Timestamptz(3) @map("recorded_at")
+  grant      LandlordFinancialGrant @relation(fields: [grantId], references: [id], onDelete: Restrict)
+  actor      User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@unique([grantId, kind])
+  @@map("landlord_financial_grant_events")
 }

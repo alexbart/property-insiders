@@ -21,6 +21,94 @@ tags:
   - name: Finance
     description: Permission-scoped rental receivables and ledger entries
 paths:
+  /admin/landlord-financial-grants:
+    get:
+      summary: List administrator grant versions for one landlord and property
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: landlordId, in: query, required: true, schema: { type: string } }
+        - { name: propertyId, in: query, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Up to 100 recent immutable grant versions and lifecycle states }
+        '403': { description: Administrator grant-review permission required }
+    post:
+      summary: Issue or supersede a reviewed landlord grant
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [landlordId, propertyId, userId, identityRevision, episodeKey, reportStart, reportEnd, fields, dashboard, statements, export, expiresAt, evidenceReference, reason]
+              properties:
+                landlordId: { type: string }
+                propertyId: { type: string }
+                userId: { type: string }
+                identityRevision: { type: integer, minimum: 0 }
+                episodeKey: { type: string }
+                reportStart: { type: string, format: date }
+                reportEnd: { type: string, format: date }
+                fields:
+                  type: array
+                  minItems: 1
+                  uniqueItems: true
+                  items: { type: string, enum: [RENT_BILLED, RENT_ADJUSTMENTS, RENT_ALLOCATED, RENT_OUTSTANDING, RENT_OVERDUE] }
+                dashboard: { type: boolean }
+                statements: { type: boolean }
+                export: { type: boolean }
+                expiresAt: { type: string, format: date-time }
+                evidenceReference: { type: string, minLength: 5, maxLength: 200 }
+                reason: { type: string, minLength: 5, maxLength: 500 }
+                replacesId: { type: string }
+      responses:
+        '201': { description: Grant recorded with its issuance event }
+        '400': { description: Invalid grant scope or dates }
+        '403': { description: Required administrator permission is absent }
+        '409': { description: "Ownership, identity, or grant status changed" }
+  /admin/landlord-financial-grants/review:
+    get:
+      summary: Inspect linked identity and current Nairobi ownership for a proposed grant
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: landlordId, in: query, required: true, schema: { type: string } }
+        - { name: propertyId, in: query, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Review context and eligible episode key when available }
+        '403': { description: Administrator grant-review permission required }
+        '404': { description: Landlord or property unavailable }
+  /admin/landlord-financial-grants/{id}/events:
+    get:
+      summary: Read administrator grant audit history
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Immutable events and evidence reference }
+        '403': { description: Administrator grant-audit permission required }
+        '404': { description: Grant unavailable }
+  /admin/landlord-financial-grants/{id}/decisions:
+    post:
+      summary: Suspend or revoke a landlord financial grant
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, reason]
+              properties:
+                kind: { type: string, enum: [SUSPENDED, REVOKED] }
+                reason: { type: string, minLength: 5, maxLength: 500 }
+      responses:
+        '204': { description: Decision recorded and immediately applicable }
+        '403': { description: Administrator grant-revoke permission required }
+        '404': { description: Grant unavailable }
+        '409': { description: Grant already has a matching or terminal decision }
   /finance/dashboard:
     get:
       summary: Read administrator financial dashboard

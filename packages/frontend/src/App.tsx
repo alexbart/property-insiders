@@ -29,6 +29,7 @@ import { FinancialReportingPage } from '@/features/finance/FinancialReportingPag
 import { ArrearsPage } from '@/features/finance/ArrearsPage';
 import { MpesaCapturePage, MpesaPaymentDetailPage, MpesaPaymentsPage } from '@/features/finance/MpesaPaymentsPage';
 import { BillingRunDetailPage, BillingRunsPage, RentBillingPage } from '@/features/finance/RentBillingPage';
+import { LandlordGrantsPage } from '@/features/landlords/LandlordGrantsPage';
 import { LandlordsPage } from '@/features/landlords/LandlordsPage';
 import { LandlordDetailPage } from '@/features/landlords/LandlordDetailPage';
 import { LandlordCreatePage } from '@/features/landlords/LandlordCreatePage';
@@ -125,6 +126,9 @@ export function App(): JSX.Element {
             </Route>
 
             {/* Landlords - requires landlord:read */}
+            <Route element={<PermissionRoute permission="finance:landlord_grant_review" role="ADMIN" />}>
+              <Route path="/landlords/:id/financial-grants" element={<LandlordGrantsPage />} />
+            </Route>
             <Route element={<PermissionRoute permission="landlord:read" />}>
               <Route path="/landlords" element={<LandlordsPage />} />
               <Route path="/landlords/create" element={<LandlordCreatePage />} />

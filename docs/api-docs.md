@@ -603,3 +603,19 @@ Closing balance equals opening balance plus posted charges plus signed debit and
 As-known reports compare opening visibility at the end of the day before the period with closing visibility at the end of the final date, or the supplied matching-day timestamp. Prior-period movements newly visible at closing carry a late-recorded flag and a signed subtotal already included in movements. Restated reports use the same explicit recorded-through timestamp for opening and closing, reconstructing effective-date activity under that later cutoff. Amounts are KES decimal strings. The same scope and cutoff are used in the CSV and UI. Exports cap movement rows at 5,000, escape spreadsheet formulas in text, and require an audit record before download. Metadata, balances, warnings and movements all use the same 12 columns, with empty cells for fields that do not apply.
 
 For a future disclosure review, candidate landlord fields are property reference and name, reporting period, billed rent, signed rent adjustments, applied rent, outstanding rent, overdue rent, approved penalty aggregates, and generation time. Future grants need explicit identity, property and tenancy periods, field permissions, export permissions, and revocation rules. Payer details, evidence, internal audit and correction notes, the watchlist, unrelated history, unallocated funds, and ownership-based distributions are outside the proposed allowlist.
+## Administrator landlord financial grants (M005 Slice 1)
+
+Under `/v1/api/admin/landlord-financial-grants`, all operations require an active administrator. The endpoints manage entitlements only. Landlord financial reporting endpoints are unavailable.
+
+| Method and path suffix | Required permission |
+| --- | --- |
+| GET `/review?landlordId=&propertyId=` or GET the collection with those filters | `finance:landlord_grant_review` |
+| POST the collection | `finance:landlord_grant_create` |
+| POST the collection with export enabled | Create and `finance:landlord_grant_authorise_export` |
+| POST the collection with `replacesId` | Create and `finance:landlord_grant_revoke`, plus export permission when applicable |
+| POST `/:id/decisions` | `finance:landlord_grant_revoke` |
+| GET `/:id/events` | `finance:landlord_grant_audit` |
+
+Review returns the current verified account candidate, Nairobi ownership date, and an opaque episode key. Issuance requires the reviewed user ID and identity revision, the episode key, inclusive report dates, selected aggregate fields, dashboard and statement flags, an explicit export flag, a UTC or offset-aware expiry, an internal evidence reference, and an approval reason. The administrator must verify identity and authority before recording the evidence reference. No external identity verification is performed by the service.
+
+Approval, suspension, revocation, and supersession append transactional audit events. Suspended grants can be revoked or replaced by a newly reviewed version. Ownership changes invalidate prior grants for that property, including changes later reversed. Account relinking invalidates grants even if the earlier account is linked again. A future entitlement check requires one complete active grant, a currently eligible ownership episode, matching account identity, and permitted dates, fields and action. An unexpired grant cannot extend ended ownership.
