@@ -1,5 +1,6 @@
 import { ScopedArrearsSummary } from '@/features/finance/ArrearsPage';
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { isAxiosError } from 'axios';
 import { Card } from '@/components/ui/Card';
 import { tenantsApi } from '@/features/tenants/api';
@@ -62,6 +63,7 @@ export function OwnTenantPage() {
           </div>
         </dl>
       )}
+      {profile && <Link className="block py-3 underline" to="/finance/receipts">My payment receipts</Link>}
       {profile && <ScopedArrearsSummary path="/tenants/me/financial-summary" />}
     </Card>
   );

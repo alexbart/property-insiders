@@ -126,6 +126,7 @@ function register(view: 'ledger' | 'rent' | 'payments', detail = false) {
         orderBy: [{ recordedAt: 'desc' }, { id: 'desc' }],
         take: 25,
         select: {
+          id: true,
           reference: true,
           allocatedAmountMinor: true,
           effectiveDate: true,
@@ -137,7 +138,8 @@ function register(view: 'ledger' | 'rent' | 'payments', detail = false) {
       res.json({
         ...row,
         relatedAllocations: allocations.map(
-          ({ allocatedAmountMinor, effectiveDate, reversal, reference }) => ({
+          ({ id, allocatedAmountMinor, effectiveDate, reversal, reference }) => ({
+            id,
             reference,
             amount: moneyString(allocatedAmountMinor),
             effectiveDate: effectiveDate.toISOString().slice(0, 10),

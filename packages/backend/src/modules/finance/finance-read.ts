@@ -216,7 +216,33 @@ export async function financeRegister(
     Array<{ rows: TransactionRow[]; total: number }>
   >(Prisma.sql`
     ${financialProjection(scope, cutoff)},
-    records AS (${register(scope, view)}),
+    records AS (
+      SELECT entry.* ${organisationWide(scope) && view !== 'rent' ? Prisma.sql`,
+        ${view === 'ledger' ? Prisma.sql`ledger_payment.amount_minor::text AS "originalAmount",
+          ledger_payment.net::text AS "netRecognisedAmount",` : Prisma.empty}
+        receipt.number AS "receiptNumber", receipt.id AS "receiptId",
+        CASE WHEN receipt.id IS NULL THEN NULL WHEN void_event.id IS NULL THEN 'ISSUED' ELSE 'VOID' END AS "receiptStatus",
+        replacement.reference AS "replacementPaymentReference",
+        prior.reference AS "originalPaymentReference",
+        correction.id AS "correctsAdjustmentId",
+        reversal.kind::text AS "reversalKind"
+      FROM (${register(scope, view)}) entry
+      LEFT JOIN receipts receipt ON entry.type='PAYMENT' AND receipt.payment_id=entry.id
+        AND receipt.issued_at<=${cutoff.recordedThrough.toISOString()}::timestamptz
+        AND (receipt.issued_at AT TIME ZONE 'Africa/Nairobi')::date<=${cutoff.businessDate}::date
+      LEFT JOIN receipt_voids void_event ON receipt.id=void_event.receipt_id
+        AND void_event.recorded_at<=${cutoff.recordedThrough.toISOString()}::timestamptz
+        AND (void_event.recorded_at AT TIME ZONE 'Africa/Nairobi')::date<=${cutoff.businessDate}::date
+      LEFT JOIN payments payment ON entry.type='PAYMENT' AND payment.id=entry.id
+      LEFT JOIN payment_balances ledger_payment ON ledger_payment.id=payment.id
+      LEFT JOIN recognised prior ON prior.id=payment.replaces_payment_id
+      LEFT JOIN payments replacement_payment ON replacement_payment.replaces_payment_id=payment.id
+      LEFT JOIN recognised replacement ON replacement.id=replacement_payment.id
+      LEFT JOIN adjustments adjusted ON entry.type='ADJUSTMENT' AND adjusted.id=entry.id
+      LEFT JOIN adjustments correction ON correction.id=adjusted.corrects_id
+      LEFT JOIN applicable_reversals reversal ON entry.type='PAYMENT_REVERSAL' AND reversal.id=entry.id
+      ` : Prisma.sql`FROM (${register(scope, view)}) entry`}
+    ),
     matching AS (
       SELECT * FROM records WHERE true
       ${id ? Prisma.sql`AND id = ${id}` : Prisma.empty}
