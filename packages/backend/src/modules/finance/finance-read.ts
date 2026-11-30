@@ -2,7 +2,11 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@lib/prisma';
 import { moneyString } from './money';
 
-export type FinancialScope = { tenantUserId?: string; leaseId?: string };
+export type FinancialScope = {
+  tenantUserId?: string;
+  tenantId?: string;
+  leaseId?: string;
+};
 export type Cutoff = { businessDate: string; recordedThrough: Date };
 export type Page = {
   page: number;
@@ -11,15 +15,16 @@ export type Page = {
   kind?: string | undefined;
 };
 export const organisationWide = (scope: FinancialScope) =>
-  !scope.tenantUserId && !scope.leaseId;
+  !scope.tenantUserId && !scope.tenantId && !scope.leaseId;
 
-function data(scope: FinancialScope, cutoff: Cutoff) {
+export function financialProjection(scope: FinancialScope, cutoff: Cutoff) {
   const { businessDate, recordedThrough } = cutoff;
   const recorded = recordedThrough.toISOString();
   return Prisma.sql`
     WITH authorised AS (
       SELECT l.id FROM leases l JOIN tenants t ON t.id = l.tenant_id WHERE true
       ${scope.tenantUserId ? Prisma.sql`AND t.user_id = ${scope.tenantUserId}` : Prisma.empty}
+      ${scope.tenantId ? Prisma.sql`AND t.id = ${scope.tenantId}` : Prisma.empty}
       ${scope.leaseId ? Prisma.sql`AND l.id = ${scope.leaseId}` : Prisma.empty}
     ),
     recognised AS (
@@ -108,7 +113,7 @@ export async function financeSummary(scope: FinancialScope, cutoff: Cutoff) {
     negativePayments: number | null;
   };
   const [row] = await prisma.$queryRaw<Totals[]>(Prisma.sql`
-    ${data(scope, cutoff)}
+    ${financialProjection(scope, cutoff)}
     SELECT
       coalesce(sum(amount_minor) FILTER (WHERE kind = 'RENT'), 0)::text AS "postedRent",
       coalesce(sum(adjusted) FILTER (WHERE kind = 'RENT'), 0)::text AS "adjustedRent",
@@ -210,7 +215,7 @@ export async function financeRegister(
   const [result] = await prisma.$queryRaw<
     Array<{ rows: TransactionRow[]; total: number }>
   >(Prisma.sql`
-    ${data(scope, cutoff)},
+    ${financialProjection(scope, cutoff)},
     records AS (${register(scope, view)}),
     matching AS (
       SELECT * FROM records WHERE true

@@ -650,6 +650,7 @@ model FinancialReferenceSequence {
 }
 
 model RentCharge {
+  performanceReviews PaymentPerformanceReview[]
   id String @id @default(cuid())
   reference String @unique
   amountMinor BigInt @map("amount_minor")
@@ -869,4 +870,28 @@ model FinancialCaptureKey {
   recordedAt DateTime @default(now()) @db.Timestamptz(3) @map("recorded_at")
   @@id([scope, key])
   @@map("financial_capture_keys")
+}
+
+model PaymentPerformancePolicy {
+  id String @id @db.Uuid
+  windowMonths Int @map("window_months")
+  lateThreshold Int @map("late_threshold")
+  actorId String @map("actor_id")
+  effectiveDate DateTime @db.Date @map("effective_date")
+  recordedAt DateTime @db.Timestamptz(3) @map("recorded_at")
+  @@index([effectiveDate, recordedAt])
+  @@map("payment_performance_policies")
+}
+
+model PaymentPerformanceReview {
+  id String @id @db.Uuid
+  rentChargeId String @map("rent_charge_id")
+  rentCharge RentCharge @relation(fields: [rentChargeId], references: [id], onDelete: Restrict)
+  status String
+  note String
+  actorId String @map("actor_id")
+  effectiveDate DateTime @db.Date @map("effective_date")
+  recordedAt DateTime @db.Timestamptz(3) @map("recorded_at")
+  @@index([rentChargeId, effectiveDate, recordedAt], map: "payment_performance_reviews_charge_cutoff_idx")
+  @@map("payment_performance_reviews")
 }
