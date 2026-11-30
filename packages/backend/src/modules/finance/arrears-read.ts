@@ -335,7 +335,7 @@ export async function arrearsRows(
     limit: page.limit,
     total: result?.total ?? 0,
     rows: (result?.rows ?? []).map((value) => {
-      const row = {
+      const row: Record<string, unknown> = {
         ...serialise(value),
         ...(kind === 'charges'
           ? {
