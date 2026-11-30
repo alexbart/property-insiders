@@ -132,6 +132,13 @@ model User {
   updatedAt             DateTime     @updatedAt @map("updated_at")
 
   userRoles             UserRole[]
+  financialRentChargeEvents RentCharge[] @relation("RentChargeActor")
+  financialPaymentEvents Payment[] @relation("PaymentActor")
+  financialPaymentAllocationEvents PaymentAllocation[] @relation("PaymentAllocationActor")
+  financialPenaltyEntryEvents PenaltyEntry[] @relation("PenaltyEntryActor")
+  financialFinancialAdjustmentEvents FinancialAdjustment[] @relation("FinancialAdjustmentActor")
+  financialReversalEvents Reversal[] @relation("ReversalActor")
+  paymentConfirmations Payment[] @relation("PaymentConfirmer")
   createdLeases         Lease[] @relation("LeaseCreator")
   updatedLeases         Lease[] @relation("LeaseUpdater")
   landlord              Landlord?
@@ -565,6 +572,7 @@ model Lease {
   creator User? @relation("LeaseCreator", fields: [createdBy], references: [id], onDelete: SetNull)
   updater User? @relation("LeaseUpdater", fields: [updatedBy], references: [id], onDelete: SetNull)
   documents LeaseDocument[]
+  rentCharges RentCharge[]
 
   @@index([tenantId])
   @@index([unitId])
@@ -593,4 +601,213 @@ model LeaseReferenceCounter {
   value Int
 
   @@map("lease_reference_counters")
+}
+
+enum RentPostingStatus {
+  DRAFT
+  POSTED
+  VOIDED
+}
+enum PaymentMethod {
+  MPESA
+  BANK_TRANSFER
+  CASH
+  OTHER
+}
+enum PaymentStatus {
+  PENDING_CONFIRMATION
+  REJECTED
+  SUPERSEDED
+  CONFIRMED
+  REVERSED
+}
+enum AdjustmentDirection {
+  DEBIT
+  CREDIT
+}
+
+model ExternalPaymentTransaction {
+  id String @id @default(cuid())
+  provider String
+  namespace String
+  normalizedCode String @map("normalized_code")
+  quarantinedAt DateTime? @db.Timestamptz(3) @map("quarantined_at")
+  recordedAt DateTime @default(now()) @db.Timestamptz(3) @map("recorded_at")
+  payments Payment[]
+  reversalEvidence Reversal?
+  @@unique([provider, namespace, normalizedCode])
+  @@map("external_payment_transactions")
+}
+
+model FinancialReferenceSequence {
+  prefix String
+  year Int
+  value Int
+  @@id([prefix, year])
+  @@map("financial_reference_sequences")
+}
+
+model RentCharge {
+  id String @id @default(cuid())
+  reference String @unique
+  amountMinor BigInt @map("amount_minor")
+  currency String @default("KES")
+  effectiveDate DateTime @db.Date @map("effective_date")
+  recordedAt DateTime @default(now()) @db.Timestamptz(3) @map("recorded_at")
+  actorId String @map("actor_id")
+  actor User @relation("RentChargeActor", fields: [actorId], references: [id], onDelete: Restrict)
+  leaseId String @map("lease_id")
+  periodStart DateTime @db.Date @map("period_start")
+  periodEnd DateTime @db.Date @map("period_end")
+  dueDate DateTime @db.Date @map("due_date")
+  status RentPostingStatus @default(DRAFT)
+  postedAt DateTime? @map("posted_at")
+  lease Lease @relation(fields: [leaseId], references: [id], onDelete: Restrict)
+  allocations PaymentAllocation[]
+  adjustments FinancialAdjustment[]
+  penalties PenaltyEntry[]
+  @@unique([leaseId, periodStart, periodEnd])
+  @@index([leaseId, dueDate])
+  @@map("rent_charges")
+}
+
+model Payment {
+  id String @id @default(cuid())
+  reference String @unique
+  amountMinor BigInt @map("amount_minor")
+  currency String @default("KES")
+  effectiveDate DateTime @db.Date @map("effective_date")
+  recordedAt DateTime @default(now()) @db.Timestamptz(3) @map("recorded_at")
+  actorId String @map("actor_id")
+  actor User @relation("PaymentActor", fields: [actorId], references: [id], onDelete: Restrict)
+  externalTransactionId String? @map("external_transaction_id")
+  replacesPaymentId String? @unique @map("replaces_payment_id")
+  method PaymentMethod
+  transactionAt DateTime @db.Timestamptz(3) @map("transaction_at")
+  status PaymentStatus @default(PENDING_CONFIRMATION)
+  activeRecognition Boolean @default(false) @map("active_recognition")
+  confirmedAt DateTime? @db.Timestamptz(3) @map("confirmed_at")
+  confirmedBy String? @map("confirmed_by")
+  payerName String? @map("payer_name")
+  payerPhone String? @map("payer_phone")
+  accountReference String? @map("account_reference")
+  notes String?
+  externalTransaction ExternalPaymentTransaction? @relation(fields: [externalTransactionId], references: [id], onDelete: Restrict)
+  replaces Payment? @relation("PaymentReplacement", fields: [replacesPaymentId], references: [id], onDelete: Restrict)
+  replacedBy Payment? @relation("PaymentReplacement")
+  confirmer User? @relation("PaymentConfirmer", fields: [confirmedBy], references: [id], onDelete: Restrict)
+  allocations PaymentAllocation[]
+  reversal Reversal?
+  captureKeys FinancialCaptureKey[]
+  @@index([externalTransactionId, status])
+  @@index([effectiveDate, confirmedAt])
+  @@map("payments")
+}
+
+model PaymentAllocation {
+  id String @id @default(cuid())
+  reference String @unique
+  allocatedAmountMinor BigInt @map("allocated_amount_minor")
+  currency String @default("KES")
+  effectiveDate DateTime @db.Date @map("effective_date")
+  recordedAt DateTime @default(now()) @db.Timestamptz(3) @map("recorded_at")
+  actorId String @map("actor_id")
+  actor User @relation("PaymentAllocationActor", fields: [actorId], references: [id], onDelete: Restrict)
+  paymentId String @map("payment_id")
+  rentChargeId String? @map("rent_charge_id")
+  penaltyEntryId String? @map("penalty_entry_id")
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  rentCharge RentCharge? @relation(fields: [rentChargeId], references: [id], onDelete: Restrict)
+  penaltyEntry PenaltyEntry? @relation(fields: [penaltyEntryId], references: [id], onDelete: Restrict)
+  reversal Reversal?
+  @@index([paymentId])
+  @@index([rentChargeId])
+  @@index([penaltyEntryId])
+  @@map("payment_allocations")
+}
+
+model PenaltyEntry {
+  id String @id @default(cuid())
+  reference String @unique
+  amountMinor BigInt @map("amount_minor")
+  currency String @default("KES")
+  effectiveDate DateTime @db.Date @map("effective_date")
+  recordedAt DateTime @default(now()) @db.Timestamptz(3) @map("recorded_at")
+  actorId String @map("actor_id")
+  actor User @relation("PenaltyEntryActor", fields: [actorId], references: [id], onDelete: Restrict)
+  rentChargeId String @map("rent_charge_id")
+  accrualDate DateTime @db.Date @map("accrual_date")
+  principalMinor BigInt @map("principal_minor")
+  rate Decimal @db.Decimal(12, 8)
+  policyVersion String @map("policy_version")
+  rentCharge RentCharge @relation(fields: [rentChargeId], references: [id], onDelete: Restrict)
+  allocations PaymentAllocation[]
+  adjustments FinancialAdjustment[]
+  @@unique([rentChargeId, accrualDate])
+  @@map("penalty_entries")
+}
+
+model FinancialAdjustment {
+  id String @id @default(cuid())
+  reference String @unique
+  amountMinor BigInt @map("amount_minor")
+  currency String @default("KES")
+  effectiveDate DateTime @db.Date @map("effective_date")
+  recordedAt DateTime @default(now()) @db.Timestamptz(3) @map("recorded_at")
+  actorId String @map("actor_id")
+  actor User @relation("FinancialAdjustmentActor", fields: [actorId], references: [id], onDelete: Restrict)
+  rentChargeId String? @map("rent_charge_id")
+  penaltyEntryId String? @map("penalty_entry_id")
+  direction AdjustmentDirection
+  reason String
+  correctsId String? @unique @map("corrects_id")
+  rentCharge RentCharge? @relation(fields: [rentChargeId], references: [id], onDelete: Restrict)
+  penaltyEntry PenaltyEntry? @relation(fields: [penaltyEntryId], references: [id], onDelete: Restrict)
+  corrects FinancialAdjustment? @relation("AdjustmentCorrection", fields: [correctsId], references: [id], onDelete: Restrict)
+  correctedBy FinancialAdjustment? @relation("AdjustmentCorrection")
+  @@index([rentChargeId])
+  @@index([penaltyEntryId])
+  @@map("financial_adjustments")
+}
+
+model Reversal {
+  id String @id @default(cuid())
+  reference String @unique
+  amountMinor BigInt @map("amount_minor")
+  currency String @default("KES")
+  effectiveDate DateTime @db.Date @map("effective_date")
+  recordedAt DateTime @default(now()) @db.Timestamptz(3) @map("recorded_at")
+  actorId String @map("actor_id")
+  actor User @relation("ReversalActor", fields: [actorId], references: [id], onDelete: Restrict)
+  paymentId String? @unique @map("payment_id")
+  allocationId String? @unique @map("allocation_id")
+  causedById String? @map("caused_by_id")
+  reason String
+  kind ReversalKind
+  externalEvidenceId String? @unique @map("external_evidence_id")
+  externalEvidence ExternalPaymentTransaction? @relation(fields: [externalEvidenceId], references: [id], onDelete: Restrict)
+  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  allocation PaymentAllocation? @relation(fields: [allocationId], references: [id], onDelete: Restrict)
+  causedBy Reversal? @relation("ReversalCascade", fields: [causedById], references: [id], onDelete: Restrict)
+  consequences Reversal[] @relation("ReversalCascade")
+  @@index([causedById])
+  @@map("financial_reversals")
+}
+
+enum ReversalKind {
+  INTERNAL
+  ALLOCATION
+  EXTERNAL_REVERSAL
+  REFUND
+}
+
+model FinancialCaptureKey {
+  scope String
+  key String
+  fingerprint String
+  paymentId String @map("payment_id")
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  recordedAt DateTime @default(now()) @db.Timestamptz(3) @map("recorded_at")
+  @@id([scope, key])
+  @@map("financial_capture_keys")
 }

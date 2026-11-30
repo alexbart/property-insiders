@@ -90,6 +90,8 @@ export enum Permission {
   PORTFOLIO_OWNERSHIP_PROJECTION_READ = 'portfolio:ownership_projection_read',
   PORTFOLIO_DATA_QUALITY_READ = 'portfolio:data_quality_read',
   PORTFOLIO_EXPORT = 'portfolio:export',
+  FINANCIAL_LEDGER_READ = 'finance:read',
+  FINANCIAL_SUMMARY_READ = 'finance:summary_read',
 
   // Authentication
   AUTH_LOGIN = 'auth:login',
@@ -117,6 +119,8 @@ export enum RoleName {
 
 export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
   [RoleName.ADMIN]: [
+    Permission.FINANCIAL_LEDGER_READ,
+    Permission.FINANCIAL_SUMMARY_READ,
     Permission.USER_CREATE,
     Permission.USER_READ,
     Permission.USER_UPDATE,
@@ -251,6 +255,8 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     Permission.AUTH_ME,
   ],
   [RoleName.TENANT]: [
+    Permission.FINANCIAL_LEDGER_READ,
+    Permission.FINANCIAL_SUMMARY_READ,
     Permission.DASHBOARD_READ,
     Permission.LEASE_READ,
     Permission.LEASE_LIST,

@@ -474,3 +474,30 @@ security:
 # Detailed validation
 npx @redocly/openapi-cli@latest lint openapi.yaml --format=verbose
 ```
+
+## Rental receivables subledger
+
+The authenticated read API exposes `GET /finance/summary`, `GET /finance/ledger`, `GET /finance/rent-charges`, `GET /finance/rent-charges/:id`, `GET /finance/payments`, `GET /finance/payments/:id`, and `GET /leases/:id/financial-summary` under the configured API prefix. The ledger is an activity feed. The rent register shows posted, adjusted, allocated and outstanding amounts. The payment register shows recognised receipts and their reversal status. Pending and rejected captures contribute zero and are absent from these reads. List endpoints accept `page`, `limit`, `search` (reference substring) and `kind`. Financial endpoints accept `businessDate` (an Africa/Nairobi calendar date) and `recordedThrough` (a UTC instant or offset timestamp). Both default to the current reporting point. Events must satisfy both cutoffs, with the confirmation instant governing payment recognition. Original transaction time is retained separately. Entries and corrections take effect on the business day they are posted.
+
+Administrators with `finance:read` or `finance:summary_read` can read the corresponding organisation data. Tenants with those permissions can read obligations for leases tied to their tenant account and the net amounts applied to those obligations. Tenant reads suppress payer details, unidentified funds and organisation-level aggregates. Requests for another tenant’s records return 404. Property-manager assignments, finance-officer scope and historical landlord entitlement require approval before access is granted.
+
+Amounts are two-decimal KES strings. Individual entries use positive PostgreSQL `BIGINT` minor units capped at 99,999,999,999,999, with a separate debit or credit direction for adjustments. PostgreSQL computes balances using exact numeric sums. Outstanding equals original obligations plus net adjustments minus net allocations. Unallocated funds equal net recognised receipts minus net allocations. Reversals contribute counter-entries at their own cutoffs. Negative calculated balances are reported as integrity findings.
+
+The additive migration `20261130120000_add_financial_subledger` creates the following relationships and constraints:
+
+| Model | Relationships and constraints |
+| --- | --- |
+| RentCharge | Required lease FK and posting actor. Internal posting serializes on the lease and checks for overlapping billed periods. |
+| Payment | Optional external identity FK and unique predecessor FK. Confirmation and reversal states carry actor and timestamp evidence. A partial unique index permits one confirmed recognition per external identity. |
+| PaymentAllocation | Required payment FK plus exactly one typed FK to RentCharge or PenaltyEntry. |
+| PenaltyEntry | Required RentCharge FK and unique charge/accrual day. Carries principal and policy snapshot. The proposed 3% daily simple rate on unpaid rent after a 30-calendar-day grace period is reserved for a future policy and engine. |
+| FinancialAdjustment | Exactly one typed obligation FK, signed by explicit direction, with actor and reason. |
+| Reversal | Exactly one unique FK to Payment or PaymentAllocation, with correction reason. External reversal and refund require an evidence reference. |
+| ExternalPaymentTransaction | Unique provider, namespace and normalized code. A quarantined code remains reserved. |
+| FinancialReferenceSequence / FinancialCaptureKey | Unique prefix/year counters and unique actor-scoped capture keys with payload fingerprint and payment FK. |
+
+Financial foreign keys restrict deletion. Database triggers preserve originals and correction history, constrain financial effective dates, and require a payment counter-entry for reversal. Posting uses one transaction for each change and its audit. Posting takes the external identity lock before the payment lock, then locks affected obligations in deterministic order. Allocations recheck both available payment funds and adjusted obligation balances under lock.
+
+The approved M-Pesa namespace is currently `DEFAULT`. A retry with the same capture key and payload returns the original capture. A different payload with that key or a repeat of a reserved code is rejected. A pending or rejected capture can be superseded by a linked replacement. Correcting a confirmed amount counter-posts its payment and live allocations atomically, then recognises a linked, unallocated replacement against the same external identity. Correcting a wrong code quarantines the old identity and reserves the new one. An actual provider reversal or refund is recorded with supporting evidence. Internal corrections preserve the audit trail without implying that money was returned.
+
+Slice 1 exposes read-only finance and an authorised lease summary. The migration creates empty ledger tables. Existing leases, rents and deposits provide no opening entries. Payment capture, scheduled rent generation, penalty accrual, approval workflows and landlord statements belong to later slices.

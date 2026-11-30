@@ -19,7 +19,8 @@ import { ComingSoonPage } from '@/pages/ComingSoonPage';
 import { LeasesPage } from '@/features/leases/LeasesPage';
 import { LeaseDetailPage } from '@/features/leases/LeaseDetailPage';
 import { LeaseCreatePage, LeaseEditPage, LeaseRenewalPage } from '@/features/leases/LeaseForm';
-import { DollarSign, Wrench, Eye, Home, ClipboardList, Settings } from 'lucide-react';
+import { Wrench, Eye, Home, ClipboardList, Settings } from 'lucide-react';
+import { FinancialLedgerPage } from '@/features/finance/FinancialLedgerPage';
 import { LandlordsPage } from '@/features/landlords/LandlordsPage';
 import { LandlordDetailPage } from '@/features/landlords/LandlordDetailPage';
 import { LandlordCreatePage } from '@/features/landlords/LandlordCreatePage';
@@ -150,12 +151,7 @@ export function App(): JSX.Element {
             </Route>
 
             <Route element={<PermissionRoute permission="finance:read" />}>
-              <Route path="/finance" element={<ComingSoonPage
-                title="Finance"
-                description="Financial reporting and accounting. Track income, expenses, generate reports, and manage budgets."
-                icon={<DollarSign className="w-8 h-8" />}
-                permission="finance:read"
-              />} />
+              <Route path="/finance" element={<FinancialLedgerPage />} />
             </Route>
 
             {/* Maintenance - requires maintenance:read */}
