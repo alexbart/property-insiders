@@ -21,6 +21,48 @@ const entry = {
   outstanding: '50.05',
 };
 
+it('labels a reversed payment’s original receipt separately from its zero net recognition', async () => {
+  const payment = {
+    ...entry,
+    reference: 'PAY-2026-000001',
+    type: 'PAYMENT',
+    status: 'REVERSED',
+    amount: '0.00',
+    originalAmount: '50.05',
+    netRecognisedAmount: '0.00',
+  };
+  mock.permission.mockImplementation(
+    (permission: string) => permission === 'finance:read',
+  );
+  mock.get.mockImplementation((path: string) =>
+    Promise.resolve({
+      data: path.endsWith('/entry-1')
+        ? payment
+        : {
+            rows: path.endsWith('/payments') ? [payment] : [],
+            total: 1,
+            limit: 25,
+          },
+    }),
+  );
+  render(<FinancialLedgerPage />);
+  fireEvent.click(screen.getByRole('button', { name: 'Payments' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: payment.reference }),
+  );
+  expect(
+    screen.getByRole('columnheader', { name: 'Original payment (KES)' }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole('columnheader', { name: 'Net recognised (KES)' }),
+  ).toBeInTheDocument();
+  const amount = await screen.findByText('Net recognised', { exact: true });
+  expect(amount.nextElementSibling).toHaveTextContent('KES 0.00');
+  expect(
+    screen.getByText('Original payment', { exact: true }).nextElementSibling,
+  ).toHaveTextContent('KES 50.05');
+});
+
 beforeEach(() => {
   vi.resetAllMocks();
   mock.permission.mockReturnValue(true);

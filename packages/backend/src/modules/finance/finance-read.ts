@@ -169,7 +169,8 @@ function register(scope: FinancialScope, view: 'ledger' | 'rent' | 'payments') {
     return organisationWide(scope)
       ? Prisma.sql`
     SELECT id, reference, NULL::text AS "leaseId", 'PAYMENT' AS type, status, effective_date::text AS "effectiveDate",
-      confirmed_at AS "recordedAt", amount_minor::text AS amount, method::text, transaction_at AS "transactionAt",
+      confirmed_at AS "recordedAt", net::text AS amount, amount_minor::text AS "originalAmount",
+      net::text AS "netRecognisedAmount", method::text, transaction_at AS "transactionAt",
       applied::text AS allocated, unallocated::text AS unallocated FROM payment_balances`
       : Prisma.sql`
     SELECT p.id, p.reference, NULL::text AS "leaseId", 'PAYMENT' AS type, p.status, p.effective_date::text AS "effectiveDate",
@@ -223,6 +224,8 @@ export async function financeRegister(
   `);
   const amounts = [
     'amount',
+    'originalAmount',
+    'netRecognisedAmount',
     'adjusted',
     'allocated',
     'unallocated',
