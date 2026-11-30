@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/features/auth/AuthContext';
 import { tenantsApi } from '@/features/tenants/api';
 import { leaseApi } from '@/features/leases/api';
+import { PaymentAllocationHistory, PaymentAllocationPanel } from './PaymentAllocationPanel';
 
 const endpoint = '/finance/payment-captures';
 const location = '/finance/mpesa';
@@ -771,6 +772,10 @@ export function MpesaPaymentDetailPage() {
                 Replace capture
               </Link>
             )}
+          {payment.status === 'CONFIRMED' && payment.unallocated != null && hasPermission('finance:allocation_post') && (
+            <PaymentAllocationPanel paymentId={payment.id} available={payment.unallocated} onPosted={() => refresh((value) => value + 1)} />
+          )}
+          <PaymentAllocationHistory paymentId={payment.id} revision={revision} />
           <h2 className="text-lg font-semibold">Payment history</h2>
           <ul>
             {payment.events.map((event) => (

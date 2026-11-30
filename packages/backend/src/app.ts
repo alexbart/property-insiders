@@ -17,6 +17,7 @@ import { leaseRouter, relatedLeaseRouter } from './modules/leases/lease-routes';
 import { portfolioRouter } from './modules/portfolio/portfolio-routes';
 import { financeRouter } from './modules/finance/finance-routes';
 import { mpesaRouter } from './modules/finance/mpesa-routes';
+import { allocationRouter } from './modules/finance/allocation-routes';
 import { billingRouter } from './modules/finance/billing-routes';
 import { landlordRouter } from './modules/landlords/landlord-routes';
 import { propertyRouter } from './modules/properties/property-routes';
@@ -76,6 +77,7 @@ export function createApp(): express.Application {
   app.use(apiPrefix, portfolioRouter);
   app.use(apiPrefix, financeRouter);
   app.use(apiPrefix, mpesaRouter);
+  app.use(apiPrefix, allocationRouter);
   app.use(apiPrefix, billingRouter);
   app.use(`${apiPrefix}/tenants`, tenantRouter);
   app.use(`${apiPrefix}/leases`, leaseRouter);

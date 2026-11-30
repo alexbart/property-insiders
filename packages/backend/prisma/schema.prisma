@@ -711,6 +711,7 @@ model RentBillingRunItem {
 }
 
 model Payment {
+  allocationRequests PaymentAllocationRequest[]
   id String @id @default(cuid())
   reference String @unique
   amountMinor BigInt @map("amount_minor")
@@ -768,6 +769,20 @@ model PaymentAllocation {
   @@index([rentChargeId])
   @@index([penaltyEntryId])
   @@map("payment_allocations")
+}
+
+model PaymentAllocationRequest {
+  actorId String @map("actor_id")
+  key String
+  paymentId String @map("payment_id")
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  fingerprint String
+  effectiveDate DateTime @db.Date @map("effective_date")
+  recordedAt DateTime @db.Timestamptz(3) @map("recorded_at")
+  result Json
+  @@id([actorId, key])
+  @@index([paymentId])
+  @@map("payment_allocation_requests")
 }
 
 model PenaltyEntry {

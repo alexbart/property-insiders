@@ -19,6 +19,130 @@ tags:
   - name: Finance
     description: Permission-scoped rental receivables and ledger entries
 paths:
+  /finance/payments/{id}/allocations:
+    get:
+      operationId: listPaymentAllocations
+      tags: [Finance]
+      description: 'Administrator only. Requires finance:allocation_read.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100000, default: 1 }
+      responses:
+        '200':
+          description: Allocation data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllocationHistory'
+        '400': { description: Invalid request }
+        '401': { description: Authentication required }
+        '403': { description: Allocation permission or scope denied }
+        '404': { description: Payment or tenant not found }
+        '409': { description: Stale preview or conflict with current payment or charge balances }
+    post:
+      operationId: postPaymentAllocations
+      tags: [Finance]
+      description: 'Administrator only. Requires finance:allocation_post.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AllocationConfirmation'
+      responses:
+        '201':
+          description: Original posting result or identical replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllocationResult'
+        '400': { description: Invalid request }
+        '401': { description: Authentication required }
+        '403': { description: Allocation permission or scope denied }
+        '404': { description: Payment or tenant not found }
+        '409': { description: Stale preview or conflict with current payment or charge balances }
+  /finance/payments/{id}/allocations/preview:
+    post:
+      operationId: previewPaymentAllocations
+      tags: [Finance]
+      description: 'Administrator only. Requires finance:allocation_post.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AllocationPlan'
+      responses:
+        '200':
+          description: Allocation data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllocationPreview'
+        '400': { description: Invalid request }
+        '401': { description: Authentication required }
+        '403': { description: Allocation permission or scope denied }
+        '404': { description: Payment or tenant not found }
+        '409': { description: Stale preview or conflict with current payment or charge balances }
+  /finance/payments/{id}/allocations/eligible-charges:
+    get:
+      operationId: listEligibleAllocationCharges
+      tags: [Finance]
+      description: 'Administrator only. Requires finance:allocation_read.'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100000, default: 1 }
+        - name: tenantId
+          in: query
+          required: true
+          schema: { type: string }
+        - name: search
+          in: query
+          schema: { type: string, maxLength: 64 }
+      responses:
+        '200':
+          description: Allocation data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EligibleAllocationCharges'
+        '400': { description: Invalid request }
+        '401': { description: Authentication required }
+        '403': { description: Allocation permission or scope denied }
+        '404': { description: Payment or tenant not found }
+        '409': { description: Stale preview or conflict with current payment or charge balances }
   /finance/payment-captures:
     get:
       tags: [Finance]
@@ -3057,6 +3181,122 @@ components:
       type: http
       scheme: bearer
   schemas:
+    AllocationLine:
+      type: object
+      required: [rentChargeId, amount]
+      properties:
+        rentChargeId: { type: string }
+        amount:
+          $ref: '#/components/schemas/FinancialAmount'
+    AllocationPlan:
+      type: object
+      required: [tenantId, items]
+      properties:
+        tenantId: { type: string }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 25
+          items:
+            $ref: '#/components/schemas/AllocationLine'
+    AllocationConfirmation:
+      allOf:
+        - $ref: '#/components/schemas/AllocationPlan'
+        - type: object
+          required: [fingerprint, confirmed]
+          properties:
+            fingerprint: { type: string, pattern: '^[0-9a-f]{64}$' }
+            confirmed: { type: boolean, enum: [true] }
+    AllocationPreview:
+      type: object
+      properties:
+        paymentId: { type: string }
+        paymentReference: { type: string }
+        tenantId: { type: string }
+        fingerprint: { type: string }
+        originalAmount:
+          $ref: '#/components/schemas/FinancialAmount'
+        netRecognisedAmount:
+          $ref: '#/components/schemas/FinancialAmount'
+        allocatedBefore:
+          $ref: '#/components/schemas/FinancialAmount'
+        availableBefore:
+          $ref: '#/components/schemas/FinancialAmount'
+        remaining:
+          $ref: '#/components/schemas/FinancialAmount'
+        warnings:
+          type: array
+          items: { type: string, enum: [UNALLOCATED_REMAINDER] }
+        rows:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/AllocationLine'
+              - type: object
+                properties:
+                  reference: { type: string }
+                  leaseId: { type: string }
+                  dueDate: { type: string, format: date }
+                  outstandingBefore:
+                    $ref: '#/components/schemas/FinancialAmount'
+                  outstandingAfter:
+                    $ref: '#/components/schemas/FinancialAmount'
+    AllocationResult:
+      type: object
+      properties:
+        paymentId: { type: string }
+        effectiveDate: { type: string, format: date }
+        recordedAt: { type: string, format: date-time }
+        remaining:
+          $ref: '#/components/schemas/FinancialAmount'
+        allocations:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/AllocationLine'
+              - type: object
+                properties:
+                  id: { type: string }
+                  reference: { type: string }
+    AllocationHistory:
+      type: object
+      properties:
+        page: { type: integer }
+        hasNext: { type: boolean }
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              reference: { type: string }
+              rentChargeId: { type: string, nullable: true }
+              amount:
+                $ref: '#/components/schemas/FinancialAmount'
+              effectiveDate: { type: string, format: date-time }
+              recordedAt: { type: string, format: date-time }
+              rentCharge: { type: object, nullable: true, properties: { reference: { type: string } } }
+              reversal: { type: object, nullable: true, properties: { reference: { type: string } } }
+    EligibleAllocationCharges:
+      type: object
+      properties:
+        page: { type: integer }
+        hasNext: { type: boolean }
+        available:
+          $ref: '#/components/schemas/FinancialAmount'
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              reference: { type: string }
+              leaseId: { type: string }
+              dueDate: { type: string, format: date }
+              outstanding:
+                $ref: '#/components/schemas/FinancialAmount'
+              suggested:
+                $ref: '#/components/schemas/FinancialAmount'
     MpesaCode:
       type: object
       additionalProperties: false
@@ -3382,6 +3622,17 @@ components:
         periodStart: { type: string, format: date, description: Inclusive rent charge start }
         periodEnd: { type: string, format: date, description: Inclusive rent charge end }
         settlement: { type: string, enum: [SETTLED, PARTIALLY_APPLIED, UNAPPLIED, INTEGRITY_ERROR] }
+        relatedAllocations:
+          type: array
+          description: Recent allocation references in the authorised rent charge detail
+          items:
+            type: object
+            properties:
+              reference: { type: string }
+              effectiveDate: { type: string, format: date }
+              reversed: { type: boolean }
+              amount:
+                $ref: '#/components/schemas/FinancialAmount'
         direction: { type: string, enum: [DEBIT, CREDIT, RECEIPT, COUNTER_ENTRY] }
         method: { type: string }
         transactionAt: { type: string, format: date-time }

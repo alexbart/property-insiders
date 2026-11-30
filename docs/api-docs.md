@@ -477,6 +477,14 @@ npx @redocly/openapi-cli@latest lint openapi.yaml --format=verbose
 
 ## Rental receivables subledger
 
+### Manual rent allocation
+
+Administrators with allocation read permission use GET `/finance/payments/:id/allocations` for paginated history and GET `/finance/payments/:id/allocations/eligible-charges` for the selected tenant's posted and outstanding rent charges. Candidates are ordered by due date and charge ID. First-page suggestions apply available funds in that order within the selected search results. Suggestions require explicit staff confirmation.
+
+Submit the verified tenant ID and up to 25 unique rent-charge IDs with positive decimal KES amounts to POST `/finance/payments/:id/allocations/preview`. Then send the same ordered items, fingerprint, `confirmed: true` and an `Idempotency-Key` to POST `/finance/payments/:id/allocations`. The preview writes no financial state. The posting service locks the payment and charges, recalculates available and outstanding amounts, and atomically records the allocations, audits, and replay result. A stale or over-limit request returns 409. Reusing a key with identical instructions returns the original posting response even if balances change later.
+
+Only active, confirmed funds are eligible. All targets must belong to the selected tenant, including across multiple leases. A receipt with live allocations to another tenant requires review. Payer details and capture hints are never treated as verification. Advances and excess funds remain unallocated. Posting uses the current Nairobi business date and UTC recorded time without changing confirmation timestamps or charge due dates. Rent detail includes up to 25 recent allocation references visible at the requested cutoffs, with no underlying payment details.
+
 ### Manual M-Pesa capture
 
 The administrator-only capture register is under `/finance/payment-captures`. Use GET for status, view, date and pagination filters, and POST `/search` for searches that can contain a transaction code, payer name or account reference. The duplicate-check endpoint accepts a code in the JSON body and returns only whether it is reserved. These request bodies keep payment search terms out of URLs.

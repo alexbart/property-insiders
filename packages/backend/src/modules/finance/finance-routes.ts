@@ -16,6 +16,7 @@ import {
   financeSummary,
   type FinancialScope,
 } from './finance-read';
+import { moneyString } from './money';
 
 const identifier = z.string().trim().min(1).max(64);
 const filters = z.object({
@@ -114,7 +115,42 @@ function register(view: 'ledger' | 'rent' | 'payments', detail = false) {
     );
     if (detail && !result.rows.length)
       throw new NotFoundError('Financial record');
-    res.json(detail ? result.rows[0] : result);
+    const row = result.rows[0];
+    if (detail && view === 'rent' && row) {
+      const timing = {
+        effectiveDate: { lte: new Date(cutoff.businessDate) },
+        recordedAt: { lte: cutoff.recordedThrough },
+      };
+      const allocations = await prisma.paymentAllocation.findMany({
+        where: { rentChargeId: row.id, ...timing },
+        orderBy: [{ recordedAt: 'desc' }, { id: 'desc' }],
+        take: 25,
+        select: {
+          reference: true,
+          allocatedAmountMinor: true,
+          effectiveDate: true,
+          reversal: {
+            select: { reference: true, recordedAt: true, effectiveDate: true },
+          },
+        },
+      });
+      res.json({
+        ...row,
+        relatedAllocations: allocations.map(
+          ({ allocatedAmountMinor, effectiveDate, reversal, reference }) => ({
+            reference,
+            amount: moneyString(allocatedAmountMinor),
+            effectiveDate: effectiveDate.toISOString().slice(0, 10),
+            reversed:
+              !!reversal &&
+              reversal.recordedAt <= cutoff.recordedThrough &&
+              reversal.effectiveDate <= new Date(cutoff.businessDate),
+          }),
+        ),
+      });
+      return;
+    }
+    res.json(detail ? row : result);
   });
 }
 

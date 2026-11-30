@@ -24,6 +24,8 @@ type Entry = {
   allocated?: string;
   unallocated?: string;
   adjusted?: string;
+  settlement?: string;
+  relatedAllocations?: Array<{ reference: string; amount: string; effectiveDate: string; reversed: boolean }>;
   method?: string;
   direction?: string;
   leaseId?: string | null;
@@ -402,6 +404,13 @@ export function FinancialLedgerPage() {
                     </div>
                   ),
               )}
+              {entryDetail.settlement && <><dt>Settlement</dt><dd>{entryDetail.settlement.replace(/_/g, ' ').toLowerCase()}</dd></>}
+              {!!entryDetail.relatedAllocations?.length && <>
+                <dt>Recent allocations</dt>
+                <dd><ul>{entryDetail.relatedAllocations.map((row) => <li key={row.reference}>
+                  {row.reference} · KES {row.amount} · {row.effectiveDate}{row.reversed ? ' · Reversed' : ''}
+                </li>)}</ul></dd>
+              </>}
             </dl>
           )}
         </section>
