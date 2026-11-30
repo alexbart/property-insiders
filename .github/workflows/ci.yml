@@ -23,6 +23,8 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Generate Prisma Client for type-aware lint
+        run: pnpm --filter backend db:generate
       - name: Lint
         run: pnpm lint
 
