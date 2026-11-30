@@ -166,6 +166,8 @@ export function FinancialLedgerPage() {
       {hasPermission('finance:evidence_read') && <Link className="mr-4 underline" to="/finance/corrections">Financial corrections</Link>}
       {hasPermission('finance:evidence_read') && <Link className="mr-4 underline" to="/finance/evidence-reviews">Evidence reviews</Link>}
       {hasPermission('finance:penalty_preview') && <Link className="mr-4 underline" to="/finance/penalties">Penalty management</Link>}
+      {hasPermission('finance:dashboard_read') && <Link className="mr-4 underline" to="/finance/dashboard">Financial dashboard</Link>}
+      {hasPermission('finance:statement_read') && <Link className="mr-4 underline" to="/finance/statements">Property statements</Link>}
       {hasPermission('finance:arrears_read') && <Link className="mr-4 underline" to="/finance/arrears">Arrears and balances</Link>}
       {hasPermission('finance:payment_read') && <Link className="mr-4 underline" to="/finance/mpesa">M-Pesa payments</Link>}
       {hasPermission('finance:billing_preview') && (
