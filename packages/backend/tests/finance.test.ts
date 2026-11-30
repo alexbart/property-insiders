@@ -1,3 +1,4 @@
+import { parse } from 'csv-parse/sync';
 import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import request from 'supertest';
@@ -421,7 +422,7 @@ it('reconciles signed internal statements and keeps receipts and private reports
   });
   await prisma.property.update({
     where: { id: unit.propertyId },
-    data: { name: '=UNSAFE' },
+    data: { name: '=UNSAFE, "quoted"\nsecond line' },
   });
   const rent = await postRent(charge(rental.id, 1500000n, '01'), actor);
   const otherRent = await postRent(charge(other.id, 1500000n, '01'), actor);
@@ -551,8 +552,23 @@ it('reconciles signed internal statements and keeps receipts and private reports
   const exported = await get(endpoint + '/export')
     .query({ ...query, recordedThrough: result.closing.recordedThrough })
     .expect(200);
-  expect(exported.text).toContain("'=UNSAFE");
-  expect(exported.text).toContain('"closing","15000.00"');
+  const [header, ...records] = parse<string[]>(exported.text);
+  expect(header).toHaveLength(12);
+  expect(records.every((row) => row.length === 12)).toBe(true);
+  expect(records.map((row) => row[0])).toEqual(
+    expect.arrayContaining(['metadata', 'balance', 'warning', 'movement']),
+  );
+  expect(
+    records.find((row) => row[0] === 'metadata' && row[2] === 'property')?.[11],
+  ).toBe('\'=UNSAFE, "quoted"\nsecond line');
+  const balances = records.filter((row) => row[0] === 'balance');
+  for (const { kind, ...amounts } of result.totals) {
+    for (const [label, amount] of Object.entries(amounts)) {
+      expect(
+        balances.find((row) => row[1] === kind && row[2] === label)?.[3],
+      ).toBe(amount);
+    }
+  }
   expect(
     await prisma.auditLog.count({
       where: {
@@ -607,6 +623,36 @@ it('reconciles signed internal statements and keeps receipts and private reports
   } finally {
     audit.mockRestore();
   }
+  const adjustmentsNeeded = 5001 - reversed.total;
+  await prisma.financialAdjustment.createMany({
+    data: Array.from({ length: adjustmentsNeeded }, () => ({
+      reference: randomUUID(),
+      actorId: admin.id,
+      rentChargeId: rent.id,
+      direction: 'DEBIT',
+      amountMinor: 1n,
+      effectiveDate: new Date(day()),
+      reason: 'CSV export limit fixture',
+    })),
+  });
+  const large = (
+    await get(endpoint + '/lines')
+      .query({ ...query, limit: 1 })
+      .expect(200)
+  ).body;
+  expect(large.total).toBe(5001);
+  const tooLarge = await get(endpoint + '/export')
+    .query(query)
+    .expect(400);
+  expect(tooLarge.body.error.message).toContain('5,000');
+  expect(
+    await prisma.auditLog.count({
+      where: {
+        action: 'FINANCIAL_STATEMENT_EXPORTED',
+        entityId: unit.propertyId,
+      },
+    }),
+  ).toBe(1);
 }, 30000);
 it('bridges newly visible backdated adjustments while restating the opening consistently', async () => {
   const admin = await user('ADMIN');
