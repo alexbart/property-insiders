@@ -465,9 +465,14 @@ it('retains three late-settled months after current arrears clear', async () => 
       repeated: 'true',
       ...filter,
     }).expect(200);
-    expect(filtered.body.rows).toEqual([expect.objectContaining({
-      tenantId: tenant.id, lateMonths: 3, settledMonths: 3, repeatedLateSettlement: true,
-    })]);
+    expect(filtered.body.rows).toEqual([
+      expect.objectContaining({
+        tenantId: tenant.id,
+        lateMonths: 3,
+        settledMonths: 3,
+        repeatedLateSettlement: true,
+      }),
+    ]);
     expect(filtered.body.rows[0].chargeCount).toBeLessThan(3);
   }
   await get(
@@ -533,11 +538,16 @@ it('versions thresholds and documents disputes without changing rent or receipt 
   expect(csv.text).toContain('"UNDER_REVIEW"');
 
   const underReview = await get(base + '/watchlist', admin, {
-    tenantId: tenant.id, disputeStatus: 'UNDER_REVIEW',
+    tenantId: tenant.id,
+    disputeStatus: 'UNDER_REVIEW',
   }).expect(200);
-  expect(underReview.body.rows).toEqual([expect.objectContaining({
-    disputeStatus: 'UNDER_REVIEW', standing: 'PERSISTENT_ARREARS', validOverdue: '10.00',
-  })]);
+  expect(underReview.body.rows).toEqual([
+    expect.objectContaining({
+      disputeStatus: 'UNDER_REVIEW',
+      standing: 'PERSISTENT_ARREARS',
+      validOverdue: '10.00',
+    }),
+  ]);
   await request(app)
     .post('/api/finance/payment-performance/reviews/' + charge.id)
     .set('x-test-user', admin)
@@ -545,14 +555,155 @@ it('versions thresholds and documents disputes without changing rent or receipt 
     .expect(201);
 
   const resolved = await get(base + '/watchlist', admin, {
-    tenantId: tenant.id, disputeStatus: 'RESOLVED',
+    tenantId: tenant.id,
+    disputeStatus: 'RESOLVED',
   }).expect(200);
-  expect(resolved.body.rows).toEqual([expect.objectContaining({
-    disputeStatus: 'RESOLVED', standing: 'PERSISTENT_ARREARS', validOverdue: '10.00',
-  })]);
+  expect(resolved.body.rows).toEqual([
+    expect.objectContaining({
+      disputeStatus: 'RESOLVED',
+      standing: 'PERSISTENT_ARREARS',
+      validOverdue: '10.00',
+    }),
+  ]);
   const historical = await get('/api/tenants/me/payment-performance', portal, {
-    businessDate: view.body.businessDate, recordedThrough: view.body.recordedThrough,
+    businessDate: view.body.businessDate,
+    recordedThrough: view.body.recordedThrough,
   }).expect(200);
   expect(historical.body.disputeStatus).toBe('UNDER_REVIEW');
-  expect(await prisma.paymentPerformanceReview.count({ where: { rentChargeId: charge.id } })).toBe(2);
+  expect(
+    await prisma.paymentPerformanceReview.count({
+      where: { rentChargeId: charge.id },
+    }),
+  ).toBe(2);
 }, 20000);
+
+it('keeps dashboard valid overdue identical to arrears at the same scope and cutoff', async () => {
+  const { admin, contract, receipt } = await setup();
+  const own = await contract();
+  const other = await contract();
+  const overlap = await own.rent(1, 10, 2000n);
+  const overallocated = await own.rent(2, 10, 1000n);
+  const reversal = await own.rent(3, 10, 3000n);
+  await own.rent(4, 10, 5000n);
+  const payment = await receipt(10000n);
+  const common = { actorId: admin, effectiveDate: new Date(today()) };
+  const legacyCharge = {
+    ...common,
+    leaseId: own.lease.id,
+    amountMinor: 1000n,
+    status: 'POSTED' as const,
+    postedAt: new Date(),
+    dueDate: new Date(daysAgo(10)),
+  };
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`ALTER TABLE rent_charges DISABLE TRIGGER rent_charge_validate_unit`;
+    await tx.rentCharge.create({
+      data: {
+        ...legacyCharge,
+        reference: 'LEGACY-' + randomUUID(),
+        periodStart: new Date(overlap.periodStart.getTime() + 86400000),
+        periodEnd: overlap.periodEnd,
+      },
+    });
+    await tx.rentCharge.create({
+      data: {
+        ...legacyCharge,
+        reference: 'RCH-1999-' + String(Date.now()),
+        periodStart: new Date('2024-05-01'),
+        periodEnd: new Date('2024-05-28'),
+        billedUnitId: other.unit.id,
+      },
+    });
+    await tx.rentCharge.create({
+      data: {
+        ...legacyCharge,
+        reference: 'RCH-1998-' + String(Date.now()),
+        periodStart: new Date('2024-06-01'),
+        periodEnd: new Date('2024-06-28'),
+        billedUnitId: randomUUID(),
+      },
+    });
+    await tx.$executeRaw`ALTER TABLE rent_charges ENABLE TRIGGER rent_charge_validate_unit`;
+  });
+  await prisma.paymentAllocation.create({
+    data: {
+      ...common,
+      reference: randomUUID(),
+      paymentId: payment.id,
+      rentChargeId: overallocated.id,
+      allocatedAmountMinor: 1100n,
+    },
+  });
+  const allocation = await prisma.paymentAllocation.create({
+    data: {
+      ...common,
+      reference: randomUUID(),
+      paymentId: payment.id,
+      rentChargeId: reversal.id,
+      allocatedAmountMinor: 200n,
+    },
+  });
+  await prisma.reversal.create({
+    data: {
+      ...common,
+      reference: randomUUID(),
+      kind: 'ALLOCATION',
+      amountMinor: 100n,
+      allocationId: allocation.id,
+      reason: 'Legacy partial reversal fixture',
+    },
+  });
+  const recordedThrough = new Date().toISOString();
+  const mode = 'RESTATED_AS_OF_RECORDED_THROUGH';
+  for (const scope of [
+    { propertyId: own.property.id },
+    { unitId: own.unit.id },
+    { propertyId: other.property.id },
+  ]) {
+    const summary = (
+      await get(base + '/summary', admin, {
+        ...scope,
+        mode,
+        recordedThrough,
+        businessDate: today(),
+      }).expect(200)
+    ).body;
+    const dashboard = (
+      await get('/v1/api/finance/dashboard', admin, {
+        ...scope,
+        mode,
+        recordedThrough,
+        endDate: today(),
+      }).expect(200)
+    ).body.amounts;
+    expect(dashboard).toMatchObject({
+      validOverdueRent: summary.validOverdue,
+      outstandingRent: summary.rawOutstanding,
+      excludedRentOutstanding: summary.excludedOutstanding,
+      excludedOverdueRent: summary.excludedOutstanding,
+    });
+    expect(summary.validOverdue).toBe(
+      'propertyId' in scope && scope.propertyId === other.property.id
+        ? '0.00'
+        : '50.00',
+    );
+  }
+  const issues = (
+    await get(base + '/integrity', admin, {
+      mode,
+      recordedThrough,
+      businessDate: today(),
+    }).expect(200)
+  ).body.rows;
+  expect(issues.flatMap((row: { issues: string[] }) => row.issues)).toEqual(
+    expect.arrayContaining([
+      'UNEXPECTED_REFERENCE',
+      'OVERLAPPING_RENT',
+      'BILLED_UNIT_MISMATCH',
+      'INCONSISTENT_REVERSAL',
+      'OVER_ALLOCATED_OBLIGATION',
+      'INVALID_ATTRIBUTION',
+      'NEGATIVE_OUTSTANDING',
+    ]),
+  );
+}, 30000);

@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@lib/prisma';
 import { financialProjection, type Cutoff } from './finance-read';
 import { moneyString } from './money';
+import { arrearsDashboardTotals } from './arrears-read';
 
 export type Window = {
   opening: Cutoff;
@@ -192,7 +193,8 @@ export async function financialDashboard(cutoff: Cutoff, scope: ReportScope) {
   const [row] = await prisma.$queryRaw<
     Array<{ amounts: Amounts; integrityCount: number }>
   >(Prisma.sql`
-    ${movements(cutoff, scope)}
+    ${movements(cutoff, scope)},
+    arrears_totals AS (${arrearsDashboardTotals(cutoff, scope)})
     SELECT jsonb_build_object(
       'postedRent', coalesce(sum(amount_minor) FILTER (WHERE kind='RENT'),0)::text,
       'netRentAdjustments', coalesce(sum(adjusted-amount_minor) FILTER (WHERE kind='RENT'),0)::text,
@@ -200,9 +202,6 @@ export async function financialDashboard(cutoff: Cutoff, scope: ReportScope) {
       'netRentAllocations', coalesce(sum(applied) FILTER (WHERE kind='RENT'),0)::text,
       'netPenaltyAllocations', coalesce(sum(applied) FILTER (WHERE kind='PENALTY'),0)::text,
       'outstandingRent', coalesce(sum(outstanding) FILTER (WHERE kind='RENT'),0)::text,
-      'validOverdueRent', coalesce(sum(outstanding) FILTER (
-        WHERE kind='RENT' AND due_date<${cutoff.businessDate}::date AND outstanding>0
-          AND NOT (warnings && ARRAY['FINANCIAL_INTEGRITY_EXCEPTION','INCONSISTENT_ATTRIBUTION'])),0)::text,
       'overdueRent', coalesce(sum(outstanding) FILTER (WHERE kind='RENT' AND due_date<${cutoff.businessDate}::date),0)::text,
       'postedPenalties', coalesce(sum(amount_minor) FILTER (WHERE kind='PENALTY'),0)::text,
       'outstandingPenalties', coalesce(sum(outstanding) FILTER (WHERE kind='PENALTY'),0)::text,
@@ -211,7 +210,7 @@ export async function financialDashboard(cutoff: Cutoff, scope: ReportScope) {
       'grossCredits', (SELECT coalesce(-sum(impact),0)::text FROM movements WHERE type='CREDIT'),
       'excludedSignedOutstanding', coalesce(sum(outstanding) FILTER (
         WHERE 'FINANCIAL_INTEGRITY_EXCEPTION'=ANY(warnings) OR 'INCONSISTENT_ATTRIBUTION'=ANY(warnings)),0)::text
-    ) ${
+    ) || (SELECT amounts FROM arrears_totals) ${
       organisation
         ? Prisma.sql`|| (SELECT jsonb_build_object(
       'grossConfirmedReceipts', coalesce(sum(amount_minor),0)::text,

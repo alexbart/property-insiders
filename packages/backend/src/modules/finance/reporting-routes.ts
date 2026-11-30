@@ -265,7 +265,7 @@ function statement(view: 'summary' | 'lines' | 'export') {
     });
     const quotedAmount = (value: string) =>
       /^-?\d+\.\d{2}$/.test(value) ? '"' + value + '"' : csvCell(value);
-    const header = [
+    const columns = [
       'section',
       'kind',
       'label',
@@ -277,62 +277,60 @@ function statement(view: 'summary' | 'lines' | 'export') {
       'unitId',
       'buildingId',
       'warnings',
-    ];
-    const textRows = [
+      'metadataValue',
+    ] as const;
+    type CsvRow = Partial<Record<(typeof columns)[number], string | null>>;
+    const rows: CsvRow[] = [
       ...Object.entries({
         property: result.property.name,
         propertyReference: result.property.reference,
         ...metadata,
-      }).map(([label, value]) =>
-        ['metadata', '', '' + label, ...Array<string>(8).fill(''), value]
-          .map(csvCell)
-          .join(','),
-      ),
+      }).map(([label, value]) => ({
+        section: 'metadata',
+        label,
+        metadataValue: value,
+      })),
       ...result.totals.flatMap(({ kind, ...amounts }) =>
-        Object.entries(amounts).map(([label, value]) =>
-          [
-            csvCell('balance'),
-            csvCell(kind),
-            csvCell(label),
-            quotedAmount(value),
-          ].join(','),
-        ),
+        Object.entries(amounts).map(([label, value]) => ({
+          section: 'balance',
+          kind,
+          label,
+          amountKes: value,
+        })),
       ),
-      ...result.warnings.map((warning) =>
-        [
-          csvCell('warning'),
-          '',
-          csvCell(warning.code + ' (' + warning.count + ')'),
-          quotedAmount(warning.signedOutstanding),
-        ].join(','),
-      ),
-      ...result.rows.map((line) =>
-        [
-          csvCell('movement'),
-          csvCell(line.kind),
-          csvCell(line.type),
-          quotedAmount(line.impact),
-          ...[
-            line.reference,
-            line.effectiveDate,
-            line.recordedAt,
-            String(line.lateRecorded),
-            line.unitId,
-            line.buildingId,
-            line.warnings.join(' | '),
-          ].map(csvCell),
-        ].join(','),
-      ),
+      ...result.warnings.map((warning) => ({
+        section: 'warning',
+        label: warning.code + ' (' + warning.count + ')',
+        amountKes: warning.signedOutstanding,
+      })),
+      ...result.rows.map((line) => ({
+        section: 'movement',
+        kind: line.kind,
+        label: line.type,
+        amountKes: line.impact,
+        reference: line.reference,
+        effectiveDate: line.effectiveDate,
+        recordedAt: line.recordedAt,
+        lateRecorded: String(line.lateRecorded),
+        unitId: line.unitId,
+        buildingId: line.buildingId,
+        warnings: line.warnings.join(' | '),
+      })),
     ];
+    const lines = rows.map((row) =>
+      columns
+        .map((column) => {
+          const value = row[column] ?? null;
+          return column === 'amountKes' && value !== null
+            ? quotedAmount(value)
+            : csvCell(value);
+        })
+        .join(','),
+    );
     res
       .attachment('property-statement-' + input.endDate + '.csv')
       .type('text/csv')
-      .send(
-        [
-          header.concat('metadataValue').map(csvCell).join(','),
-          ...textRows,
-        ].join('\r\n') + '\r\n',
-      );
+      .send([columns.map(csvCell).join(','), ...lines].join('\r\n') + '\r\n');
   });
 }
 reportingRouter.get(
