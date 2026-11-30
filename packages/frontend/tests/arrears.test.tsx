@@ -155,3 +155,47 @@ it('keeps organisation data behind the read permission and loads a lease summary
     },
   );
 });
+
+it('shows cleared tenants with repeated late settlements and filters the watchlist', async () => {
+  mocks.get.mockImplementation((path: string) =>
+    Promise.resolve({
+      data: path.endsWith('/summary')
+        ? summary
+        : path.endsWith('/options')
+          ? { properties: [], buildings: [] }
+          : {
+              rows: path.endsWith('/watchlist')
+                ? [{
+                    tenantId: 'tenant1',
+                    tenantReference: 'TEN-001',
+                    tenantName: 'Example tenant',
+                    standing: 'GOOD_STANDING',
+                    validOverdue: '0.00',
+                    validOutstanding: '0.00',
+                    maximumOverdueDays: 0,
+                    lateMonths: 3,
+                    repeatedLateSettlement: true,
+                    properties: ['Example property'],
+                    units: ['A-101'],
+                    leases: ['LS-001'],
+                  }]
+                : [],
+              total: 1,
+              page: 1,
+              limit: 25,
+            },
+    }),
+  );
+  render(<MemoryRouter><ArrearsPage /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button', { name: 'View current watchlist' }));
+  expect(await screen.findByText(/good standing.*3 late-settled months/i)).toBeInTheDocument();
+  expect(screen.getByText(/Example property.*A-101.*LS-001/)).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Repeated late settlement'), {
+    target: { value: 'true' },
+  });
+  await waitFor(() =>
+    expect(mocks.get).toHaveBeenCalledWith('/finance/arrears/watchlist', {
+      params: expect.objectContaining({ repeated: 'true', page: 1 }),
+    }),
+  );
+});
