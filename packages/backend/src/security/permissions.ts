@@ -104,6 +104,7 @@ export enum Permission {
   PAYMENT_UNALLOCATED_READ = 'finance:payment_unallocated_read',
   ALLOCATION_READ = 'finance:allocation_read',
   ALLOCATION_POST = 'finance:allocation_post',
+  FORMER_OWNER_VERIFY_RECIPIENT = 'finance:former_owner_verify_recipient',
   FORMER_OWNER_PREPARE = 'finance:former_owner_prepare',
   FORMER_OWNER_APPROVE = 'finance:former_owner_approve',
   FORMER_OWNER_RELEASE = 'finance:former_owner_release',
@@ -163,6 +164,7 @@ export enum RoleName {
 
 export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
   [RoleName.ADMIN]: [
+    Permission.FORMER_OWNER_VERIFY_RECIPIENT,
     Permission.FORMER_OWNER_PREPARE,
     Permission.FORMER_OWNER_APPROVE,
     Permission.FORMER_OWNER_RELEASE,

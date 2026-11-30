@@ -120,6 +120,7 @@ model AuditLog {
 }
 
 model User {
+  formerOwnerRecipientVerifications FormerOwnerRecipientVerification[]
   landlordDisclosureIdentities LandlordDisclosureIdentity[] @relation("DisclosureIdentitySubject")
   verifiedDisclosureIdentities LandlordDisclosureIdentity[] @relation("DisclosureIdentityVerifier")
   landlordAttributionApprovals LandlordAttributionApproval[]
@@ -229,6 +230,7 @@ model RolePermission {
 }
 
 model Landlord {
+  formerOwnerRecipientVerifications FormerOwnerRecipientVerification[]
   disclosureIdentities LandlordDisclosureIdentity[]
   financialIdentityRevision Int @default(0) @map("financial_identity_revision")
   financialGrants LandlordFinancialGrant[]
@@ -1211,6 +1213,7 @@ model FormerOwnerPolicy {
 }
 
 model FormerOwnerCase {
+  recipientVerifications FormerOwnerRecipientVerification[]
   id String @id
   preparerId String @map("preparer_id")
   policyVersion String @map("policy_version")
@@ -1246,4 +1249,29 @@ model FormerOwnerEvent {
   disclosure FormerOwnerCase @relation(fields:[caseId], references:[id], onDelete:Restrict, onUpdate:NoAction)
   @@index([caseId,sequence])
   @@map("former_owner_events")
+}
+
+model FormerOwnerRecipientVerification {
+  id String @id
+  sequence BigInt @unique @default(autoincrement())
+  caseId String @map("case_id")
+  landlordId String @map("landlord_id")
+  verifierId String @map("verifier_id")
+  recipientId String @map("recipient_id")
+  personReference String @map("person_reference")
+  relationship String
+  evidenceType String @map("evidence_type")
+  evidenceReference String @map("evidence_reference")
+  authorityReference String? @map("authority_reference")
+  outcome String
+  priorId String? @unique @map("prior_id")
+  recordedAt DateTime @db.Timestamptz(3) @map("recorded_at")
+  expiresAt DateTime @db.Timestamptz(3) @map("expires_at")
+  disclosure FormerOwnerCase @relation(fields:[caseId],references:[id],onDelete:Restrict,onUpdate:NoAction)
+  landlord Landlord @relation(fields:[landlordId],references:[id],onDelete:Restrict,onUpdate:NoAction)
+  verifier User @relation(fields:[verifierId],references:[id],onDelete:Restrict,onUpdate:NoAction)
+  prior FormerOwnerRecipientVerification? @relation("FormerOwnerRecipientVersions",fields:[priorId],references:[id],onDelete:Restrict,onUpdate:NoAction)
+  successor FormerOwnerRecipientVerification? @relation("FormerOwnerRecipientVersions")
+  @@index([caseId,sequence],map:"former_owner_recipient_case_sequence_idx")
+  @@map("former_owner_recipient_verifications")
 }

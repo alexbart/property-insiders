@@ -264,10 +264,16 @@ async function load(tx: Tx, caseId: string, lock = true) {
       artifact: true,
       policy: true,
       events: { orderBy: { sequence: 'desc' } },
+      recipientVerifications: { orderBy: { sequence: 'desc' } },
     },
   });
   if (!row) throw new NotFoundError('Disclosure case');
-  return row;
+  const scope = requestSchema.parse(row.request);
+  const landlord = await tx.landlord.findUnique({
+    where: { id: scope.landlordId },
+    select: { type: true },
+  });
+  return { ...row, landlordType: landlord?.type };
 }
 type Case = Awaited<ReturnType<typeof load>>;
 const stages = [
@@ -365,6 +371,160 @@ formerOwnerRouter.post(
     res.status(201).json({ id: caseId });
   }),
 );
+const recipientVerification = z
+  .object({
+    priorId: id.nullable(),
+    personReference: id,
+    relationship: z.enum(['FORMER_OWNER', 'CORPORATE_REPRESENTATIVE']),
+    evidenceType: z.enum(['IDENTITY_DOCUMENT', 'CORPORATE_MANDATE']),
+    evidenceReference: note,
+    authorityReference: note.optional(),
+    outcome: z.enum(['VERIFIED', 'REJECTED']),
+    expiresAt: z.string().datetime({ offset: true }),
+  })
+  .strict();
+const activeVerification = (row: Case, version?: string) => {
+  const proof = row.recipientVerifications[0];
+  const scope = requestSchema.parse(row.request);
+  const expected =
+    row.landlordType === 'CORPORATE'
+      ? 'CORPORATE_REPRESENTATIVE'
+      : 'FORMER_OWNER';
+  if (
+    !proof ||
+    proof.outcome !== 'VERIFIED' ||
+    proof.expiresAt <= new Date() ||
+    proof.landlordId !== scope.landlordId ||
+    proof.recipientId !== scope.recipientId ||
+    proof.relationship !== expected ||
+    (version && proof.id !== version)
+  ) {
+    throw new ConflictError('A current verified recipient record is required');
+  }
+  return proof;
+};
+const approvalBinding = z.object({
+  verificationId: id,
+  sha256: hash,
+  scopeHash: hash,
+});
+function approvalFor(row: Case) {
+  const binding = approvalBinding.safeParse(
+    row.events.find((entry) => entry.kind === 'APPROVED')?.details,
+  );
+  if (
+    !binding.success ||
+    !row.artifact ||
+    binding.data.sha256 !== row.artifact.sha256 ||
+    binding.data.scopeHash !== row.artifact.scopeHash
+  )
+    throw stale();
+  return binding.data;
+}
+
+formerOwnerRouter.post(
+  root + '/:id/recipient-verifications',
+  login,
+  asyncHandler(async (req, res) => {
+    const data = recipientVerification.parse(req.body);
+    const result = await operation(
+      req,
+      Permission.FORMER_OWNER_VERIFY_RECIPIENT,
+      async (tx) => {
+        const row = await load(tx, id.parse(req.params['id']));
+        if (row.preparerId === req.user!.id)
+          throw new ForbiddenError('The preparer cannot verify the recipient');
+        if (
+          ![
+            'REQUESTED',
+            'UNDER_REVIEW',
+            'APPROVED',
+            'RELEASE_AUTHORISED',
+            'ARTIFACT_ACCESSED',
+          ].includes(state(row) ?? '')
+        )
+          throw stale();
+        const prior = row.recipientVerifications[0];
+        if (data.priorId !== (prior?.id ?? null)) throw stale();
+        const scope = requestSchema.parse(row.request);
+        const corporate = row.landlordType === 'CORPORATE';
+        const expiresAt = new Date(data.expiresAt);
+        const recordedAt = new Date();
+        if (
+          !row.landlordType ||
+          expiresAt <= recordedAt ||
+          (corporate
+            ? data.relationship !== 'CORPORATE_REPRESENTATIVE' ||
+              data.evidenceType !== 'CORPORATE_MANDATE' ||
+              !data.authorityReference
+            : data.relationship !== 'FORMER_OWNER' ||
+              data.evidenceType !== 'IDENTITY_DOCUMENT' ||
+              data.authorityReference !== undefined)
+        )
+          throw new ValidationError(
+            'Recipient relationship, evidence type or expiry is invalid',
+          );
+        const entry = await tx.formerOwnerRecipientVerification.create({
+          data: {
+            ...data,
+            authorityReference: data.authorityReference ?? null,
+            id: randomUUID(),
+            caseId: row.id,
+            landlordId: scope.landlordId,
+            recipientId: scope.recipientId,
+            verifierId: req.user!.id,
+            recordedAt,
+            expiresAt,
+          },
+        });
+        await event(tx, req, row.id, 'RECIPIENT_VERIFICATION_RECORDED', {
+          verificationId: entry.id,
+          outcome: entry.outcome,
+        });
+        return { id: entry.id };
+      },
+    );
+    res.status(201).json(result);
+  }),
+);
+formerOwnerRouter.post(
+  root + '/:id/recipient-verifications/:verificationId/revoke',
+  login,
+  asyncHandler(async (req, res) => {
+    const { reason } = z.object({ reason: note }).strict().parse(req.body);
+    await operation(
+      req,
+      Permission.FORMER_OWNER_VERIFY_RECIPIENT,
+      async (tx) => {
+        const row = await load(tx, id.parse(req.params['id']));
+        const prior = row.recipientVerifications[0];
+        if (
+          !prior ||
+          prior.id !== id.parse(req.params['verificationId']) ||
+          prior.outcome !== 'VERIFIED'
+        )
+          throw stale();
+        const { id: priorId, sequence: _, ...proof } = prior;
+        const entry = await tx.formerOwnerRecipientVerification.create({
+          data: {
+            ...proof,
+            id: randomUUID(),
+            priorId,
+            verifierId: req.user!.id,
+            recordedAt: new Date(),
+            outcome: 'REVOKED',
+          },
+        });
+        await event(tx, req, row.id, 'RECIPIENT_VERIFICATION_REVOKED', {
+          verificationId: entry.id,
+          revokes: priorId,
+          reason,
+        });
+      },
+    );
+    res.status(204).end();
+  }),
+);
 formerOwnerRouter.get(
   root,
   login,
@@ -394,6 +554,12 @@ formerOwnerRouter.get(
       request: row.request,
       policy: row.policy,
       legalHold: held(row),
+      recipientVerifications: row.recipientVerifications.map(
+        ({ sequence, ...proof }) => ({
+          ...proof,
+          sequence: sequence.toString(),
+        }),
+      ),
       artifact: row.artifact
         ? { sha256: row.artifact.sha256, mimeType: row.artifact.mimeType }
         : null,
@@ -455,14 +621,21 @@ formerOwnerRouter.get(
           !row.artifact
         )
           throw stale();
+        const proof = activeVerification(row);
+        if (proof.verifierId === req.user!.id)
+          throw new ForbiddenError(
+            'The recipient verifier cannot independently approve this case',
+          );
         const bytes = artifactBytes(row.artifact);
         await event(tx, req, row.id, 'REVIEW_PREVIEWED', {
           sha256: row.artifact.sha256,
+          verificationId: proof.id,
         });
-        return bytes.toString('utf8');
+        const { sequence: _, ...recipientVerification } = proof;
+        return { preview: bytes.toString('utf8'), recipientVerification };
       },
     );
-    res.json({ preview });
+    res.json(preview);
   }),
 );
 formerOwnerRouter.post(
@@ -473,6 +646,7 @@ formerOwnerRouter.post(
       .object({
         decision: z.enum(['APPROVED', 'REJECTED']),
         sha256: hash,
+        verificationId: id.optional(),
         reason: note,
       })
       .strict()
@@ -486,12 +660,32 @@ formerOwnerRouter.post(
         row.artifact.sha256 !== value.sha256
       )
         throw stale();
+      let binding: Prisma.InputJsonObject = {};
       if (value.decision === 'APPROVED') {
+        if (!value.verificationId)
+          throw new ConflictError(
+            'A current verified recipient record is required',
+          );
+        const proof = activeVerification(row, value.verificationId);
+        if (proof.verifierId === req.user!.id)
+          throw new ForbiddenError(
+            'The recipient verifier cannot independently approve this case',
+          );
+        binding = {
+          verificationId: proof.id,
+          scopeHash: row.artifact.scopeHash,
+        };
         if (
           !row.events.some(
             (entry) =>
               entry.kind === 'REVIEW_PREVIEWED' &&
-              entry.actorId === req.user!.id,
+              entry.actorId === req.user!.id &&
+              approvalBinding
+                .pick({ verificationId: true, sha256: true })
+                .safeParse(entry.details).data?.verificationId === proof.id &&
+              approvalBinding
+                .pick({ verificationId: true, sha256: true })
+                .safeParse(entry.details).data?.sha256 === value.sha256,
           )
         )
           throw new ConflictError(
@@ -514,6 +708,7 @@ formerOwnerRouter.post(
       await event(tx, req, row.id, value.decision, {
         sha256: value.sha256,
         reason: value.reason,
+        ...binding,
       });
     });
     res.status(204).end();
@@ -534,7 +729,12 @@ formerOwnerRouter.post(
   }),
 );
 const handoff = z
-  .object({ recipientId: id, recipientEvidence: note, sha256: hash })
+  .object({
+    recipientId: id,
+    verificationId: id,
+    sha256: hash,
+    deliveryEvidence: note.optional(),
+  })
   .strict();
 const from = {
   RELEASE_AUTHORISED: ['APPROVED', 'RELEASE_AUTHORISED', 'ARTIFACT_ACCESSED'],
@@ -552,6 +752,8 @@ for (const [endpoint, kind] of [
     asyncHandler(async (req, res) => {
       requireRelease();
       const value = handoff.parse(req.body);
+      if (kind === 'DELIVERY_CONFIRMED' && !value.deliveryEvidence)
+        throw new ValidationError('Independent delivery evidence is required');
       const caseId = id.parse(req.params['id']);
       if (kind === 'RELEASE_AUTHORISED')
         await operation(req, Permission.FORMER_OWNER_RELEASE, async (tx) => {
@@ -572,7 +774,22 @@ for (const [endpoint, kind] of [
             row.artifact.sha256 !== value.sha256
           )
             throw stale();
+          const binding = approvalFor(row);
+          if (binding.verificationId !== value.verificationId) throw stale();
+          if (
+            kind === 'DELIVERY_CONFIRMED' &&
+            !row.events.some(
+              (entry) =>
+                entry.kind === 'ARTIFACT_ACCESSED' &&
+                z
+                  .object({ verificationId: id, sha256: hash, recipientId: id })
+                  .safeParse(entry.details).data?.verificationId ===
+                  value.verificationId,
+            )
+          )
+            throw stale();
           if (kind !== 'DELIVERY_CONFIRMED') {
+            activeVerification(row, binding.verificationId);
             const current = await activity(
               tx,
               scope,
