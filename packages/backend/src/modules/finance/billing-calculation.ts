@@ -23,12 +23,7 @@ export function prorate(
   );
 }
 
-export function calculateRent(
-  lease: Lease,
-  month: string,
-  today: string,
-  recovery: boolean,
-) {
+export function calculateRent(lease: Lease, month: string, today: string) {
   const { first, last, days: monthDays } = billingMonth(month);
   const start = calendar(lease.startDate);
   const endDate = lease.actualEndDate ?? lease.endDate;
@@ -37,8 +32,9 @@ export function calculateRent(
   const periodEnd = end < last ? end : last;
   const skip = (status: 'SKIPPED' | 'REVIEW', reason: string) =>
     ({ status, reason }) as const;
-  if (first > today || (month < today.slice(0, 7) && !recovery))
-    return skip('SKIPPED', 'BILLING_MONTH_NOT_ALLOWED');
+  if (month < today.slice(0, 7))
+    return skip('REVIEW', 'HISTORICAL_RECOVERY_DISABLED');
+  if (first > today) return skip('SKIPPED', 'BILLING_MONTH_NOT_ALLOWED');
   if (
     !lease.activatedAt ||
     !['ACTIVE', 'TERMINATED', 'EXPIRED'].includes(lease.status)

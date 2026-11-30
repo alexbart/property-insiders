@@ -63,6 +63,7 @@ type Item = {
   status: string;
   attempts: number;
   reason?: string;
+  processedRequestId?: string | null;
   charge?: { id: string; reference: string };
 };
 type Page<T> = { rows: T[]; total: number; page: number; limit: number };
@@ -103,7 +104,6 @@ export function RentBillingPage({ leaseId }: { leaseId?: string } = {}) {
   const [month, setMonth] = useState(currentMonth);
   const [propertyId, setProperty] = useState('');
   const [buildingId, setBuilding] = useState('');
-  const [recoveryReason, setReason] = useState('');
   const [preview, setPreview] = useState<Preview>();
   const [scopeLeaseIds, setScopeLeaseIds] = useState<string[]>();
   const [excluded, setExcluded] = useState<string[]>([]);
@@ -127,7 +127,6 @@ export function RentBillingPage({ leaseId }: { leaseId?: string } = {}) {
       : scopeLeaseIds
         ? { leaseIds: scopeLeaseIds }
         : {}),
-    ...(recoveryReason.trim() ? { recoveryReason: recoveryReason.trim() } : {}),
   };
   const reset = () => {
     setPreview(undefined);
@@ -243,19 +242,7 @@ export function RentBillingPage({ leaseId }: { leaseId?: string } = {}) {
             </label>
           </>
         )}
-        {month < currentMonth() && (
-          <label>
-            Administrator recovery approval reference{' '}
-            <input
-              className="block rounded border p-1"
-              value={recoveryReason}
-              onChange={(e) => {
-                setReason(e.target.value);
-                reset();
-              }}
-            />
-          </label>
-        )}
+        {month < currentMonth() && <p>Historical rent recovery is disabled.</p>}
       </fieldset>
       <Button disabled={busy || !month} onClick={() => void requestPreview()}>
         Preview rent charges
@@ -535,6 +522,9 @@ export function BillingRunDetailPage() {
               {labels(item.status)} · {item.attempts} attempts{' '}
               {item.reason && `· ${labels(item.reason)}`}
             </p>
+            {item.status === 'FAILED' && item.processedRequestId && (
+              <p className="text-sm">Request ID {item.processedRequestId}</p>
+            )}
             {item.charge && (
               <Link
                 className="underline"

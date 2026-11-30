@@ -14,6 +14,16 @@ import { entryAmount, moneyString } from './money';
 type Tx = Prisma.TransactionClient;
 type Actor = { id: string; requestId: string };
 type RentActor = Actor | { id: null; requestId: string };
+export class RentBillingAuditError extends Error {
+  constructor() {
+    super('Rent charge could not be audited');
+  }
+}
+export class RentOverlapError extends ConflictError {
+  constructor() {
+    super('A posted rent period already overlaps these dates');
+  }
+}
 type Clock = { recordedAt: Date; effectiveDate: Date };
 type Target =
   | { rentChargeId: string; penaltyEntryId?: never }
@@ -62,6 +72,16 @@ export function normalizedMpesaCode(input: string) {
   return code;
 }
 
+export function isTransactionConflict(error: unknown) {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
+  const sqlState = error.meta?.['code'];
+  return (
+    error.code === 'P2034' ||
+    (error.code === 'P2010' &&
+      (sqlState === '40001' || sqlState === '40P01' || sqlState === '55P03'))
+  );
+}
+
 export async function transact<T>(
   run: (tx: Tx, clock: Clock) => Promise<T>,
 ): Promise<T> {
@@ -82,13 +102,8 @@ export async function transact<T>(
       );
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError) {
-        const sqlState = error.meta?.['code'];
-        const retryable =
-          error.code === 'P2034' ||
-          (error.code === 'P2010' &&
-            (sqlState === '40001' || sqlState === '40P01'));
         if (
-          (retryable && attempt < 4) ||
+          (isTransactionConflict(error) && attempt < 4) ||
           (error.code === 'P2002' && attempt === 0)
         )
           continue;
@@ -289,7 +304,7 @@ export async function postLockedRent(
       select: { id: true },
     })
   )
-    conflict('A posted rent period already overlaps these dates');
+    throw new RentOverlapError();
   const row = await tx.rentCharge.create({
     data: {
       ...(await fields(tx, clock, actor, 'RCH')),
@@ -305,11 +320,17 @@ export async function postLockedRent(
       postedAt: clock.recordedAt,
     },
   });
-  await audited(tx, actor, 'RentCharge', row, 'RENT_CHARGE_POSTED', {
-    amount: moneyString(row.amountMinor),
-    leaseId: row.leaseId,
-    ...(billingSnapshot === undefined ? {} : { billing: billingSnapshot }),
-  });
+  try {
+    await audited(tx, actor, 'RentCharge', row, 'RENT_CHARGE_POSTED', {
+      amount: moneyString(row.amountMinor),
+      leaseId: row.leaseId,
+      ...(billingSnapshot === undefined ? {} : { billing: billingSnapshot }),
+    });
+  } catch (error) {
+    if (billingSnapshot !== undefined && !isTransactionConflict(error))
+      throw new RentBillingAuditError();
+    throw error;
+  }
   return row;
 }
 

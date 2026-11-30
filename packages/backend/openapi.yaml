@@ -1830,7 +1830,7 @@ paths:
         '401': { description: Authentication required }
         '403': { description: Insufficient permission or scope }
         '404': { description: Record not found in scope }
-        '409': { description: Booking overlap, unit readiness or invalid lifecycle transition }
+        '409': { description: 'Booking overlap, unit readiness or invalid lifecycle transition' }
   /leases/availability:
     get:
       operationId: checkLeaseAvailability
@@ -1903,7 +1903,7 @@ paths:
         '401': { description: Authentication required }
         '403': { description: Insufficient permission or scope }
         '404': { description: Record not found in scope }
-        '409': { description: Booking overlap, unit readiness or invalid lifecycle transition }
+        '409': { description: 'Booking overlap, unit readiness or invalid lifecycle transition' }
   /leases/{id}:
     get:
       operationId: getLease
@@ -1952,7 +1952,7 @@ paths:
         '401': { description: Authentication required }
         '403': { description: Insufficient permission or scope }
         '404': { description: Record not found in scope }
-        '409': { description: Booking overlap, unit readiness or invalid lifecycle transition }
+        '409': { description: 'Booking overlap, unit readiness or invalid lifecycle transition' }
   /leases/{id}/activate:
     post:
       operationId: activateOrScheduleLease
@@ -1975,7 +1975,7 @@ paths:
         '401': { description: Authentication required }
         '403': { description: Insufficient permission or scope }
         '404': { description: Record not found in scope }
-        '409': { description: Booking overlap, unit readiness or invalid lifecycle transition }
+        '409': { description: 'Booking overlap, unit readiness or invalid lifecycle transition' }
   /leases/{id}/terminate:
     post:
       operationId: terminateLease
@@ -2003,7 +2003,7 @@ paths:
         '401': { description: Authentication required }
         '403': { description: Insufficient permission or scope }
         '404': { description: Record not found in scope }
-        '409': { description: Booking overlap, unit readiness or invalid lifecycle transition }
+        '409': { description: 'Booking overlap, unit readiness or invalid lifecycle transition' }
   /leases/{id}/cancel:
     post:
       operationId: cancelLease
@@ -2031,7 +2031,7 @@ paths:
         '401': { description: Authentication required }
         '403': { description: Insufficient permission or scope }
         '404': { description: Record not found in scope }
-        '409': { description: Booking overlap, unit readiness or invalid lifecycle transition }
+        '409': { description: 'Booking overlap, unit readiness or invalid lifecycle transition' }
   /leases/{id}/renew:
     post:
       operationId: renewLease
@@ -2059,7 +2059,7 @@ paths:
         '401': { description: Authentication required }
         '403': { description: Insufficient permission or scope }
         '404': { description: Record not found in scope }
-        '409': { description: Booking overlap, unit readiness or invalid lifecycle transition }
+        '409': { description: 'Booking overlap, unit readiness or invalid lifecycle transition' }
   /leases/{id}/documents:
     get:
       operationId: listLeaseDocuments
@@ -2108,7 +2108,7 @@ paths:
         '401': { description: Authentication required }
         '403': { description: Insufficient permission or scope }
         '404': { description: Record not found in scope }
-        '409': { description: Booking overlap, unit readiness or invalid lifecycle transition }
+        '409': { description: 'Booking overlap, unit readiness or invalid lifecycle transition' }
   /leases/{id}/documents/{documentId}:
     delete:
       operationId: removeLeaseDocumentMetadata
@@ -2132,7 +2132,7 @@ paths:
         '401': { description: Authentication required }
         '403': { description: Insufficient permission or scope }
         '404': { description: Record not found in scope }
-        '409': { description: Booking overlap, unit readiness or invalid lifecycle transition }
+        '409': { description: 'Booking overlap, unit readiness or invalid lifecycle transition' }
   /leases/{id}/audit:
     get:
       operationId: getLeaseAudit
@@ -2404,7 +2404,7 @@ paths:
         '401': { description: Authentication required }
         '403': { description: Insufficient permission or scope }
         '404': { description: Record not found in scope }
-        '409': { description: Booking overlap, unit readiness or invalid lifecycle transition }
+        '409': { description: 'Booking overlap, unit readiness or invalid lifecycle transition' }
 
   /dashboard/summary:
     get:
@@ -2815,7 +2815,6 @@ components:
           minItems: 1
           maxItems: 200
           items: { type: string }
-        recoveryReason: { type: string, minLength: 10, maxLength: 300, description: Administrator approval reference for historical recovery }
     BillingConfirmation:
       allOf:
         - $ref: '#/components/schemas/BillingSelection'
@@ -2829,7 +2828,7 @@ components:
       required: [status]
       properties:
         status: { type: string, enum: [ELIGIBLE, SKIPPED, REVIEW] }
-        reason: { type: string, enum: [BILLING_MONTH_NOT_ALLOWED, LEASE_NOT_ACTIVATED, OUTSIDE_CONTRACT, VERIFY_CONTRACTUAL_TERMS, ZERO_CHARGE, ALREADY_BILLED, OVERLAPPING_POSTED_CHARGE] }
+        reason: { type: string, enum: [BILLING_MONTH_NOT_ALLOWED, HISTORICAL_RECOVERY_DISABLED, LEASE_NOT_ACTIVATED, OUTSIDE_CONTRACT, VERIFY_CONTRACTUAL_TERMS, ZERO_CHARGE, ALREADY_BILLED, OVERLAPPING_POSTED_CHARGE] }
         amount:
           $ref: '#/components/schemas/FinancialAmount'
         monthlyRent:
@@ -2902,9 +2901,13 @@ components:
               id: { type: string }
               leaseId: { type: string }
               status: { type: string, enum: [PENDING, GENERATED, SKIPPED, FAILED] }
-              reason: { type: string, nullable: true }
+              reason:
+                type: string
+                nullable: true
+                description: Safe outcome code. Posting failures include CONTRACT_TERMS_CHANGED, RENT_OVERLAP, SCOPE_CHANGED, DATABASE_CONCURRENCY, AUDIT_FAILED, and UNEXPECTED_POSTING_ERROR.
               attempts: { type: integer }
               processedAt: { type: string, format: date-time, nullable: true }
+              processedRequestId: { type: string, format: uuid, nullable: true }
               calculation:
                 $ref: '#/components/schemas/BillingCalculation'
               charge:

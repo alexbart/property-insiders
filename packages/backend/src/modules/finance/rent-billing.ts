@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { Prisma, Lease } from '@prisma/client';
+import { Prisma, type Lease } from '@prisma/client';
 import { prisma } from '@lib/prisma';
 import { nairobiDate } from '@lib/yearly-reference';
 import {
@@ -10,8 +10,17 @@ import {
 } from '@middleware/error-handler';
 import { auditService } from '@modules/audit/audit.service';
 import { ActorType } from '@modules/audit/audit.types';
+import { authorizationService } from '@security/authorization-service';
+import { Permission, RoleName } from '@security/permissions';
 import { billingMonth, calculateRent, calendar } from './billing-calculation';
-import { lockRentLease, postLockedRent, transact } from './finance-posting';
+import {
+  isTransactionConflict,
+  lockRentLease,
+  postLockedRent,
+  RentBillingAuditError,
+  RentOverlapError,
+  transact,
+} from './finance-posting';
 import { moneyString, parseMoney } from './money';
 
 export type Selection = {
@@ -19,7 +28,6 @@ export type Selection = {
   propertyId?: string | undefined;
   buildingId?: string | undefined;
   leaseIds?: string[] | undefined;
-  recoveryReason?: string | undefined;
 };
 export type BillingActor = { id: string | null; requestId: string };
 type Tx = Prisma.TransactionClient;
@@ -37,6 +45,43 @@ function digest(value: unknown) {
   return createHash('sha256').update(canonical).digest('hex');
 }
 const batchSize = 10;
+
+const retryableReasons = [
+  'DATABASE_CONCURRENCY',
+  'AUDIT_FAILED',
+  'UNEXPECTED_POSTING_ERROR',
+  'POSTING_FAILED',
+];
+
+function requirePostingMonth(month: string, today: string) {
+  const current = today.slice(0, 7);
+  if (month < current)
+    throw new ForbiddenError('Historical rent recovery is disabled');
+  if (month > current)
+    throw new ValidationError('Select the current billing month');
+}
+
+function postingDiagnostic(error: unknown) {
+  if (error instanceof RentBillingAuditError) return 'AUDIT_FAILED';
+  if (error instanceof ForbiddenError || error instanceof NotFoundError)
+    return 'SCOPE_CHANGED';
+  if (isTransactionConflict(error)) return 'DATABASE_CONCURRENCY';
+  if (error instanceof RentOverlapError) return 'RENT_OVERLAP';
+  if (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    (error.code === 'P2004' || error.code === 'P2010')
+  ) {
+    const detail = error.meta?.['database_error'];
+    if (
+      error.meta?.['code'] === '23P01' ||
+      (typeof detail === 'string' &&
+        (detail.includes('rent_charge_unit_overlap') ||
+          detail.includes('Posted legacy rent overlaps')))
+    )
+      return 'RENT_OVERLAP';
+  }
+  return 'UNEXPECTED_POSTING_ERROR';
+}
 
 async function verifyProductionScope(tx: Tx, selection: Selection) {
   const environment = process.env['VERCEL_ENV'] ?? process.env['NODE_ENV'];
@@ -63,11 +108,22 @@ async function verifyProductionScope(tx: Tx, selection: Selection) {
   }
 }
 
+function scopeWhere(selection: Selection): Prisma.LeaseWhereInput {
+  return {
+    ...(selection.leaseIds ? { id: { in: selection.leaseIds } } : {}),
+    unit: {
+      ...(selection.propertyId ? { propertyId: selection.propertyId } : {}),
+      ...(selection.buildingId ? { buildingId: selection.buildingId } : {}),
+    },
+  };
+}
+
 function selectionWhere(selection: Selection): Prisma.LeaseWhereInput {
   const { first, last } = billingMonth(selection.month);
   return {
+    ...scopeWhere(selection),
     ...(selection.leaseIds
-      ? { id: { in: selection.leaseIds } }
+      ? {}
       : {
           startDate: { lte: new Date(last) },
           OR: [
@@ -78,10 +134,6 @@ function selectionWhere(selection: Selection): Prisma.LeaseWhereInput {
             },
           ],
         }),
-    unit: {
-      ...(selection.propertyId ? { propertyId: selection.propertyId } : {}),
-      ...(selection.buildingId ? { buildingId: selection.buildingId } : {}),
-    },
   };
 }
 
@@ -91,12 +143,7 @@ async function assess(
   selection: Selection,
   today: string,
 ) {
-  const calculated = calculateRent(
-    lease,
-    selection.month,
-    today,
-    Boolean(selection.recoveryReason),
-  );
+  const calculated = calculateRent(lease, selection.month, today);
   if (calculated.status !== 'ELIGIBLE') return calculated;
   const existing = await tx.rentCharge.findFirst({
     where: {
@@ -222,6 +269,8 @@ export async function createBillingRun(
         : 'MANUAL_BULK';
   const requestKey = digest([actor.id, key]);
   return transact(async (tx, clock) => {
+    const today = calendar(clock.effectiveDate);
+    requirePostingMonth(selection.month, today);
     await verifyProductionScope(tx, selection);
     await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${requestKey},0))`;
     const previous = await tx.rentBillingRun.findUnique({
@@ -238,15 +287,6 @@ export async function createBillingRun(
         );
       return previous;
     }
-    const today = calendar(clock.effectiveDate);
-    if (
-      selection.month > today.slice(0, 7) ||
-      (selection.month < today.slice(0, 7) &&
-        (!selection.recoveryReason || actor.id === null))
-    )
-      throw new ValidationError(
-        'Select the current month or provide administrator-approved historical recovery evidence',
-      );
     const preview = await previewBilling(selection, today, tx);
     if (fingerprint !== null && fingerprint !== preview.fingerprint)
       throw new ConflictError(
@@ -267,7 +307,11 @@ export async function createBillingRun(
             status: calculation.status === 'ELIGIBLE' ? 'PENDING' : 'SKIPPED',
             ...(calculation.status === 'ELIGIBLE'
               ? {}
-              : { reason: calculation.reason }),
+              : {
+                  reason: calculation.reason,
+                  processedAt: clock.recordedAt,
+                  processedRequestId: actor.requestId,
+                }),
           })),
         },
       },
@@ -290,11 +334,17 @@ export async function advanceBillingRun(
   if (!run || (actor.id === null) !== (run.trigger === 'SCHEDULED'))
     throw new NotFoundError('Billing run');
   const selection = run.selection as Selection;
+  requirePostingMonth(selection.month, nairobiDate());
   await verifyProductionScope(prisma, selection);
   if (retry)
     await transact(async (tx) => {
       const reset = await tx.rentBillingRunItem.updateMany({
-        where: { runId: id, status: 'FAILED', attempts: { lt: 5 } },
+        where: {
+          runId: id,
+          status: 'FAILED',
+          reason: { in: retryableReasons },
+          attempts: { lt: 5 },
+        },
         data: { status: 'PENDING', reason: null },
       });
       if (reset.count) {
@@ -320,30 +370,55 @@ export async function advanceBillingRun(
           Array<{ id: string }>
         >`SELECT id FROM rent_billing_run_items WHERE id = ${itemId} AND status = 'PENDING' FOR UPDATE SKIP LOCKED`;
         if (!locked.length) return;
+        if (actor.id !== null) {
+          const access =
+            await authorizationService.getUserPermissionsInTransaction(
+              tx,
+              actor.id,
+            );
+          const permission = retry
+            ? Permission.BILLING_RETRY
+            : run.trigger === 'MANUAL_SINGLE'
+              ? Permission.BILLING_GENERATE
+              : Permission.BILLING_BULK_GENERATE;
+          if (
+            !access.roles.includes(RoleName.ADMIN) ||
+            !access.permissions.includes(permission)
+          )
+            throw new ForbiddenError('Billing permission changed');
+        }
         const item = await tx.rentBillingRunItem.findUniqueOrThrow({
           where: { id: itemId },
         });
         const lease = await lockRentLease(tx, item.leaseId);
         await verifyProductionScope(tx, selection);
         const inSelection = await tx.lease.count({
-          where: { AND: [{ id: lease.id }, selectionWhere(selection)] },
+          where: { AND: [{ id: lease.id }, scopeWhere(selection)] },
         });
         const today = calendar(clock.effectiveDate);
         const next = await assess(tx, lease, selection, today);
         const saved = item.calculation as Calculation;
-        const stale = !inSelection || digest(next) !== digest(saved);
-        const changed =
-          !inSelection ||
-          (stale &&
-            (next.status === 'ELIGIBLE' || next.reason !== 'ALREADY_BILLED'));
-        const outcome = changed
-          ? { status: 'FAILED', reason: 'STALE_PREVIEW' }
-          : next.status !== 'ELIGIBLE'
-            ? { status: 'SKIPPED', reason: next.reason }
-            : null;
+        let outcome: { status: string; reason: string } | undefined;
+        if (!inSelection)
+          outcome = { status: 'FAILED', reason: 'SCOPE_CHANGED' };
+        else if (next.status !== 'ELIGIBLE' && next.reason === 'ALREADY_BILLED')
+          outcome = { status: 'SKIPPED', reason: next.reason };
+        else if (
+          next.status !== 'ELIGIBLE' &&
+          next.reason === 'OVERLAPPING_POSTED_CHARGE'
+        )
+          outcome = { status: 'FAILED', reason: 'RENT_OVERLAP' };
+        else if (
+          next.status !== 'ELIGIBLE' &&
+          next.reason === 'HISTORICAL_RECOVERY_DISABLED'
+        )
+          outcome = { status: 'FAILED', reason: next.reason };
+        else if (digest(next) !== digest(saved))
+          outcome = { status: 'FAILED', reason: 'CONTRACT_TERMS_CHANGED' };
         const update = {
           attempts: { increment: 1 },
           processedAt: clock.recordedAt,
+          processedRequestId: actor.requestId,
         };
         if (outcome) {
           await tx.rentBillingRunItem.update({
@@ -374,14 +449,15 @@ export async function advanceBillingRun(
           data: { ...update, status: 'GENERATED', chargeId: charge.id },
         });
       });
-    } catch {
+    } catch (error) {
       await prisma.rentBillingRunItem.updateMany({
         where: { id: itemId, status: 'PENDING' },
         data: {
           status: 'FAILED',
-          reason: 'POSTING_FAILED',
+          reason: postingDiagnostic(error),
           attempts: { increment: 1 },
           processedAt: new Date(),
+          processedRequestId: actor.requestId,
         },
       });
     }

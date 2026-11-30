@@ -26,7 +26,6 @@ const selection = z.object({
   propertyId: id.optional(),
   buildingId: id.optional(),
   leaseIds: z.array(id).min(1).max(200).optional(),
-  recoveryReason: z.string().trim().min(10).max(300).optional(),
 });
 const confirmation = selection.extend({
   fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
