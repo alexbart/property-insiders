@@ -130,6 +130,14 @@ This milestone establishes the complete technical foundation:
 - ✅ Vercel deployment configuration
 - ✅ Complete documentation
 
+## M004 — Rent & Financial Management
+
+**Complete and verified.** All eight slices are merged, covering the financial ledger, rent billing, manual M-Pesa capture, payment allocation, arrears and tenant payment performance, penalties, receipts and corrections, and administrator dashboards and statements.
+
+The final reporting corrections landed in [PR #26](https://github.com/alexbart/property-insiders/pull/26) at merge commit `6171025d26c070fda39239431ccd07b31d251071`. [Main CI](https://github.com/alexbart/property-insiders/actions/runs/46437778649), the [production workflow](https://github.com/alexbart/property-insiders/actions/runs/46437778606), and both Vercel production deployments passed on that commit.
+
+Landlord statements, property-manager financial access, and production penalty posting remain disabled pending separate approval. The next architecture review covers explicit landlord financial grants, ownership transfers, historical periods, permitted fields, exports, revocation, and auditing.
+
 ## Contributing
 
 1. Create a feature branch from `main`
