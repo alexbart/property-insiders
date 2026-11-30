@@ -576,7 +576,7 @@ export async function confirmPayment(
     const locked = await lockPayment(tx, id);
     if (manualMpesa && locked.method !== 'MPESA')
       throw new NotFoundError('Payment capture');
-    if (manualMpesa && locked.actorId === actor.id)
+    if (locked.method === 'MPESA' && locked.actorId === actor.id)
       throw new ForbiddenError(
         'A different administrator must confirm this payment',
       );
