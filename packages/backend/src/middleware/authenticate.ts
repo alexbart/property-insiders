@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { UnauthorizedError } from './error-handler';
+import { AppError, UnauthorizedError } from './error-handler';
+import { logger } from './logger';
 import { prisma } from '@lib/prisma';
 
 /// <reference path="../types/express.d.ts" />
@@ -33,6 +34,7 @@ export async function authenticate(
   _res: Response,
   next: NextFunction
 ): Promise<void> {
+  let stage = 'authorization_header';
   try {
     const authHeader = req.headers.authorization;
 
@@ -42,13 +44,19 @@ export async function authenticate(
 
     const token = authHeader.substring(7);
 
+    stage = 'supabase_configuration';
     const supabase = getSupabaseClient();
+    stage = 'supabase_session';
     const { data: { user }, error } = await supabase.auth.getUser(token);
 
+    if (error && (!error.status || error.status >= 500 || error.code === 'no_authorization' || error.code === 'invalid_api_key')) {
+      throw new Error('Supabase rejected or could not process the session verification request');
+    }
     if (error || !user) {
       throw new UnauthorizedError('Invalid or expired token');
     }
 
+    stage = 'application_profile';
     const appUser = await prisma.user.findUnique({
       where: { supabaseId: user.id },
       select: { id: true, status: true },
@@ -65,10 +73,9 @@ export async function authenticate(
 
     next();
   } catch (err) {
-    if (err instanceof UnauthorizedError) {
-      throw err;
-    }
-    throw new UnauthorizedError('Authentication failed');
+    if (err instanceof AppError) throw err;
+    logger.error({ requestId: req.id, stage }, 'Authentication dependency unavailable');
+    throw new AppError('AUTHENTICATION_UNAVAILABLE', 'Authentication is temporarily unavailable', 503);
   }
 }
 
