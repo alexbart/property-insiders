@@ -477,6 +477,16 @@ npx @redocly/openapi-cli@latest lint openapi.yaml --format=verbose
 
 ## Rental receivables subledger
 
+### Manual M-Pesa capture
+
+The administrator-only capture register is under `/finance/payment-captures`. Use GET for status, view, date and pagination filters, and POST `/search` for searches that can contain a transaction code, payer name or account reference. The duplicate-check endpoint accepts a code in the JSON body and returns only whether it is reserved. These request bodies keep payment search terms out of URLs.
+
+Create a pending capture with POST to the collection. Supply the code, exact decimal KES amount, original transaction timestamp with an offset, and an `Idempotency-Key`. Optional payer and account details can describe a third party. Suggested tenant and lease IDs are internal identification hints. If a lease is supplied its tenant must match the suggestion. Suggestions create no allocations and confer no tenant access. The `MPESA_PAYBILL_NUMBER` deployment setting can record one approved Paybill on new captures. Deduplication continues to use the single `DEFAULT` namespace.
+
+A different administrator confirms through `/:id/confirm` with `verified: true` after checking the original provider evidence. Confirmation records the reviewer and Nairobi effective business date and recognises unallocated funds. The amount due on the lease changes only when funds are allocated. Rejection requires a structured reason. A pending or rejected capture can be replaced through `/:id/replace` with a new idempotency key and a correction reason. The replacement returns to review, and an incorrectly entered code remains quarantined. Confirmed reversals and refunds use a later approved workflow.
+
+The queue displays masked codes and contact information. The administrator detail provides the original code, masked phone, and a restricted lifecycle audit view. The API accepts structured fields without raw SMS text. Required audit events commit with the payment state change. The existing recognised-payment API and historical cutoff semantics continue to apply.
+
 ### Monthly rent billing
 
 `POST /finance/billing/preview` accepts a Nairobi billing month and optional property, building or lease selection. It returns the calculated billable dates, due day, proration and review reasons without writing financial records. To confirm, submit the same selection, fingerprint, `verifiedTerms: true` and an `Idempotency-Key` to `POST /finance/billing/generate` or `POST /leases/:id/rent-charges/generate`. A stale fingerprint returns 409. HTTP 202 means more items remain. Resend the same confirmation and key to continue, or use an authorised `POST /finance/billing/runs/:id/retry`. The GET run list, detail and items routes expose progress and posted charge references. The run ID is its stable reference.
