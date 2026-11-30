@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Prisma } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import { nairobiDate } from '@lib/yearly-reference';
 import { env } from '@config/env';
 import {
