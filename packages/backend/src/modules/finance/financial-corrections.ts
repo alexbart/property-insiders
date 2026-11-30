@@ -267,7 +267,7 @@ async function assessedState(tx: Tx, input: Instructions, now: Date) {
   >();
   for (const row of active) {
     const target = allocationTarget(row);
-    const key = target.rentChargeId ?? target.penaltyEntryId!;
+    const key = target.rentChargeId ?? target.penaltyEntryId;
     const entry = byTarget.get(key);
     if (entry) {
       entry.ids.push(row.id);
