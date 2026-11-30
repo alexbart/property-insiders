@@ -120,6 +120,9 @@ model AuditLog {
 }
 
 model User {
+  receiptsIssued Receipt[]
+  correctionProposals FinancialCorrectionProposal[]
+  correctionDecisions FinancialCorrectionDecision[]
   id                    String       @id @default(cuid())
   supabaseId            String       @unique @map("supabase_id")
   email                 String       @unique
@@ -396,6 +399,7 @@ enum TenantDocumentType {
 }
 
 model Tenant {
+  receipts Receipt[]
   suggestedPayments Payment[] @relation("SuggestedPaymentTenant")
   id                        String              @id @default(cuid())
   reference                 String              @unique
@@ -712,6 +716,7 @@ model RentBillingRunItem {
 }
 
 model Payment {
+  receipt Receipt?
   allocationRequests PaymentAllocationRequest[]
   id String @id @default(cuid())
   reference String @unique
@@ -834,6 +839,7 @@ model FinancialAdjustment {
 }
 
 model Reversal {
+  receiptVoid ReceiptVoid?
   id String @id @default(cuid())
   reference String @unique
   amountMinor BigInt @map("amount_minor")
@@ -897,4 +903,87 @@ model PaymentPerformanceReview {
   recordedAt DateTime @db.Timestamptz(3) @map("recorded_at")
   @@index([rentChargeId, effectiveDate, recordedAt], map: "payment_performance_reviews_charge_cutoff_idx")
   @@map("payment_performance_reviews")
+}
+
+model Receipt {
+  id String @id @default(cuid())
+  number String @unique
+  paymentId String @unique @map("payment_id")
+  tenantId String @map("tenant_id")
+  issuedById String @map("issued_by_id")
+  replacesId String? @unique @map("replaces_id")
+  issueKey String @unique @map("issue_key")
+  fingerprint String
+  issuedAt DateTime @db.Timestamptz(3) @map("issued_at")
+  snapshot Json
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  issuedBy User @relation(fields: [issuedById], references: [id], onDelete: Restrict)
+  replaces Receipt? @relation("ReceiptReplacement", fields: [replacesId], references: [id], onDelete: Restrict)
+  replacement Receipt? @relation("ReceiptReplacement")
+  void ReceiptVoid?
+  @@index([tenantId, issuedAt])
+  @@map("receipts")
+}
+
+model ReceiptVoid {
+  id String @id @default(cuid())
+  receiptId String @unique @map("receipt_id")
+  reversalId String @unique @map("reversal_id")
+  recordedAt DateTime @db.Timestamptz(3) @map("recorded_at")
+  receipt Receipt @relation(fields: [receiptId], references: [id], onDelete: Restrict)
+  reversal Reversal @relation(fields: [reversalId], references: [id], onDelete: Restrict)
+  @@map("receipt_voids")
+}
+
+enum FinancialCorrectionKind {
+  ALLOCATION_REVERSAL
+  PAYMENT_REVERSAL
+  PAYMENT_CORRECTION
+  ADJUSTMENT
+}
+
+enum FinancialCorrectionDisposition {
+  APPROVED
+  REJECTED
+}
+
+model FinancialCorrectionProposal {
+  id String @id @default(cuid())
+  makerId String @map("maker_id")
+  kind FinancialCorrectionKind
+  targetId String @map("target_id")
+  idempotencyKey String @map("idempotency_key")
+  fingerprint String
+  instructions Json
+  preview Json
+  recordedAt DateTime @db.Timestamptz(3) @map("recorded_at")
+  maker User @relation(fields: [makerId], references: [id], onDelete: Restrict)
+  decision FinancialCorrectionDecision?
+  @@unique([makerId, idempotencyKey])
+  @@index([recordedAt, id])
+  @@map("financial_correction_proposals")
+}
+
+model FinancialCorrectionDecision {
+  id String @id @default(cuid())
+  proposalId String @unique @map("proposal_id")
+  checkerId String @map("checker_id")
+  disposition FinancialCorrectionDisposition
+  reason String
+  recordedAt DateTime @db.Timestamptz(3) @map("recorded_at")
+  proposal FinancialCorrectionProposal @relation(fields: [proposalId], references: [id], onDelete: Restrict)
+  checker User @relation(fields: [checkerId], references: [id], onDelete: Restrict)
+  execution FinancialCorrectionExecution?
+  @@map("financial_correction_decisions")
+}
+
+model FinancialCorrectionExecution {
+  id String @id @default(cuid())
+  decisionId String @unique @map("decision_id")
+  result Json
+  effectiveDate DateTime @db.Date @map("effective_date")
+  recordedAt DateTime @db.Timestamptz(3) @map("recorded_at")
+  decision FinancialCorrectionDecision @relation(fields: [decisionId], references: [id], onDelete: Restrict)
+  @@map("financial_correction_executions")
 }

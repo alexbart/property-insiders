@@ -397,6 +397,479 @@ paths:
         '401': { description: Authentication required }
         '403': { description: Access denied }
         '404': { description: Resource missing or outside scope }
+  /finance/receipts:
+    get:
+      operationId: listPaymentReceipts
+      tags:
+        - Finance
+      description: 'Lists receipts for the administrator or the tenant who owns them.'
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        -
+          name: paymentId
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'Paginated receipt snapshots'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - page
+                  - hasMore
+                  - rows
+                properties:
+                  page:
+                    type: integer
+                  hasMore:
+                    type: boolean
+                  rows:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PaymentReceipt'
+        '401':
+          description: 'Authentication required'
+        '403':
+          description: 'Access denied'
+        '404':
+          description: 'Resource unavailable in the authorised scope'
+    post:
+      operationId: issuePaymentReceipt
+      tags:
+        - Finance
+      description: 'Issues one annual receipt for a currently recognised and independently attributed payment.'
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: '^[A-Za-z0-9._-]+$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - paymentId
+                - tenantId
+                - verificationEvidence
+                - verified
+              properties:
+                paymentId:
+                  type: string
+                tenantId:
+                  type: string
+                verificationEvidence:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                verified:
+                  type: boolean
+                  enum:
+                    - true
+      responses:
+        '200':
+          description: 'Previously issued receipt'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - receipt
+                  - replayed
+                properties:
+                  receipt:
+                    $ref: '#/components/schemas/PaymentReceipt'
+                  replayed:
+                    type: boolean
+        '201':
+          description: 'New receipt'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - receipt
+                  - replayed
+                properties:
+                  receipt:
+                    $ref: '#/components/schemas/PaymentReceipt'
+                  replayed:
+                    type: boolean
+        '400':
+          description: 'Invalid or unverified attribution'
+        '401':
+          description: 'Authentication required'
+        '403':
+          description: 'Access denied'
+        '404':
+          description: 'Resource unavailable in the authorised scope'
+        '409':
+          description: 'Ineligible payment or conflicting attribution and retry'
+  '/finance/receipts/{id}':
+    parameters:
+      -
+        name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getPaymentReceipt
+      tags:
+        - Finance
+      description: 'Returns authorised issuance details and void or replacement links.'
+      security:
+        -
+          bearerAuth: []
+      responses:
+        '200':
+          description: 'Receipt snapshot'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentReceipt'
+        '401':
+          description: 'Authentication required'
+        '403':
+          description: 'Access denied'
+        '404':
+          description: 'Resource unavailable in the authorised scope'
+  '/finance/receipts/{id}/pdf':
+    parameters:
+      -
+        name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: downloadPaymentReceiptPdf
+      tags:
+        - Finance
+      description: 'Renders a printable copy from the immutable snapshot with current void status.'
+      security:
+        -
+          bearerAuth: []
+      responses:
+        '200':
+          description: 'Receipt PDF'
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: 'Authentication required'
+        '403':
+          description: 'Access denied'
+        '404':
+          description: 'Resource unavailable in the authorised scope'
+  /finance/corrections:
+    get:
+      operationId: listFinancialCorrections
+      tags:
+        - Finance
+      description: 'Lists restricted administrator proposals with decisions and execution history.'
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        -
+          name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - PENDING
+              - EXECUTED
+              - REJECTED
+              - ALL
+      responses:
+        '200':
+          description: 'Paginated correction queue'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - page
+                  - hasMore
+                  - rows
+                properties:
+                  page:
+                    type: integer
+                  hasMore:
+                    type: boolean
+                  rows:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FinancialCorrectionProposal'
+        '401':
+          description: 'Authentication required'
+        '403':
+          description: 'Access denied'
+        '404':
+          description: 'Resource unavailable in the authorised scope'
+    post:
+      operationId: proposeFinancialCorrection
+      tags:
+        - Finance
+      description: 'Stores an append-only proposal from a matching preview.'
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: '^[A-Za-z0-9._-]+$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - instructions
+                - fingerprint
+              properties:
+                instructions:
+                  $ref: '#/components/schemas/FinancialCorrectionInstructions'
+                fingerprint:
+                  type: string
+                  pattern: '^[0-9a-f]{64}$'
+      responses:
+        '200':
+          description: 'Exact replay'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - proposal
+                  - replayed
+                properties:
+                  proposal:
+                    $ref: '#/components/schemas/FinancialCorrectionProposal'
+                  replayed:
+                    type: boolean
+        '201':
+          description: 'Pending proposal'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - proposal
+                  - replayed
+                properties:
+                  proposal:
+                    $ref: '#/components/schemas/FinancialCorrectionProposal'
+                  replayed:
+                    type: boolean
+        '400':
+          description: 'Invalid instructions'
+        '401':
+          description: 'Authentication required'
+        '403':
+          description: 'Access denied'
+        '404':
+          description: 'Resource unavailable in the authorised scope'
+        '409':
+          description: 'Stale preview or conflicting idempotency key'
+  /finance/corrections/preview:
+    post:
+      operationId: previewFinancialCorrection
+      tags:
+        - Finance
+      description: 'Returns a read-only preview and fingerprint for the authorised maker.'
+      security:
+        -
+          bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FinancialCorrectionInstructions'
+      responses:
+        '200':
+          description: Preview
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - kind
+                  - targetId
+                  - amounts
+                  - fingerprint
+                properties:
+                  kind:
+                    type: string
+                  targetId:
+                    type: string
+                  amounts:
+                    type: object
+                    additionalProperties: true
+                  fingerprint:
+                    type: string
+                    pattern: '^[0-9a-f]{64}$'
+        '400':
+          description: 'Invalid instructions or provider evidence'
+        '401':
+          description: 'Authentication required'
+        '403':
+          description: 'Access denied'
+        '404':
+          description: 'Resource unavailable in the authorised scope'
+        '409':
+          description: 'Financial state disallows the requested correction'
+  '/finance/corrections/{id}':
+    parameters:
+      -
+        name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getFinancialCorrection
+      tags:
+        - Finance
+      description: 'Returns the restricted proposal and its recorded decision or execution.'
+      security:
+        -
+          bearerAuth: []
+      responses:
+        '200':
+          description: 'Correction proposal'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinancialCorrectionProposal'
+        '401':
+          description: 'Authentication required'
+        '403':
+          description: 'Access denied'
+        '404':
+          description: 'Resource unavailable in the authorised scope'
+  '/finance/corrections/{id}/decision':
+    parameters:
+      -
+        name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: decideFinancialCorrection
+      tags:
+        - Finance
+      description: 'An independent checker records a verified decision. Approval and any resulting ledger entries commit atomically.'
+      security:
+        -
+          bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - disposition
+                - reason
+                - fingerprint
+                - verified
+              properties:
+                disposition:
+                  type: string
+                  enum:
+                    - APPROVED
+                    - REJECTED
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+                fingerprint:
+                  type: string
+                  pattern: '^[0-9a-f]{64}$'
+                verified:
+                  type: boolean
+                  enum:
+                    - true
+      responses:
+        '200':
+          description: 'Exact replay'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - proposal
+                  - replayed
+                properties:
+                  proposal:
+                    $ref: '#/components/schemas/FinancialCorrectionProposal'
+                  replayed:
+                    type: boolean
+        '201':
+          description: 'Decision recorded'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - proposal
+                  - replayed
+                properties:
+                  proposal:
+                    $ref: '#/components/schemas/FinancialCorrectionProposal'
+                  replayed:
+                    type: boolean
+        '400':
+          description: 'Decision not explicitly verified'
+        '401':
+          description: 'Authentication required'
+        '403':
+          description: 'Access denied'
+        '404':
+          description: 'Resource unavailable in the authorised scope'
+        '409':
+          description: 'Stale proposal or conflicting decision'
   /finance/penalties/charges:
     get:
       operationId: listPenaltyCharges
@@ -4009,6 +4482,194 @@ components:
       type: http
       scheme: bearer
   schemas:
+    PaymentReceipt:
+      type: object
+      required:
+        - id
+        - number
+        - status
+        - paymentReference
+        - amount
+        - unallocated
+        - issuedAt
+      properties:
+        id:
+          type: string
+        number:
+          type: string
+          pattern: '^RCT-[0-9]{4}-[0-9]{6}$'
+        status:
+          type: string
+          enum:
+            - ISSUED
+            - VOID
+        legalIssuer:
+          type: string
+        paymentId:
+          type: string
+        paymentReference:
+          type: string
+        paymentMethod:
+          type: string
+        tenantId:
+          type: string
+        tenantReference:
+          type: string
+        tenantName:
+          type: string
+        currency:
+          type: string
+          enum:
+            - KES
+        amount:
+          type: string
+          description: 'Exact decimal KES amount'
+        allocatedToRent:
+          type: string
+          description: 'Exact decimal KES amount'
+        allocatedToPenalties:
+          type: string
+          description: 'Exact decimal KES amount'
+        unallocated:
+          type: string
+          description: 'Exact decimal KES amount'
+        transactionReference:
+          type: string
+          nullable: true
+        transactionAt:
+          type: string
+          format: date-time
+        confirmedAt:
+          type: string
+          format: date-time
+        issuedAt:
+          type: string
+          format: date-time
+        replacesNumber:
+          type: string
+          nullable: true
+        replacement:
+          type: object
+          nullable: true
+        void:
+          type: object
+          nullable: true
+        verificationEvidence:
+          type: string
+          minLength: 1
+          maxLength: 120
+        issuedById:
+          type: string
+    FinancialCorrectionInstructions:
+      type: object
+      required:
+        - kind
+        - targetId
+        - reason
+        - evidenceReference
+      properties:
+        kind:
+          type: string
+          enum:
+            - ALLOCATION_REVERSAL
+            - PAYMENT_REVERSAL
+            - PAYMENT_CORRECTION
+            - ADJUSTMENT
+        targetId:
+          type: string
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        evidenceReference:
+          type: string
+          minLength: 1
+          maxLength: 120
+        reversalKind:
+          type: string
+          enum:
+            - INTERNAL
+            - EXTERNAL_REVERSAL
+            - REFUND
+        external:
+          type: object
+          required:
+            - transactionCode
+            - amount
+            - occurredAt
+          properties:
+            transactionCode:
+              type: string
+            amount:
+              type: string
+              description: 'Exact decimal KES amount'
+            occurredAt:
+              type: string
+              format: date-time
+        transactionCode:
+          type: string
+        transactionAt:
+          type: string
+          format: date-time
+        amount:
+          type: string
+          description: 'Exact decimal KES amount'
+        targetType:
+          type: string
+          enum:
+            - RENT
+            - PENALTY
+        direction:
+          type: string
+          enum:
+            - DEBIT
+            - CREDIT
+        correctsId:
+          type: string
+      description: 'Include fields for the selected kind. Provider reversals and full refunds require separate evidence of the completed provider event and its full amount.'
+      additionalProperties: false
+    FinancialCorrectionProposal:
+      type: object
+      required:
+        - id
+        - makerId
+        - kind
+        - targetId
+        - fingerprint
+        - instructions
+        - preview
+        - recordedAt
+        - status
+        - decision
+      properties:
+        id:
+          type: string
+        makerId:
+          type: string
+        kind:
+          type: string
+        targetId:
+          type: string
+        fingerprint:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        instructions:
+          $ref: '#/components/schemas/FinancialCorrectionInstructions'
+        preview:
+          type: object
+        recordedAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+            - PENDING
+            - REJECTED
+            - APPROVED
+            - EXECUTED
+        decision:
+          type: object
+          nullable: true
     PenaltyAssessmentPreview:
       type: object
       required: [rentChargeId, accrualDate, recordedThrough, dueDate, graceEnd, rate, principal, roundedDailyAssessment, originalRent, grossAssessed, capHeadroom, proposedPenalty, status, warnings, policyVersion, fingerprint, postingEnabled]

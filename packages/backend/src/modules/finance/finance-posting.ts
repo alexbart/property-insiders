@@ -12,8 +12,8 @@ import {
 } from '@middleware/error-handler';
 import { entryAmount, moneyString } from './money';
 
-type Tx = Prisma.TransactionClient;
-type Actor = {
+export type Tx = Prisma.TransactionClient;
+export type Actor = {
   id: string;
   requestId: string;
   ip?: string;
@@ -30,11 +30,11 @@ export class RentOverlapError extends ConflictError {
     super('A posted rent period already overlaps these dates');
   }
 }
-type Clock = { recordedAt: Date; effectiveDate: Date };
-type Target =
+export type Clock = { recordedAt: Date; effectiveDate: Date };
+export type Target =
   | { rentChargeId: string; penaltyEntryId?: never }
   | { penaltyEntryId: string; rentChargeId?: never };
-type Capture = {
+export type Capture = {
   method: PaymentMethod;
   code?: string;
   amountMinor: bigint;
@@ -47,7 +47,7 @@ type Capture = {
   suggestedTenantId?: string;
   suggestedLeaseId?: string;
 };
-type PaymentReversal =
+export type PaymentReversal =
   | { kind: 'INTERNAL' }
   | { kind: 'EXTERNAL_REVERSAL' | 'REFUND'; evidenceCode: string };
 
@@ -757,54 +757,69 @@ export async function adjust(
   },
   actor: Actor,
 ) {
+  return transact((tx, clock) =>
+    adjustInTransaction(tx, clock, target, input, actor),
+  );
+}
+
+export async function adjustInTransaction(
+  tx: Tx,
+  clock: Clock,
+  target: Target,
+  input: {
+    direction: 'DEBIT' | 'CREDIT';
+    amountMinor: bigint;
+    reason: string;
+    correctsId?: string;
+  },
+  actor: Actor,
+  revalidate?: () => Promise<void>,
+) {
   const reason = requiredReason(input.reason);
   entryAmount(input.amountMinor);
-  return transact(async (tx, clock) => {
-    await lockTargets(tx, [target]);
-    if (input.correctsId) {
-      const prior = await tx.financialAdjustment.findUnique({
-        where: { id: input.correctsId },
-      });
-      if (!prior) throw new NotFoundError('Adjustment', input.correctsId);
-      if (
-        prior.rentChargeId !== (target.rentChargeId ?? null) ||
-        prior.penaltyEntryId !== (target.penaltyEntryId ?? null) ||
-        prior.direction === input.direction ||
-        prior.amountMinor !== input.amountMinor
-      )
-        conflict(
-          'The counter-adjustment must exactly oppose the original entry',
-        );
-    }
-    const balance = await outstanding(tx, target);
-    if (input.direction === 'CREDIT' && input.amountMinor > balance)
-      conflict('Reverse excess allocations before posting this credit');
-    const row = await tx.financialAdjustment.create({
-      data: {
-        ...(await fields(tx, clock, actor, 'ADJ')),
-        ...target,
-        direction: input.direction,
-        amountMinor: input.amountMinor,
-        reason,
-        ...(input.correctsId ? { correctsId: input.correctsId } : {}),
-      },
+  await lockTargets(tx, [target]);
+  await revalidate?.();
+  if (input.correctsId) {
+    const prior = await tx.financialAdjustment.findUnique({
+      where: { id: input.correctsId },
     });
-    await audited(
-      tx,
-      actor,
-      'FinancialAdjustment',
-      row,
-      'FINANCIAL_ADJUSTMENT_POSTED',
-      {
-        targetId: keyFor(target),
-        direction: row.direction,
-        amount: moneyString(row.amountMinor),
-        reason,
-      },
-      { outstanding: moneyString(balance) },
-    );
-    return row;
+    if (!prior) throw new NotFoundError('Adjustment', input.correctsId);
+    if (
+      prior.rentChargeId !== (target.rentChargeId ?? null) ||
+      prior.penaltyEntryId !== (target.penaltyEntryId ?? null) ||
+      prior.direction === input.direction ||
+      prior.amountMinor !== input.amountMinor
+    )
+      conflict('The counter-adjustment must exactly oppose the original entry');
+  }
+  const balance = await outstanding(tx, target);
+  if (input.direction === 'CREDIT' && input.amountMinor > balance)
+    conflict('Reverse excess allocations before posting this credit');
+  const row = await tx.financialAdjustment.create({
+    data: {
+      ...(await fields(tx, clock, actor, 'ADJ')),
+      ...target,
+      direction: input.direction,
+      amountMinor: input.amountMinor,
+      reason,
+      ...(input.correctsId ? { correctsId: input.correctsId } : {}),
+    },
   });
+  await audited(
+    tx,
+    actor,
+    'FinancialAdjustment',
+    row,
+    'FINANCIAL_ADJUSTMENT_POSTED',
+    {
+      targetId: keyFor(target),
+      direction: row.direction,
+      amount: moneyString(row.amountMinor),
+      reason,
+    },
+    { outstanding: moneyString(balance) },
+  );
+  return row;
 }
 
 async function counterAllocation(
@@ -846,14 +861,26 @@ export async function reverseAllocation(
   reason: string,
   actor: Actor,
 ) {
+  return transact((tx, clock) =>
+    reverseAllocationInTransaction(tx, clock, id, reason, actor),
+  );
+}
+
+export async function reverseAllocationInTransaction(
+  tx: Tx,
+  clock: Clock,
+  id: string,
+  reason: string,
+  actor: Actor,
+  revalidate?: () => Promise<void>,
+) {
   const note = requiredReason(reason);
-  return transact(async (tx, clock) => {
-    const row = await tx.paymentAllocation.findUnique({ where: { id } });
-    if (!row) throw new NotFoundError('Allocation', id);
-    await lockPayment(tx, row.paymentId);
-    await lockTargets(tx, [targetOf(row)]);
-    return counterAllocation(tx, clock, actor, row, note);
-  });
+  const row = await tx.paymentAllocation.findUnique({ where: { id } });
+  if (!row) throw new NotFoundError('Allocation', id);
+  await lockPayment(tx, row.paymentId);
+  await lockTargets(tx, [targetOf(row)]);
+  await revalidate?.();
+  return counterAllocation(tx, clock, actor, row, note);
 }
 
 async function counterPayment(
@@ -864,6 +891,7 @@ async function counterPayment(
   reason: string,
   kind: PaymentReversal['kind'],
   externalEvidenceId?: string,
+  revalidate?: () => Promise<void>,
 ) {
   const prior = await tx.reversal.findUnique({
     where: { paymentId: payment.id },
@@ -883,6 +911,7 @@ async function counterPayment(
     orderBy: { id: 'asc' },
   });
   await lockTargets(tx, allocations.map(targetOf));
+  await revalidate?.();
   const reversal = await tx.reversal.create({
     data: {
       ...(await fields(tx, clock, actor, 'REV')),
@@ -913,6 +942,31 @@ async function counterPayment(
     },
     { status: 'CONFIRMED' },
   );
+  const receipt = await tx.receipt.findUnique({
+    where: { paymentId: payment.id },
+  });
+  if (receipt) {
+    const voidEvent = await tx.receiptVoid.create({
+      data: {
+        receiptId: receipt.id,
+        reversalId: reversal.id,
+        recordedAt: clock.recordedAt,
+      },
+    });
+    await auditService.logInTransaction(tx, {
+      requestId: actor.requestId,
+      userId: actor.id,
+      actorType: ActorType.USER,
+      action: 'RECEIPT_VOIDED',
+      entity: 'Receipt',
+      entityId: receipt.id,
+      newValues: {
+        number: receipt.number,
+        reversalReference: reversal.reference,
+        voidId: voidEvent.id,
+      },
+    });
+  }
   return reversal;
 }
 
@@ -922,43 +976,56 @@ export async function reversePayment(
   actor: Actor,
   evidence: PaymentReversal = { kind: 'INTERNAL' },
 ) {
+  return transact((tx, clock) =>
+    reversePaymentInTransaction(tx, clock, id, reason, actor, evidence),
+  );
+}
+
+export async function reversePaymentInTransaction(
+  tx: Tx,
+  clock: Clock,
+  id: string,
+  reason: string,
+  actor: Actor,
+  evidence: PaymentReversal,
+  revalidate?: () => Promise<void>,
+) {
   const note = requiredReason(reason);
-  return transact(async (tx, clock) => {
-    const payment = await findPayment(tx, id);
-    const external =
-      evidence.kind === 'INTERNAL'
-        ? null
-        : await identity(tx, clock, evidence.evidenceCode);
-    if (
-      external &&
-      (payment.method !== 'MPESA' ||
-        external.id === payment.externalTransactionId)
-    )
-      conflict('Use separate verified M-Pesa evidence');
-    for (const item of [payment.externalTransactionId, external?.id]
-      .filter((x): x is string => Boolean(x))
-      .sort())
-      await lockIdentity(tx, item);
-    if (
-      external &&
-      (external.quarantinedAt ||
-        (await tx.payment.findFirst({
-          where: { externalTransactionId: external.id },
-          select: { id: true },
-        })))
-    ) {
-      conflict('Evidence is already recorded as a payment or quarantined');
-    }
-    return counterPayment(
-      tx,
-      clock,
-      actor,
-      await lockPayment(tx, id),
-      note,
-      evidence.kind,
-      external?.id,
-    );
-  });
+  const payment = await findPayment(tx, id);
+  const external =
+    evidence.kind === 'INTERNAL'
+      ? null
+      : await identity(tx, clock, evidence.evidenceCode);
+  if (
+    external &&
+    (payment.method !== 'MPESA' ||
+      external.id === payment.externalTransactionId)
+  )
+    conflict('Use separate verified M-Pesa evidence');
+  for (const item of [payment.externalTransactionId, external?.id]
+    .filter((x): x is string => Boolean(x))
+    .sort())
+    await lockIdentity(tx, item);
+  if (
+    external &&
+    (external.quarantinedAt ||
+      (await tx.payment.findFirst({
+        where: { externalTransactionId: external.id },
+        select: { id: true },
+      })))
+  ) {
+    conflict('Evidence is already recorded as a payment or quarantined');
+  }
+  return counterPayment(
+    tx,
+    clock,
+    actor,
+    await lockPayment(tx, id),
+    note,
+    evidence.kind,
+    external?.id,
+    revalidate,
+  );
 }
 
 export async function correctCapture(
@@ -968,111 +1035,134 @@ export async function correctCapture(
   actor: Actor,
   pendingOnlyKey?: string,
 ) {
+  return transact((tx, clock) =>
+    correctCaptureInTransaction(
+      tx,
+      clock,
+      id,
+      corrected,
+      reason,
+      actor,
+      pendingOnlyKey,
+    ),
+  );
+}
+
+export async function correctCaptureInTransaction(
+  tx: Tx,
+  clock: Clock,
+  id: string,
+  corrected: Capture,
+  reason: string,
+  actor: Actor,
+  pendingOnlyKey?: string,
+  revalidate?: () => Promise<void>,
+) {
   const note = requiredReason(reason);
-  return transact(async (tx, clock) => {
-    validateCapture(corrected, clock);
-    const scope = `mpesa-replacement:${actor.id}`;
-    const fingerprint = captureFingerprint(corrected, [id, note]);
-    if (pendingOnlyKey !== undefined) {
-      const replay = await replayCapture(
-        tx,
-        scope,
-        pendingOnlyKey,
-        fingerprint,
-      );
-      if (replay) return replay;
-    }
-    const prior = await findPayment(tx, id);
-    if (prior.method !== corrected.method)
-      conflict('A correction must retain the payment method');
-    const external = corrected.code
-      ? await identity(tx, clock, corrected.code)
-      : null;
-    const correctedId = external?.id ?? null;
-    const identities = [
-      ...new Set(
-        [prior.externalTransactionId, correctedId].filter(
-          (x): x is string => x !== null,
-        ),
+  validateCapture(corrected, clock);
+  const scope = `mpesa-replacement:${actor.id}`;
+  const fingerprint = captureFingerprint(corrected, [id, note]);
+  if (pendingOnlyKey !== undefined) {
+    const replay = await replayCapture(tx, scope, pendingOnlyKey, fingerprint);
+    if (replay) return replay;
+  }
+  const prior = await findPayment(tx, id);
+  if (prior.method !== corrected.method)
+    conflict('A correction must retain the payment method');
+  const external = corrected.code
+    ? await identity(tx, clock, corrected.code)
+    : null;
+  const correctedId = external?.id ?? null;
+  const identities = [
+    ...new Set(
+      [prior.externalTransactionId, correctedId].filter(
+        (x): x is string => x !== null,
       ),
-    ].sort();
-    for (const item of identities) await lockIdentity(tx, item);
-    const original = await lockPayment(tx, id);
-    if (
-      pendingOnlyKey !== undefined &&
-      !['PENDING_CONFIRMATION', 'REJECTED'].includes(original.status)
-    )
-      conflict('Only pending or rejected captures can be replaced here');
-    if (
-      await tx.payment.findUnique({
-        where: { replacesPaymentId: id },
+    ),
+  ].sort();
+  for (const item of identities) await lockIdentity(tx, item);
+  const original = await lockPayment(tx, id);
+  if (
+    pendingOnlyKey !== undefined &&
+    !['PENDING_CONFIRMATION', 'REJECTED'].includes(original.status)
+  )
+    conflict('Only pending or rejected captures can be replaced here');
+  if (
+    await tx.payment.findUnique({
+      where: { replacesPaymentId: id },
+      select: { id: true },
+    })
+  )
+    conflict('Payment capture already has a replacement');
+  if (
+    external &&
+    (external.quarantinedAt ||
+      (await tx.reversal.findUnique({
+        where: { externalEvidenceId: external.id },
         select: { id: true },
-      })
-    )
-      conflict('Payment capture already has a replacement');
-    if (
-      external &&
-      (external.quarantinedAt ||
-        (await tx.reversal.findUnique({
-          where: { externalEvidenceId: external.id },
+      })) ||
+      (correctedId !== original.externalTransactionId &&
+        (await tx.payment.findFirst({
+          where: { externalTransactionId: external.id },
           select: { id: true },
-        })) ||
-        (correctedId !== original.externalTransactionId &&
-          (await tx.payment.findFirst({
-            where: { externalTransactionId: external.id },
-            select: { id: true },
-          }))))
-    ) {
-      conflict(
-        'The corrected external identity is already used or quarantined',
-      );
-    }
-    if (original.status === 'CONFIRMED')
-      await counterPayment(tx, clock, actor, original, note, 'INTERNAL');
-    else if (original.status === 'PENDING_CONFIRMATION')
-      await tx.payment.update({
-        where: { id },
-        data: { status: 'SUPERSEDED' },
-      });
-    else if (original.status !== 'REJECTED')
-      conflict('The original capture cannot be replaced');
-    if (
-      original.externalTransactionId &&
-      original.externalTransactionId !== correctedId
-    ) {
-      await tx.externalPaymentTransaction.update({
-        where: { id: original.externalTransactionId },
-        data: { quarantinedAt: clock.recordedAt },
-      });
-    }
-    const replacement = await insertCapture(
+        }))))
+  ) {
+    conflict('The corrected external identity is already used or quarantined');
+  }
+  if (original.status === 'CONFIRMED')
+    await counterPayment(
       tx,
       clock,
       actor,
-      corrected,
-      correctedId,
-      id,
+      original,
+      note,
+      'INTERNAL',
+      undefined,
+      revalidate,
     );
-    await audited(
-      tx,
-      actor,
-      'Payment',
-      replacement,
-      'PAYMENT_CAPTURE_CORRECTED',
-      { originalReference: original.reference, reason: note },
-    );
-    if (pendingOnlyKey !== undefined)
-      await tx.financialCaptureKey.create({
-        data: {
-          scope,
-          key: pendingOnlyKey,
-          fingerprint,
-          paymentId: replacement.id,
-          recordedAt: clock.recordedAt,
-        },
-      });
-    return original.status === 'CONFIRMED'
-      ? recognize(tx, clock, actor, replacement)
-      : replacement;
-  });
+  else if (original.status === 'PENDING_CONFIRMATION')
+    await tx.payment.update({
+      where: { id },
+      data: { status: 'SUPERSEDED' },
+    });
+  else if (original.status !== 'REJECTED')
+    conflict('The original capture cannot be replaced');
+  if (
+    original.externalTransactionId &&
+    original.externalTransactionId !== correctedId
+  ) {
+    await tx.externalPaymentTransaction.update({
+      where: { id: original.externalTransactionId },
+      data: { quarantinedAt: clock.recordedAt },
+    });
+  }
+  const replacement = await insertCapture(
+    tx,
+    clock,
+    actor,
+    corrected,
+    correctedId,
+    id,
+  );
+  await audited(
+    tx,
+    actor,
+    'Payment',
+    replacement,
+    'PAYMENT_CAPTURE_CORRECTED',
+    { originalReference: original.reference, reason: note },
+  );
+  if (pendingOnlyKey !== undefined)
+    await tx.financialCaptureKey.create({
+      data: {
+        scope,
+        key: pendingOnlyKey,
+        fingerprint,
+        paymentId: replacement.id,
+        recordedAt: clock.recordedAt,
+      },
+    });
+  return original.status === 'CONFIRMED'
+    ? recognize(tx, clock, actor, replacement)
+    : replacement;
 }

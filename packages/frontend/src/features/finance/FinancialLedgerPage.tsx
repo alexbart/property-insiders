@@ -25,7 +25,13 @@ type Entry = {
   unallocated?: string;
   adjusted?: string;
   settlement?: string;
-  relatedAllocations?: Array<{ reference: string; amount: string; effectiveDate: string; reversed: boolean }>;
+  receiptNumber?: string;
+  receiptStatus?: string;
+  replacementPaymentReference?: string;
+  originalPaymentReference?: string;
+  correctsAdjustmentId?: string;
+  reversalKind?: string;
+  relatedAllocations?: Array<{ id?: string; reference: string; amount: string; effectiveDate: string; reversed: boolean }>;
   method?: string;
   direction?: string;
   leaseId?: string | null;
@@ -156,6 +162,8 @@ export function FinancialLedgerPage() {
   return (
     <section className="space-y-5">
       <h1 className="text-2xl font-semibold">Financial ledger</h1>
+      {hasPermission('finance:receipt_read') && <Link className="mr-4 underline" to="/finance/receipts">Payment receipts</Link>}
+      {hasPermission('finance:evidence_read') && <Link className="mr-4 underline" to="/finance/corrections">Financial corrections</Link>}
       {hasPermission('finance:penalty_preview') && <Link className="mr-4 underline" to="/finance/penalties">Penalty management</Link>}
       {hasPermission('finance:arrears_read') && <Link className="mr-4 underline" to="/finance/arrears">Arrears and balances</Link>}
       {hasPermission('finance:payment_read') && <Link className="mr-4 underline" to="/finance/mpesa">M-Pesa payments</Link>}
@@ -364,7 +372,7 @@ export function FinancialLedgerPage() {
             <dl className="space-y-1">
               <dt>Reference</dt>
               <dd>{entryDetail.reference}</dd>
-              {view === 'payments' &&
+              {entryDetail.type === 'PAYMENT' &&
               entryDetail.originalAmount !== undefined ? (
                 <>
                   <dt>Original payment</dt>
@@ -383,6 +391,23 @@ export function FinancialLedgerPage() {
                   </dt>
                   <dd>KES {entryDetail.amount}</dd>
                 </>
+              )}
+              {entryDetail.receiptNumber && (
+                <div><dt>Receipt</dt><dd><Link className="underline" to={'/finance/receipts?paymentId=' + entryDetail.id}>{entryDetail.receiptNumber} · {entryDetail.receiptStatus}</Link></dd></div>
+              )}
+              {entryDetail.replacementPaymentReference && <div><dt>Replacement payment</dt><dd>{entryDetail.replacementPaymentReference}</dd></div>}
+              {entryDetail.originalPaymentReference && <div><dt>Original payment</dt><dd>{entryDetail.originalPaymentReference}</dd></div>}
+              {entryDetail.reversalKind && <div><dt>Reversal type</dt><dd>{entryDetail.reversalKind.replace(/_/g, ' ')}</dd></div>}
+              {entryDetail.correctsAdjustmentId && <div><dt>Corrects adjustment</dt><dd>{entryDetail.correctsAdjustmentId}</dd></div>}
+              {entryDetail.type === 'PAYMENT' && entryDetail.status === 'CONFIRMED' && entryDetail.netRecognisedAmount !== '0.00' && (
+                <div className="flex flex-wrap gap-3">
+                  {hasPermission('finance:receipt_issue') && !entryDetail.receiptNumber && <Link className="underline" to={'/finance/receipts?issue=true&paymentId=' + entryDetail.id}>Issue receipt</Link>}
+                  {hasPermission('finance:reversal_propose') && <Link className="underline" to={'/finance/corrections?kind=PAYMENT_REVERSAL&targetId=' + entryDetail.id}>Propose reversal or refund</Link>}
+                  {hasPermission('finance:correction_propose') && <Link className="underline" to={'/finance/corrections?kind=PAYMENT_CORRECTION&targetId=' + entryDetail.id}>Propose replacement</Link>}
+                </div>
+              )}
+              {(entryDetail.type === 'RENT_CHARGE' || entryDetail.type === 'PENALTY') && hasPermission('finance:adjustment_propose') && (
+                <Link className="underline" to={'/finance/corrections?kind=ADJUSTMENT&targetType=' + (entryDetail.type === 'PENALTY' ? 'PENALTY' : 'RENT') + '&targetId=' + entryDetail.id}>Propose adjustment</Link>
               )}
               {entryDetail.method && (
                 <>
@@ -411,6 +436,9 @@ export function FinancialLedgerPage() {
                 <dt>Recent allocations</dt>
                 <dd><ul>{entryDetail.relatedAllocations.map((row) => <li key={row.reference}>
                   {row.reference} · KES {row.amount} · {row.effectiveDate}{row.reversed ? ' · Reversed' : ''}
+                  {row.id && !row.reversed && hasPermission('finance:reversal_propose') && (
+                    <Link className="ml-2 underline" to={'/finance/corrections?kind=ALLOCATION_REVERSAL&targetId=' + row.id}>Propose allocation reversal</Link>
+                  )}
                 </li>)}</ul></dd>
               </>}
             </dl>

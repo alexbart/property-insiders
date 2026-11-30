@@ -21,6 +21,7 @@ import { mpesaRouter } from './modules/finance/mpesa-routes';
 import { allocationRouter } from './modules/finance/allocation-routes';
 import { billingRouter } from './modules/finance/billing-routes';
 import { penaltyRouter } from './modules/finance/penalty-routes';
+import { financialDocumentsRouter } from './modules/finance/financial-documents-routes';
 import { landlordRouter } from './modules/landlords/landlord-routes';
 import { propertyRouter } from './modules/properties/property-routes';
 import { buildingRouter } from './modules/buildings/building-routes';
@@ -82,6 +83,7 @@ export function createApp(): express.Application {
   api.use(allocationRouter);
   api.use(billingRouter);
   api.use(penaltyRouter);
+  api.use(financialDocumentsRouter);
   api.use('/tenants', tenantRouter);
   api.use('/leases', leaseRouter);
 
