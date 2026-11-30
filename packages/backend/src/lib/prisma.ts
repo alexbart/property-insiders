@@ -32,11 +32,6 @@ export async function disconnectPrisma(): Promise<void> {
   await prisma.$disconnect();
 }
 
-export async function checkDatabaseConnection(): Promise<boolean> {
-  try {
-    await prisma.$queryRaw`SELECT 1`;
-    return true;
-  } catch {
-    return false;
-  }
+export async function checkDatabaseConnection(): Promise<void> {
+  await prisma.$queryRaw`SELECT 1`;
 }

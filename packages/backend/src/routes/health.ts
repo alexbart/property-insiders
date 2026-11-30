@@ -19,27 +19,31 @@ router.get('/ready', async (req: Request, res: Response) => {
   const startTime = Date.now();
 
   try {
-    const dbConnected = await checkDatabaseConnection();
+    await checkDatabaseConnection();
     const dbLatency = Date.now() - startTime;
 
     const checks: Record<string, { status: string; latency: string }> = {
       database: {
-        status: dbConnected ? 'ok' : 'degraded',
+        status: 'ok',
         latency: `${dbLatency}ms`,
       },
     };
 
-    const allHealthy = dbConnected;
-
     logger.info({ requestId, checks }, 'Readiness check');
 
-    res.status(allHealthy ? 200 : 503).json({
-      status: allHealthy ? 'ok' : 'degraded',
+    res.json({
+      status: 'ok',
       checks,
       timestamp: new Date().toISOString(),
     });
   } catch (error: unknown) {
-    logger.error({ requestId, error }, 'Readiness check failed');
+    // Keep connection strings, credentials and database messages out of readiness logs.
+    const cause = error as { errorCode?: unknown; code?: unknown; meta?: { code?: unknown } } | null;
+    const candidates = [cause?.meta?.code, cause?.errorCode, cause?.code];
+    const databaseCode = candidates.find((code): code is string =>
+      typeof code === 'string' && /^(?:P[0-9]{4}|[0-9]{2}[0-9A-Z]{3})$/.test(code),
+    ) ?? 'UNKNOWN';
+    logger.error({ requestId, stage: 'database_connection', databaseCode }, 'Readiness check failed');
     res.status(503).json({
       status: 'degraded',
       checks: {

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
+import { logger } from '../src/middleware/logger';
 import { prisma, runtimeDatabaseUrl } from '../src/lib/prisma';
 
 const auth = vi.hoisted(() => ({
@@ -64,4 +65,21 @@ it('configures Prisma for the Supabase transaction pooler only', () => {
   const local = 'postgresql://localhost:55433/property_insiders';
   expect(runtimeDatabaseUrl(session)).toBe(session);
   expect(runtimeDatabaseUrl(local)).toBe(local);
+});
+
+it('records a safe database code when readiness fails', async () => {
+  const query = vi.spyOn(prisma, '$queryRaw').mockRejectedValueOnce({ code: 'P2010', meta: { code: '42P05' }, message: 'sensitive fixture' });
+  const log = vi.spyOn(logger, 'error');
+  try {
+    const response = await request(createApp()).get('/v1/api/health/ready').expect(503);
+    expect(log).toHaveBeenCalledWith({
+      requestId: response.headers['x-request-id'],
+      stage: 'database_connection',
+      databaseCode: '42P05',
+    }, 'Readiness check failed');
+    expect(response.text).not.toContain('sensitive fixture');
+  } finally {
+    query.mockRestore();
+    log.mockRestore();
+  }
 });
