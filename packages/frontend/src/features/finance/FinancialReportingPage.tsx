@@ -24,8 +24,11 @@ const labels: Record<string, string> = {
   unallocatedFunds: 'Unallocated confirmed funds',
   outstandingRent: 'Outstanding rent principal',
   overdueRent: 'Signed overdue rent principal',
-  validOverdueRent:
-    'Positive overdue rent free of flagged balance or attribution issues',
+  validOverdueRent: 'Valid overdue rent principal',
+  excludedRentOutstanding:
+    'Signed rent outstanding excluded by arrears integrity rules',
+  excludedOverdueRent:
+    'Signed overdue rent excluded by arrears integrity rules',
   exceptionUnallocatedFunds:
     'Signed unallocated amount on payments with exceptions',
   recognisedReplacementReceipts: 'Net receipts from replacement payments',

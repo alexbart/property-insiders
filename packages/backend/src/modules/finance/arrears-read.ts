@@ -45,7 +45,7 @@ export function fullPortfolio(scope: FinancialScope, q: Filters) {
   return organisationWide(scope) && !Object.values(q).some(Boolean);
 }
 
-function projection(scope: FinancialScope, cutoff: ReportCutoff, q: Filters) {
+function projection(scope: FinancialScope, cutoff: Cutoff, q: Filters) {
   const search = q.search?.replace(/[\\%_]/g, '\\$&');
   const recorded = cutoff.recordedThrough.toISOString();
   return Prisma.sql`
@@ -107,10 +107,29 @@ function projection(scope: FinancialScope, cutoff: ReportCutoff, q: Filters) {
         ${q.buildingId ? Prisma.sql`AND "buildingId"=${q.buildingId}` : Prisma.empty}
         ${q.unitId ? Prisma.sql`AND "unitId"=${q.unitId}` : Prisma.empty}
         ${q.bucket ? Prisma.sql`AND bucket=${q.bucket}` : Prisma.empty}
-        ${search ? Prisma.sql`AND (reference ILIKE ${'%' + search + '%'}
+        ${
+          search
+            ? Prisma.sql`AND (reference ILIKE ${'%' + search + '%'}
           OR "leaseReference" ILIKE ${'%' + search + '%'} OR "tenantReference" ILIKE ${'%' + search + '%'}
-          OR "tenantName" ILIKE ${'%' + search + '%'})` : Prisma.empty}
+          OR "tenantName" ILIKE ${'%' + search + '%'})`
+            : Prisma.empty
+        }
     )`;
+}
+
+const validOverdue = Prisma.sql`coalesce(sum(outstanding) FILTER (WHERE valid AND days>0),0)::text`;
+const excludedOutstanding = Prisma.sql`coalesce(sum(outstanding) FILTER (WHERE NOT valid),0)::text`;
+
+export function arrearsDashboardTotals(cutoff: Cutoff, filters: Filters) {
+  return Prisma.sql`
+    ${projection({}, cutoff, filters)}
+    SELECT jsonb_build_object(
+      'validOverdueRent', ${validOverdue},
+      'excludedRentOutstanding', ${excludedOutstanding},
+      'excludedOverdueRent', coalesce(sum(outstanding) FILTER (WHERE NOT valid AND days>0),0)::text
+    ) AS amounts
+    FROM report
+  `;
 }
 
 const totals = Prisma.sql`
@@ -119,9 +138,9 @@ const totals = Prisma.sql`
   coalesce(sum(applied),0)::text AS "allocatedRent",
   coalesce(sum(outstanding),0)::text AS "rawOutstanding",
   coalesce(sum(outstanding) FILTER (WHERE valid),0)::text AS "validOutstanding",
-  coalesce(sum(outstanding) FILTER (WHERE valid AND days>0),0)::text AS "validOverdue",
+  ${validOverdue} AS "validOverdue",
   coalesce(sum(outstanding) FILTER (WHERE valid AND days<=0),0)::text AS "notYetDue",
-  coalesce(sum(outstanding) FILTER (WHERE NOT valid),0)::text AS "excludedOutstanding",
+  ${excludedOutstanding} AS "excludedOutstanding",
   coalesce(sum("penaltyOutstanding"),0)::text AS "penaltyOutstanding",
   count(*)::int AS "chargeCount", count(*) FILTER (WHERE NOT valid)::int AS "excludedCount",
   count(*) FILTER (WHERE valid AND days>0 AND outstanding>0)::int AS "overdueChargeCount",
