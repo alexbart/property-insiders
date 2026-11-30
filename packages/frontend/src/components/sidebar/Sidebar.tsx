@@ -1,3 +1,4 @@
+import { LandlordActivityLink } from '@/features/finance/LandlordActivityPage';
 import { NavLink, useLocation } from 'react-router-dom';
 import { twMerge } from 'tailwind-merge';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -117,6 +118,7 @@ export function Sidebar({ isOpen, onClose, onToggleCollapse, collapsed = false }
 
         {/* Navigation */}
         <nav className="flex-1 py-4 overflow-y-auto" aria-label="Main">
+          <LandlordActivityLink />
           {filteredSections.map((section) => (
             <div key={section.label} className="px-3">
               {!collapsed && (

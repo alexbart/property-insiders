@@ -55,6 +55,8 @@ function projection(
   scope: FinancialScope,
   cutoff: Cutoff & { attributionMode?: AttributionMode | undefined },
   q: Filters,
+  rentFilter = Prisma.empty,
+  activityStart?: string,
 ) {
   const mode = cutoff.attributionMode ?? attributionDefault;
   const historical = mode === 'VERIFIED_HISTORICAL';
@@ -70,7 +72,7 @@ function projection(
   const search = q.search?.replace(/[\\%_]/g, '\\$&');
   const recorded = cutoff.recordedThrough.toISOString();
   return Prisma.sql`
-    ${financialProjection(scope, cutoff)},
+    ${financialProjection(scope, cutoff, rentFilter, activityStart)},
     penalty_by_rent AS (
       SELECT pe.rent_charge_id, sum(n.outstanding) AS total FROM obligation_balances n
       JOIN penalty pe ON pe.id=n.id WHERE n.kind='PENALTY' GROUP BY pe.rent_charge_id
@@ -141,6 +143,28 @@ function projection(
 
 const validOverdue = Prisma.sql`coalesce(sum(outstanding) FILTER (WHERE valid AND days>0),0)::text`;
 const excludedOutstanding = Prisma.sql`coalesce(sum(outstanding) FILTER (WHERE NOT valid),0)::text`;
+
+export function landlordRentAmounts(
+  cutoff: Cutoff,
+  chargeIds: string[],
+  startDate: string,
+) {
+  return Prisma.sql`
+    ${projection(
+      {},
+      { ...cutoff, attributionMode: 'VERIFIED_HISTORICAL' },
+      {},
+      Prisma.sql`AND c.id=ANY(${chargeIds}::text[])`,
+      startDate,
+    )}
+    SELECT coalesce(sum(amount_minor),0)::text AS "RENT_BILLED",
+      coalesce(sum(adjusted-amount_minor),0)::text AS "RENT_ADJUSTMENTS",
+      coalesce(sum(applied),0)::text AS "RENT_ALLOCATED",
+      coalesce(sum(outstanding),0)::text AS "RENT_OUTSTANDING",
+      ${validOverdue} AS "RENT_OVERDUE"
+    FROM report
+  `;
+}
 
 export function arrearsDashboardTotals(
   cutoff: Cutoff,

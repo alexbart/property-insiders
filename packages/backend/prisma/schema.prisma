@@ -120,6 +120,9 @@ model AuditLog {
 }
 
 model User {
+  landlordDisclosureIdentities LandlordDisclosureIdentity[] @relation("DisclosureIdentitySubject")
+  verifiedDisclosureIdentities LandlordDisclosureIdentity[] @relation("DisclosureIdentityVerifier")
+  landlordAttributionApprovals LandlordAttributionApproval[]
   rentAttributionReviews RentAttributionReview[]
   financialGrants LandlordFinancialGrant[] @relation("FinancialGrantSubject")
   approvedFinancialGrants LandlordFinancialGrant[] @relation("FinancialGrantApprover")
@@ -226,6 +229,7 @@ model RolePermission {
 }
 
 model Landlord {
+  disclosureIdentities LandlordDisclosureIdentity[]
   financialIdentityRevision Int @default(0) @map("financial_identity_revision")
   financialGrants LandlordFinancialGrant[]
 
@@ -1127,6 +1131,7 @@ model RentAttributionSnapshot {
 }
 
 model RentAttributionReview {
+  landlordApproval LandlordAttributionApproval?
   id String @id
   rentChargeId String @map("rent_charge_id")
   decision RentAttributionDecision
@@ -1159,4 +1164,38 @@ model UnitAttributionChange {
   recordedAt DateTime @db.Timestamptz(3) @map("recorded_at")
   @@index([unitId, changedOn, recordedAt])
   @@map("unit_attribution_changes")
+}
+
+model LandlordDisclosureRevision {
+  id Int @id
+  revision BigInt @default(0)
+  @@map("landlord_disclosure_revision")
+}
+
+model LandlordDisclosureIdentity {
+  id String @id
+  landlordId String @map("landlord_id")
+  userId String @map("user_id")
+  authIdentity String @map("auth_identity")
+  identityRevision Int @map("identity_revision")
+  method String
+  evidenceReference String @map("evidence_reference")
+  verifiedBy String @map("verified_by")
+  recordedAt DateTime @db.Timestamptz(3) @map("recorded_at")
+  landlord Landlord @relation(fields: [landlordId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  user User @relation("DisclosureIdentitySubject", fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  verifier User @relation("DisclosureIdentityVerifier", fields: [verifiedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  @@index([landlordId,userId,identityRevision], map: "landlord_disclosure_identity_lookup")
+  @@map("landlord_disclosure_identities")
+}
+
+model LandlordAttributionApproval {
+  reviewId String @id @map("review_id")
+  approvedBy String @map("approved_by")
+  evidenceProvenance String @map("evidence_provenance")
+  justification String
+  recordedAt DateTime @db.Timestamptz(3) @map("recorded_at")
+  review RentAttributionReview @relation(fields: [reviewId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  approver User @relation(fields: [approvedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  @@map("landlord_attribution_approvals")
 }

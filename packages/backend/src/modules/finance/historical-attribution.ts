@@ -14,7 +14,7 @@ export function verifiedAttributionJoin(attribution: Attribution) {
   const through = attribution.recordedThrough.toISOString();
   return Prisma.sql`
     LEFT JOIN LATERAL (
-      SELECT review.decision, review.property_id, review.unit_id, review.building_id
+      SELECT review.id, review.decision, review.property_id, review.unit_id, review.building_id
       FROM rent_attribution_reviews review
       WHERE review.rent_charge_id=c.id AND review.recorded_at<=${through}::timestamptz
       AND NOT EXISTS (
