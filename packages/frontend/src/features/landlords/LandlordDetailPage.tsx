@@ -118,6 +118,11 @@ export function LandlordDetailPage(): JSX.Element {
             </Badge>
           </div>
           <p className="text-gray-500 mt-1">
+            {hasPermission('finance:landlord_grant_review') && (
+              <Link className="ml-3 underline" to={'/landlords/' + landlord.id + '/financial-grants'}>
+                Financial grants
+              </Link>
+            )}
             {landlord.userId ? 'Linked to user account' : 'No linked user account'}
           </p>
         </div>

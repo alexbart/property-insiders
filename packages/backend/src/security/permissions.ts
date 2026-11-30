@@ -104,6 +104,11 @@ export enum Permission {
   PAYMENT_UNALLOCATED_READ = 'finance:payment_unallocated_read',
   ALLOCATION_READ = 'finance:allocation_read',
   ALLOCATION_POST = 'finance:allocation_post',
+  LANDLORD_GRANT_REVIEW = 'finance:landlord_grant_review',
+  LANDLORD_GRANT_CREATE = 'finance:landlord_grant_create',
+  LANDLORD_GRANT_REVOKE = 'finance:landlord_grant_revoke',
+  LANDLORD_GRANT_AUDIT = 'finance:landlord_grant_audit',
+  LANDLORD_GRANT_AUTHORISE_EXPORT = 'finance:landlord_grant_authorise_export',
   FINANCIAL_DASHBOARD_READ = 'finance:dashboard_read',
   FINANCIAL_STATEMENT_READ = 'finance:statement_read',
   FINANCIAL_STATEMENT_EXPORT = 'finance:statement_export',
@@ -151,6 +156,11 @@ export enum RoleName {
 
 export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
   [RoleName.ADMIN]: [
+    Permission.LANDLORD_GRANT_REVIEW,
+    Permission.LANDLORD_GRANT_CREATE,
+    Permission.LANDLORD_GRANT_REVOKE,
+    Permission.LANDLORD_GRANT_AUDIT,
+    Permission.LANDLORD_GRANT_AUTHORISE_EXPORT,
     Permission.FINANCIAL_DASHBOARD_READ,
     Permission.FINANCIAL_STATEMENT_READ,
     Permission.FINANCIAL_STATEMENT_EXPORT,
