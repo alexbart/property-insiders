@@ -136,7 +136,15 @@ This milestone establishes the complete technical foundation:
 
 The final reporting corrections landed in [PR #26](https://github.com/alexbart/property-insiders/pull/26) at merge commit `6171025d26c070fda39239431ccd07b31d251071`. [Main CI](https://github.com/alexbart/property-insiders/actions/runs/46437778649), the [production workflow](https://github.com/alexbart/property-insiders/actions/runs/46437778606), and both Vercel production deployments passed on that commit.
 
-Landlord statements, property-manager financial access, and production penalty posting remain disabled pending separate approval. The next architecture review covers explicit landlord financial grants, ownership transfers, historical periods, permitted fields, exports, revocation, and auditing.
+Landlord statements, property-manager financial access, and production penalty posting remain disabled pending separate approval.
+
+## M005 — Landlord Financial Entitlements
+
+**Development and technical verification complete.** All four slices were accepted, including financial grants and ownership, historical attribution, scoped landlord reporting, and former-owner historical disclosures. The final populated PostgreSQL upgrade preserved existing rows across 50 tables, verified all three encrypted CSVs against their stored hashes, and created zero recipient-verification records. The upgraded API denied release for a legacy approval without verification, and Prisma found no migration drift.
+
+Recipient verification hardening landed at merge commit `d34cd1b8eb2e6a2bab672426fafb53759d1e58f2`. Main CI, the production workflow, and both Vercel production deployments passed on that commit. [PR #35](https://github.com/alexbart/property-insiders/pull/35) · [Main CI](https://github.com/alexbart/property-insiders/actions/runs/46480974731) · [Production workflow](https://github.com/alexbart/property-insiders/actions/runs/46480974545)
+
+Production financial disclosure remains on hold. See the [M006 production release-readiness checklist](docs/milestones/006-financial-disclosure-production-readiness.md).
 
 ## Contributing
 
