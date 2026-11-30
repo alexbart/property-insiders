@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
+import { env } from '../src/config/env';
 import { logger } from '../src/middleware/logger';
 import { prisma, runtimeDatabaseUrl } from '../src/lib/prisma';
 
@@ -81,5 +82,26 @@ it('records a safe database code when readiness fails', async () => {
   } finally {
     query.mockRestore();
     log.mockRestore();
+  }
+});
+
+it('normalizes the configured CORS origin and only allows that origin', async () => {
+  const origin = 'https://frontend.example.test';
+  const previous = env.CORS_ORIGIN;
+  env.CORS_ORIGIN = origin + '/';
+  try {
+    const app = createApp();
+    const preflight = (requestOrigin: string) => request(app)
+      .options('/v1/api/auth/me')
+      .set('Origin', requestOrigin)
+      .set('Access-Control-Request-Method', 'GET')
+      .set('Access-Control-Request-Headers', 'authorization');
+
+    const allowed = await preflight(origin).expect(204);
+    expect(allowed.headers['access-control-allow-origin']).toBe(origin);
+    const denied = await preflight('https://untrusted.example.test').expect(204);
+    expect(denied.headers['access-control-allow-origin']).toBeUndefined();
+  } finally {
+    env.CORS_ORIGIN = previous;
   }
 });
