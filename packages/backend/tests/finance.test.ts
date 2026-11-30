@@ -561,6 +561,41 @@ it('reconciles signed internal statements and keeps receipts and private reports
       },
     }),
   ).toBe(1);
+  await reversePayment(
+    captured.id,
+    'Reverse the remaining recognised receipt',
+    actor,
+  );
+  const reversed = (
+    await get(endpoint + '/lines')
+      .query(query)
+      .expect(200)
+  ).body;
+  expect(reversed.totals).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        kind: 'PENALTY',
+        netAllocations: '0.00',
+        allocationReversals: '25.00',
+        closing: '50.00',
+      }),
+      expect.objectContaining({
+        kind: 'RENT',
+        netAllocations: '0.00',
+        closing: '15000.00',
+      }),
+    ]),
+  );
+  expect(reversed.rows).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        type: 'ALLOCATION_REVERSAL',
+        kind: 'PENALTY',
+        impact: '25.00',
+      }),
+    ]),
+  );
+
   const audit = vi
     .spyOn(auditService, 'log')
     .mockRejectedValueOnce(new Error('Audit unavailable'));

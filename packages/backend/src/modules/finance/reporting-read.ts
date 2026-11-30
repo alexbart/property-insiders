@@ -168,10 +168,12 @@ export async function propertyStatement(
     ...window,
     scope,
     generatedAt: new Date(),
-    totals: row.totals.map(({ kind, ...amounts }) => ({
-      kind,
-      ...formatAmounts(amounts),
-    })),
+    totals: row.totals.map<Amounts & { kind: string }>(
+      ({ kind, ...amounts }) => ({
+        kind,
+        ...formatAmounts(amounts),
+      }),
+    ),
     warnings: row.warnings.map((warning) => ({
       ...warning,
       signedOutstanding: moneyString(warning.signedOutstanding),
@@ -198,6 +200,9 @@ export async function financialDashboard(cutoff: Cutoff, scope: ReportScope) {
       'netRentAllocations', coalesce(sum(applied) FILTER (WHERE kind='RENT'),0)::text,
       'netPenaltyAllocations', coalesce(sum(applied) FILTER (WHERE kind='PENALTY'),0)::text,
       'outstandingRent', coalesce(sum(outstanding) FILTER (WHERE kind='RENT'),0)::text,
+      'validOverdueRent', coalesce(sum(outstanding) FILTER (
+        WHERE kind='RENT' AND due_date<${cutoff.businessDate}::date AND outstanding>0
+          AND NOT (warnings && ARRAY['FINANCIAL_INTEGRITY_EXCEPTION','INCONSISTENT_ATTRIBUTION'])),0)::text,
       'overdueRent', coalesce(sum(outstanding) FILTER (WHERE kind='RENT' AND due_date<${cutoff.businessDate}::date),0)::text,
       'postedPenalties', coalesce(sum(amount_minor) FILTER (WHERE kind='PENALTY'),0)::text,
       'outstandingPenalties', coalesce(sum(outstanding) FILTER (WHERE kind='PENALTY'),0)::text,
@@ -212,7 +217,11 @@ export async function financialDashboard(cutoff: Cutoff, scope: ReportScope) {
       'grossConfirmedReceipts', coalesce(sum(amount_minor),0)::text,
       'paymentReversals', coalesce(sum(amount_minor-net),0)::text,
       'netConfirmedReceipts', coalesce(sum(net),0)::text,
-      'unallocatedFunds', coalesce(sum(unallocated),0)::text
+      'unallocatedFunds', coalesce(sum(unallocated),0)::text,
+      'exceptionUnallocatedFunds', coalesce(sum(unallocated) FILTER (WHERE net<0 OR applied<0 OR unallocated<0),0)::text,
+      'recognisedReplacementReceipts', coalesce(sum(net) FILTER (WHERE EXISTS (
+        SELECT 1 FROM payments replacement WHERE replacement.id=payment_balances.id AND replacement.replaces_payment_id IS NOT NULL
+      )),0)::text
     ) FROM payment_balances)`
         : Prisma.empty
     } AS amounts,

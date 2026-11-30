@@ -23,7 +23,12 @@ const labels: Record<string, string> = {
   netPenaltyAllocations: 'Net penalty allocated',
   unallocatedFunds: 'Unallocated confirmed funds',
   outstandingRent: 'Outstanding rent principal',
-  overdueRent: 'Overdue rent principal',
+  overdueRent: 'Signed overdue rent principal',
+  validOverdueRent:
+    'Positive overdue rent free of flagged balance or attribution issues',
+  exceptionUnallocatedFunds:
+    'Signed unallocated amount on payments with exceptions',
+  recognisedReplacementReceipts: 'Net receipts from replacement payments',
   postedPenalties: 'Posted penalties',
   outstandingPenalties: 'Outstanding penalty balance',
   grossDebits: 'Gross debit adjustments',
