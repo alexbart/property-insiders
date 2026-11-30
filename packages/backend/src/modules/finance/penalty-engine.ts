@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { nairobiDate } from '@lib/yearly-reference';
+import { env } from '@config/env';
 import {
   ConflictError,
   ForbiddenError,
@@ -29,11 +30,13 @@ function addDays(value: string, days: number) {
 const calendar = (value: Date) => value.toISOString().slice(0, 10);
 const dayEnd = (value: string) => new Date(value + 'T23:59:59.999+03:00');
 
-export function penaltyPostingEnabled() {
+export function penaltyPostingEnabled(databaseUrl = env.DATABASE_URL) {
+  const { hostname } = new URL(databaseUrl);
   return (
     (process.env['NODE_ENV'] === 'development' ||
       process.env['NODE_ENV'] === 'test') &&
     process.env['PENALTY_POSTING_ENABLED'] === 'true' &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(hostname) &&
     !process.env['VERCEL'] &&
     !process.env['VERCEL_ENV']
   );

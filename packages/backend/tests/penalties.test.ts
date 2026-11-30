@@ -179,6 +179,11 @@ it('previews after the grace period and never posts on hosted or production depl
   await f.quote(first.id, day(0)).expect(400);
   await f.post(first.id, body).expect(403);
   vi.stubEnv('PENALTY_POSTING_ENABLED', 'true');
+  expect(
+    penaltyPostingEnabled(
+      'postgresql://postgres@example.pooler.supabase.com:6543/postgres',
+    ),
+  ).toBe(false);
   vi.stubEnv('VERCEL', '1');
   await f.post(first.id, body).expect(403);
   vi.stubEnv('VERCEL', undefined);

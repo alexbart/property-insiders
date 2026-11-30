@@ -570,4 +570,4 @@ The daily basis includes rent adjustments and net rent allocations visible by bo
 
 Posted obligations continue to be visible through the scoped financial ledger. Administration of a new rate, legal policy activation, automated assessment, and reversal or waiver workflows are outside the enabled workflow. A separate legal and operational activation decision is required for live posting and a future scheduler. That scheduler would need an approved portfolio and date, bounded batches, persisted progress, an explicit system identity and audited per-charge decisions. This slice has no scheduler endpoint or cron configuration.
 
-`PENALTY_POSTING_ENABLED=true` permits manual posting only in local development or tests. Production and all Vercel environments reject posting even if that setting is present.
+`PENALTY_POSTING_ENABLED=true` permits manual posting only in local development or tests using a loopback database. Production and all Vercel environments reject posting even if that setting is present.

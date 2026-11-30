@@ -474,7 +474,7 @@ paths:
       tags: [Finance]
       security:
         - bearerAuth: []
-      description: Posts one explicitly confirmed, current penalty assessment. Local development or test only, with explicit enablement. Production and Vercel deployments reject posting.
+      description: Posts one explicitly confirmed, current penalty assessment. Local development or test only, with a loopback database and explicit enablement. Production and Vercel deployments reject posting.
       parameters:
         - name: Idempotency-Key
           in: header
