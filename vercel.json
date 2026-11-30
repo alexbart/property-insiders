@@ -24,13 +24,24 @@
           "format": "url",
           "env": "VITE_API_URL"
         }
+      ],
+      "routes": [
+        {
+          "handle": "filesystem"
+        },
+        {
+          "src": "/([^.]*)",
+          "dest": "/index.html"
+        }
       ]
     }
   },
   "rewrites": [
     {
       "source": "/v1/api/(.*)",
-      "destination": { "service": "backend" }
+      "destination": {
+        "service": "backend"
+      }
     },
     {
       "source": "/api/(.*)",
