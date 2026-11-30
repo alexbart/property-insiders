@@ -77,7 +77,7 @@ import { createApp } from '../src/app';
 
 const app = createApp();
 
-// Test with request(app).get('/api/health')
+// Test with request(app).get('/v1/api/health')
 ```
 
 ### Database Testing
@@ -102,9 +102,9 @@ it('should create app without errors', () => {
 #### 2. Health Endpoints
 
 ```typescript
-it('GET /api/health should return 200', async () => {
+it('GET /v1/api/health should return 200', async () => {
   const response = await request(app)
-    .get('/api/health')
+    .get('/v1/api/health')
     .expect(200);
   
   expect(response.body.status).toBe('ok');
@@ -116,7 +116,7 @@ it('GET /api/health should return 200', async () => {
 ```typescript
 it('should return 404 for unknown routes', async () => {
   const response = await request(app)
-    .get('/api/unknown')
+    .get('/v1/api/unknown')
     .expect(404);
   
   expect(response.body.error.code).toBe('NOT_FOUND');
@@ -128,7 +128,7 @@ it('should return 404 for unknown routes', async () => {
 ```typescript
 it('should generate request ID', async () => {
   const response = await request(app)
-    .get('/api/health')
+    .get('/v1/api/health')
     .expect(200);
   
   expect(response.headers['x-request-id']).toMatch(uuidRegex);
@@ -137,7 +137,7 @@ it('should generate request ID', async () => {
 it('should use provided request ID', async () => {
   const customId = '550e8400-e29b-41d4-a716-446655440000';
   const response = await request(app)
-    .get('/api/health')
+    .get('/v1/api/health')
     .set('X-Request-ID', customId)
     .expect(200);
   
@@ -157,9 +157,9 @@ it('should have valid environment configuration', () => {
 #### 6. OpenAPI Documentation
 
 ```typescript
-it('GET /api/openapi.json should return valid spec', async () => {
+it('GET /v1/api/openapi.json should return valid spec', async () => {
   const response = await request(app)
-    .get('/api/openapi.json')
+    .get('/v1/api/openapi.json')
     .expect(200);
   
   expect(response.body.openapi).toBe('3.0.0');

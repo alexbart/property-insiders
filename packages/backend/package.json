@@ -17,13 +17,16 @@
     "db:migrate": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
-    "db:push": "prisma db push"
+    "db:push": "prisma db push",
+    "auth:provision": "tsx src/scripts/provision-account.ts"
   },
   "dependencies": {
     "@anatine/zod-openapi": "^2.0.0",
     "@prisma/client": "^5.7.0",
+    "@supabase/supabase-js": "^2.119.2",
     "compression": "^1.7.4",
     "cors": "^2.8.5",
+    "dotenv": "^18.0.10",
     "express": "^4.18.2",
     "helmet": "^7.1.0",
     "pino": "^8.17.2",
@@ -42,7 +45,6 @@
     "@types/swagger-ui-express": "^4.1.6",
     "@types/uuid": "^9.0.7",
     "@types/yamljs": "^0.2.31",
-    "dotenv": "^18.0.10",
     "prisma": "^5.7.0",
     "supertest": "^6.3.3",
     "tsc-alias": "^1.8.8",

@@ -1,8 +1,8 @@
-const rawApiUrl = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
-
-// Vercel service binding provides base URL without /api prefix
-// Ensure API URL ends with /api for backend routes
-const apiUrl = rawApiUrl.endsWith('/api') ? rawApiUrl : `${rawApiUrl.replace(/\/+$/, '')}/api`;
+const configuredApiUrl = (import.meta.env.VITE_API_URL || '').trim();
+const apiOrigin = (configuredApiUrl || (import.meta.env.DEV ? 'http://localhost:3001' : ''))
+  .replace(/\/+$/, '')
+  .replace(/\/(?:v1\/api|api(?:\/v1)?)$/, '');
+const apiUrl = `${apiOrigin}/v1/api`;
 
 export const env = {
   VITE_API_URL: apiUrl,

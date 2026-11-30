@@ -59,30 +59,33 @@ export function createApp(): express.Application {
     next();
   });
 
-  const apiPrefix = env.API_PREFIX;
+  const api = express.Router();
+  api.use('/health', healthRouter);
+  api.use(openApiRouter);
+  api.use('/auth', authRouter);
+  api.use('/users', userRouter);
+  api.use('/roles', roleRouter);
+  api.use('/landlords', landlordRouter);
+  api.use('/properties', propertyRouter);
+  api.use('/properties/:propertyId/buildings', buildingRouter);
+  api.use('/properties/buildings', buildingRouter);
+  api.use('/properties/:propertyId/units', unitRouter);
+  api.use('/properties/units', unitRouter);
+  api.use('/buildings/:buildingId/units', buildingUnitRouter);
 
-  app.use(`${apiPrefix}/health`, healthRouter);
-  app.use(`${apiPrefix}`, openApiRouter);
-  app.use(`${apiPrefix}/auth`, authRouter);
-  app.use(`${apiPrefix}/users`, userRouter);
-  app.use(`${apiPrefix}/roles`, roleRouter);
-  app.use(`${apiPrefix}/landlords`, landlordRouter);
-  app.use(`${apiPrefix}/properties`, propertyRouter);
-  app.use(`${apiPrefix}/properties/:propertyId/buildings`, buildingRouter);
-  app.use(`${apiPrefix}/properties/buildings`, buildingRouter);
-  app.use(`${apiPrefix}/properties/:propertyId/units`, unitRouter);
-  app.use(`${apiPrefix}/properties/units`, unitRouter);
-  app.use(`${apiPrefix}/buildings/:buildingId/units`, buildingUnitRouter);
+  api.use(relatedLeaseRouter);
+  api.use(portfolioRouter);
+  api.use(arrearsRouter);
+  api.use(financeRouter);
+  api.use(mpesaRouter);
+  api.use(allocationRouter);
+  api.use(billingRouter);
+  api.use('/tenants', tenantRouter);
+  api.use('/leases', leaseRouter);
 
-  app.use(apiPrefix, relatedLeaseRouter);
-  app.use(apiPrefix, portfolioRouter);
-  app.use(apiPrefix, arrearsRouter);
-  app.use(apiPrefix, financeRouter);
-  app.use(apiPrefix, mpesaRouter);
-  app.use(apiPrefix, allocationRouter);
-  app.use(apiPrefix, billingRouter);
-  app.use(`${apiPrefix}/tenants`, tenantRouter);
-  app.use(`${apiPrefix}/leases`, leaseRouter);
+  for (const prefix of new Set(['/v1/api', '/api', env.API_PREFIX])) {
+    app.use(prefix, api);
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler);

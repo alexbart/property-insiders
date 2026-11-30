@@ -27,7 +27,7 @@ This document describes all environment variables used in the Property Insiders 
 | `PORT` | HTTP server port | `3001` | `3001` |
 | `LOG_LEVEL` | Pino log level | `info` | `debug` \| `info` \| `warn` \| `error` |
 | `CORS_ORIGIN` | Allowed CORS origin | `http://localhost:5173` | `https://app.example.com` |
-| `API_PREFIX` | API route prefix | `/api` | `/api` |
+| `API_PREFIX` | API route prefix | `/v1/api` | `/v1/api` |
 
 ### Validation Rules
 
@@ -43,7 +43,7 @@ PORT=3001
 DATABASE_URL="postgresql://postgres:postgres@localhost:5432/property_insiders?schema=public"
 LOG_LEVEL=debug
 CORS_ORIGIN=http://localhost:5173
-API_PREFIX=/api
+API_PREFIX=/v1/api
 ```
 
 #### Production (Vercel Environment Variables)
@@ -54,7 +54,7 @@ PORT=3001
 DATABASE_URL="postgresql://user:pass@host:5432/db?sslmode=require"
 LOG_LEVEL=info
 CORS_ORIGIN=https://propertyinsiders.com
-API_PREFIX=/api
+API_PREFIX=/v1/api
 ```
 
 #### Test (`.env.test`)
@@ -65,7 +65,7 @@ PORT=3001
 DATABASE_URL="postgresql://postgres:postgres@localhost:5432/property_insiders_test?schema=public"
 LOG_LEVEL=error
 CORS_ORIGIN=http://localhost:5173
-API_PREFIX=/api
+API_PREFIX=/v1/api
 ```
 
 ## Frontend Variables (`packages/frontend/.env`)
@@ -74,7 +74,7 @@ API_PREFIX=/api
 
 | Variable | Description | Example |
 |----------|-------------|---------|
-| `VITE_API_URL` | Backend API base URL | `http://localhost:3001/api` |
+| `VITE_API_URL` | Backend API base URL | `http://localhost:3001/v1/api` |
 
 ### Optional Variables
 
@@ -88,7 +88,7 @@ API_PREFIX=/api
 #### Development (`.env`)
 
 ```env
-VITE_API_URL=http://localhost:3001/api
+VITE_API_URL=http://localhost:3001/v1/api
 VITE_APP_NAME=Property Insiders
 VITE_APP_VERSION=0.0.1
 ```
@@ -96,7 +96,7 @@ VITE_APP_VERSION=0.0.1
 #### Production (Vercel Environment Variables)
 
 ```env
-VITE_API_URL=https://api.propertyinsiders.com/api
+VITE_API_URL=https://api.propertyinsiders.com/v1/api
 VITE_APP_NAME=Property Insiders
 VITE_APP_VERSION=1.0.0
 ```
@@ -109,7 +109,7 @@ Configure in Vercel Dashboard → Project Settings → Environment Variables:
 
 | Variable | Preview | Production |
 |----------|---------|------------|
-| `VITE_API_URL` | `https://api-preview.propertyinsiders.com/api` | `https://api.propertyinsiders.com/api` |
+| `VITE_API_URL` | `https://api-preview.propertyinsiders.com/v1/api` | `https://api.propertyinsiders.com/v1/api` |
 
 ### Backend Project
 
@@ -119,7 +119,7 @@ Configure in Vercel Dashboard → Project Settings → Environment Variables:
 | `NODE_ENV` | `production` | `production` |
 | `LOG_LEVEL` | `info` | `info` |
 | `CORS_ORIGIN` | Preview frontend URL | `https://propertyinsiders.com` |
-| `API_PREFIX` | `/api` | `/api` |
+| `API_PREFIX` | `/v1/api` | `/v1/api` |
 
 ## Security Guidelines
 
@@ -152,7 +152,7 @@ const envSchema = z.object({
   DATABASE_URL: z.string().url().min(1),
   LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal']).default('info'),
   CORS_ORIGIN: z.string().url().default('http://localhost:5173'),
-  API_PREFIX: z.string().default('/api'),
+  API_PREFIX: z.string().default('/v1/api'),
 });
 ```
 

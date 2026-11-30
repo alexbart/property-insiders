@@ -7,9 +7,11 @@ info:
     name: Property Insiders
     email: api@propertyinsiders.com
 servers:
-  - url: http://localhost:3001/api
+  - url: /v1/api
+    description: Current API origin
+  - url: http://localhost:3001/v1/api
     description: Development server
-  - url: https://api.propertyinsiders.com/api
+  - url: https://api.propertyinsiders.com/v1/api
     description: Production server
 tags:
   - name: Health

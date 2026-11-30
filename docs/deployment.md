@@ -43,7 +43,7 @@ Property Insiders is deployed to Vercel with separate frontend and backend proje
 
 4. Environment Variables:
    ```
-   VITE_API_URL=https://api.yourdomain.com/api
+   VITE_API_URL=https://api.yourdomain.com/v1/api
    ```
 
 ### 2. Create Backend Project
@@ -63,7 +63,7 @@ Property Insiders is deployed to Vercel with separate frontend and backend proje
    DATABASE_URL=postgresql://user:pass@host:5432/db?sslmode=require
    LOG_LEVEL=info
    CORS_ORIGIN=https://yourdomain.com
-   API_PREFIX=/api
+   API_PREFIX=/v1/api
    ```
 
 ### 3. Configure vercel.json
@@ -146,7 +146,7 @@ Triggered on merge to `main`:
 | `NODE_ENV` | `production` | `production` |
 | `LOG_LEVEL` | `info` | `info` |
 | `CORS_ORIGIN` | Preview frontend URL | `https://propertyinsiders.com` |
-| `VITE_API_URL` | Preview backend URL | `https://api.propertyinsiders.com/api` |
+| `VITE_API_URL` | Preview backend URL | `https://api.propertyinsiders.com/v1/api` |
 
 ## Database Setup for Vercel
 
@@ -334,8 +334,8 @@ vercel logs --follow --cwd packages/backend
 Monitor these endpoints:
 
 - Frontend: `https://propertyinsiders.com/health` (static)
-- Backend: `https://api.propertyinsiders.com/api/health`
-- Readiness: `https://api.propertyinsiders.com/api/health/ready`
+- Backend: `https://api.propertyinsiders.com/v1/api/health`
+- Readiness: `https://api.propertyinsiders.com/v1/api/health/ready`
 
 ## Rollback Procedure
 

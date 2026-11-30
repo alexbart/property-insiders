@@ -6,7 +6,7 @@ const envSchema = z.object({
   DATABASE_URL: z.string().url().min(1),
   LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal']).default('info'),
   CORS_ORIGIN: z.string().url().default('http://localhost:5173'),
-  API_PREFIX: z.string().default('/api/v1'),
+  API_PREFIX: z.string().default('/v1/api'),
 });
 
 type Env = z.infer<typeof envSchema>;

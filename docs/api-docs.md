@@ -110,14 +110,14 @@ Property Insiders API documentation is built with OpenAPI 3.0 specification and 
 
 ### Development
 
-- **Swagger UI**: http://localhost:3001/api/docs
-- **OpenAPI JSON**: http://localhost:3001/api/openapi.json
+- **Swagger UI**: http://localhost:3001/v1/api/docs
+- **OpenAPI JSON**: http://localhost:3001/v1/api/openapi.json
 - **OpenAPI YAML**: `packages/backend/openapi.yaml`
 
 ### Production
 
-- **Swagger UI**: https://api.propertyinsiders.com/api/docs
-- **OpenAPI JSON**: https://api.propertyinsiders.com/api/openapi.json
+- **Swagger UI**: https://api.propertyinsiders.com/v1/api/docs
+- **OpenAPI JSON**: https://api.propertyinsiders.com/v1/api/openapi.json
 
 ## OpenAPI Specification
 
@@ -138,7 +138,7 @@ info:
   version: 0.0.1
   description: API for Property Insiders Commercial Agency Ltd.
 servers:
-  - url: http://localhost:3001/api
+  - url: http://localhost:3001/v1/api
     description: Development server
 tags:
   - name: Health
@@ -168,10 +168,10 @@ components:
 
 ### Base URL
 
-All API endpoints are prefixed with `/api` (configurable via `API_PREFIX`):
+All API endpoints are prefixed with `/v1/api` (configurable via `API_PREFIX`):
 
 ```
-http://localhost:3001/api/health
+http://localhost:3001/v1/api/health
 ```
 
 ### Response Format
@@ -239,7 +239,7 @@ http://localhost:3001/api/health
 #### Liveness Probe
 
 ```
-GET /api/health
+GET /v1/api/health
 ```
 
 **Response (200):**
@@ -254,7 +254,7 @@ GET /api/health
 #### Readiness Probe
 
 ```
-GET /api/health/ready
+GET /v1/api/health/ready
 ```
 
 **Response (200):**

@@ -50,22 +50,29 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
       }
       
       // Fetch user profile from backend
-      await refreshUser();
+      try {
+        const profile = await fetchCurrentUser();
+        setUser(profile);
+      } catch (err) {
+        await supabase?.auth.signOut({ scope: 'local' }).catch(() => undefined);
+        setUser(null);
+        throw err;
+      }
     } catch (err) {
       setError(err as Error);
       throw err;
     } finally {
       setLoading(false);
     }
-  }, [refreshUser]);
+  }, []);
 
   const logout = useCallback(async () => {
     try {
       setLoading(true);
-      // Sign out from Supabase
-      await supabaseSignOut();
-      // Notify backend
-      await apiLogout();
+      // Record the logout while the access token is still available.
+      await apiLogout().catch(() => undefined);
+      const { error: signOutError } = await supabaseSignOut();
+      if (signOutError) throw signOutError;
       setUser(null);
     } catch (err) {
       setError(err as Error);
@@ -112,7 +119,10 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
       if (!mounted) return;
       
       if (session) {
-        void refreshUser();
+        // The HTTP interceptor reads the session. Run after Supabase releases its auth lock.
+        setTimeout(() => {
+          if (mounted) void refreshUser();
+        }, 0);
       } else {
         setUser(null);
         setLoading(false);
