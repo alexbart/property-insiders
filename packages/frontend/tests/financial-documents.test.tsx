@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ReceiptsPage } from '@/features/finance/ReceiptsPage';
+import { FinancialEvidencePage } from '@/features/finance/FinancialEvidencePage';
 import { FinancialCorrectionsPage } from '@/features/finance/FinancialCorrectionsPage';
 
 const mocks = vi.hoisted(() => ({
@@ -95,7 +96,7 @@ it('shows attribution disputes and retries issuance with the same key', async ()
   for (const [label, value] of [
     ['Payment ID', 'payment1'],
     ['Verified tenant ID', 'tenant1'],
-    ['Verification evidence reference', 'proof-1'],
+    ['Verified attribution review ID', 'proof-1'],
   ]) {
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
   }
@@ -220,4 +221,46 @@ it('hides review actions from the maker', async () => {
     screen.getByText('A different administrator must review this proposal.'),
   ).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Approve and post' })).toBeNull();
+});
+
+it('records evidence with an explicit manual review confirmation', async () => {
+  mocks.get.mockResolvedValue({ data: { rows: [], hasMore: false } });
+  mocks.post.mockResolvedValue({
+    data: { id: 'review-1', outcome: 'VERIFIED' },
+  });
+  render(
+    <MemoryRouter
+      initialEntries={[
+        '/finance/evidence-reviews?paymentId=payment1&tenantId=tenant1',
+      ]}
+    >
+      <FinancialEvidencePage />
+    </MemoryRouter>,
+  );
+  fireEvent.change(screen.getByLabelText('Document reference'), {
+    target: { value: 'document-1' },
+  });
+  fireEvent.change(screen.getByLabelText('Review findings'), {
+    target: { value: 'Independent records matched' },
+  });
+  const save = screen.getByRole('button', { name: 'Save evidence review' });
+  expect(save).toBeDisabled();
+  fireEvent.click(
+    screen.getByRole('checkbox', {
+      name: 'I checked the evidence and confirm these findings',
+    }),
+  );
+  fireEvent.click(save);
+  expect(
+    await screen.findByText(/Review review-1 recorded as verified/),
+  ).toBeInTheDocument();
+  expect(mocks.post).toHaveBeenCalledWith('/finance/evidence-reviews', {
+    kind: 'ATTRIBUTION',
+    outcome: 'VERIFIED',
+    method: 'MANUAL_DOCUMENT_REVIEW',
+    paymentId: 'payment1',
+    tenantId: 'tenant1',
+    documentReference: 'document-1',
+    findings: 'Independent records matched',
+  });
 });

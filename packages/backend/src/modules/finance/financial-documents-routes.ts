@@ -13,7 +13,6 @@ import {
   correctionLinks,
   correctionView,
   decideCorrection,
-  evidenceReference,
   financialId,
   fingerprintValue,
   idempotencyKey,
@@ -27,9 +26,15 @@ import {
   receiptView,
 } from './receipts';
 import { renderReceiptPdf } from './receipt-pdf';
+import {
+  evidenceReviewInput,
+  evidenceReviewView,
+  recordEvidenceReview,
+} from './financial-evidence';
 
 const receipts = '/finance/receipts';
 const corrections = '/finance/corrections';
+const evidence = '/finance/evidence-reviews';
 const pageSize = 25;
 const pageQuery = z.object({
   page: z.coerce.number().int().min(1).max(100000).default(1),
@@ -38,18 +43,20 @@ const issueRequest = z
   .object({
     paymentId: financialId,
     tenantId: financialId,
-    verificationEvidence: evidenceReference,
-    verified: z.literal(true),
+    evidenceReviewId: financialId,
   })
   .strict();
 export const financialDocumentsRouter = Router();
 const signedIn = asyncHandler(authenticate);
 const actor = (req: Request) => ({ id: req.user!.id, requestId: req.id });
 
-financialDocumentsRouter.use([receipts, corrections], (_req, res, next) => {
-  res.set('Cache-Control', 'no-store');
-  next();
-});
+financialDocumentsRouter.use(
+  [receipts, corrections, evidence],
+  (_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  },
+);
 
 async function receiptScope(req: Request) {
   const id = req.user!.id;
@@ -254,5 +261,39 @@ financialDocumentsRouter.post(
       actor(req),
     );
     res.status(result.replayed ? 200 : 201).json(result);
+  }),
+);
+
+financialDocumentsRouter.post(
+  evidence,
+  signedIn,
+  asyncHandler(async (req, res) => {
+    const row = await recordEvidenceReview(
+      evidenceReviewInput.parse(req.body),
+      actor(req),
+    );
+    res.status(201).json(row);
+  }),
+);
+
+financialDocumentsRouter.get(
+  evidence,
+  signedIn,
+  asyncHandler(async (req, res) => {
+    await reviewAccess(req);
+    const { page, paymentId } = pageQuery
+      .extend({ paymentId: financialId.optional() })
+      .parse(req.query);
+    const rows = await prisma.financialEvidenceReview.findMany({
+      ...(paymentId ? { where: { paymentId } } : {}),
+      orderBy: [{ reviewedAt: 'desc' }, { id: 'desc' }],
+      skip: (page - 1) * pageSize,
+      take: pageSize + 1,
+    });
+    res.json({
+      page,
+      hasMore: rows.length > pageSize,
+      rows: rows.slice(0, pageSize).map(evidenceReviewView),
+    });
   }),
 );

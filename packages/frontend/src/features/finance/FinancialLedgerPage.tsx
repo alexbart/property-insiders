@@ -164,6 +164,7 @@ export function FinancialLedgerPage() {
       <h1 className="text-2xl font-semibold">Financial ledger</h1>
       {hasPermission('finance:receipt_read') && <Link className="mr-4 underline" to="/finance/receipts">Payment receipts</Link>}
       {hasPermission('finance:evidence_read') && <Link className="mr-4 underline" to="/finance/corrections">Financial corrections</Link>}
+      {hasPermission('finance:evidence_read') && <Link className="mr-4 underline" to="/finance/evidence-reviews">Evidence reviews</Link>}
       {hasPermission('finance:penalty_preview') && <Link className="mr-4 underline" to="/finance/penalties">Penalty management</Link>}
       {hasPermission('finance:arrears_read') && <Link className="mr-4 underline" to="/finance/arrears">Arrears and balances</Link>}
       {hasPermission('finance:payment_read') && <Link className="mr-4 underline" to="/finance/mpesa">M-Pesa payments</Link>}
