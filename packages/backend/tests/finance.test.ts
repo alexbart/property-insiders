@@ -771,3 +771,311 @@ it('bridges newly visible backdated adjustments while restating the opening cons
   await get(formerOwner.id).query(query).expect(403);
   await get(currentOwner.id).query(query).expect(403);
 }, 30000);
+
+it('pins verified property attribution across statement cutoffs, reassignment, allocations and reversals', async () => {
+  const admin = await user('ADMIN');
+  const tenant = await user('TENANT');
+  const outsider = await user('TENANT');
+  const rental = await lease(tenant.id);
+  const actor = { id: admin.id, requestId: randomUUID() };
+  const unit = await prisma.unit.findUniqueOrThrow({
+    where: { id: rental.unitId },
+  });
+  const oldProperty = unit.propertyId;
+  const newProperty = await prisma.property.create({
+    data: { name: 'New property mapping', reference: randomUUID() },
+  });
+  const date = day();
+  const rent = await postRent(
+    {
+      leaseId: rental.id,
+      amountMinor: 15000n,
+      periodStart: date,
+      periodEnd: date,
+      dueDate: date,
+    },
+    actor,
+  );
+  expect(
+    await prisma.rentAttributionSnapshot.findUnique({
+      where: { rentChargeId: rent.id },
+    }),
+  ).toMatchObject({
+    propertyId: oldProperty,
+    unitId: unit.id,
+    requiresReview: false,
+  });
+  const app = createApp();
+  const get = (url: string, id = admin.id) =>
+    request(app).get(url).set('x-test-user', id);
+  const reviewBase = '/v1/api/finance/attribution/charges/' + rent.id;
+  const post = (value: object, id = admin.id) =>
+    request(app)
+      .post(reviewBase + '/reviews')
+      .set('x-test-user', id)
+      .send(value);
+  const statement = (propertyId: string) =>
+    '/v1/api/finance/statements/properties/' + propertyId + '/lines';
+  const dates = { startDate: date, endDate: date };
+  const verified = { ...dates, attributionMode: 'VERIFIED_HISTORICAL' };
+  const initial = (
+    await get(statement(oldProperty)).query(verified).expect(200)
+  ).body;
+  expect(initial.attribution).toEqual({
+    mode: 'VERIFIED_HISTORICAL',
+    recordedThrough: initial.closing.recordedThrough,
+  });
+  expect(initial.totals).toContainEqual(
+    expect.objectContaining({ kind: 'RENT', closing: '150.00' }),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await prisma.unit.update({
+    where: { id: unit.id },
+    data: { propertyId: newProperty.id },
+  });
+  expect(
+    await prisma.unitAttributionChange.count({ where: { unitId: unit.id } }),
+  ).toBe(1);
+  const defaultReport = (
+    await get(statement(newProperty.id)).query(dates).expect(200)
+  ).body;
+  expect(defaultReport.attribution.mode).toBe('CURRENT_ASSOCIATION');
+  expect(defaultReport.totals).toContainEqual(
+    expect.objectContaining({ kind: 'RENT', closing: '150.00' }),
+  );
+  expect(
+    (await get(statement(oldProperty)).query(verified).expect(200)).body.rows,
+  ).toEqual([]);
+  const exceptions = (
+    await get('/v1/api/finance/attribution/exceptions')
+      .query({ limit: 100 })
+      .expect(200)
+  ).body;
+  expect(exceptions.rows).toContainEqual(
+    expect.objectContaining({
+      chargeId: rent.id,
+      status: 'POSTING_SNAPSHOT_REQUIRES_REVIEW',
+      signedOutstanding: '150.00',
+    }),
+  );
+  const review = {
+    priorReviewId: null,
+    decision: 'VERIFIED',
+    propertyId: oldProperty,
+    unitId: unit.id,
+    buildingId: null,
+    periodStart: date,
+    periodEnd: date,
+    evidenceReference: 'Historic rent roll reference',
+    reason: 'Reviewed the complete billed period',
+  };
+  await post(review, tenant.id).expect(403);
+  await get(reviewBase, outsider.id).expect(403);
+  const audit = vi
+    .spyOn(auditService, 'logInTransaction')
+    .mockRejectedValueOnce(new Error('Audit unavailable'));
+  try {
+    await post(review).expect(500);
+  } finally {
+    audit.mockRestore();
+  }
+  expect(
+    await prisma.rentAttributionReview.count({
+      where: { rentChargeId: rent.id },
+    }),
+  ).toBe(0);
+  const approved = await post(review).expect(201);
+  await post(review).expect(409);
+  const penalty = await postPenalty(
+    {
+      rentChargeId: rent.id,
+      amountMinor: 300n,
+      principalMinor: 15000n,
+      rate: '0.02',
+      policyVersion: 'historical-attribution-test',
+    },
+    actor,
+  );
+  const received = await capturePayment(
+    {
+      method: 'MPESA',
+      code: randomUUID().replaceAll('-', ''),
+      amountMinor: 10000n,
+      transactionAt: new Date(Date.now() - 86400000),
+    },
+    actor,
+  );
+  await confirmPayment(received.id, { ...actor, id: (await user('ADMIN')).id });
+  const allocation = await allocate(
+    received.id,
+    { rentChargeId: rent.id },
+    6000n,
+    actor,
+  );
+  await allocate(received.id, { penaltyEntryId: penalty.id }, 100n, actor);
+  await reverseAllocation(allocation.id, 'Reverse late allocation', actor);
+  const report = (await get(statement(oldProperty)).query(verified).expect(200))
+    .body;
+  expect(report.rows).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        kind: 'RENT',
+        type: 'ALLOCATION',
+        impact: '-60.00',
+      }),
+      expect.objectContaining({
+        kind: 'RENT',
+        type: 'ALLOCATION_REVERSAL',
+        impact: '60.00',
+      }),
+      expect.objectContaining({
+        kind: 'PENALTY',
+        type: 'ALLOCATION',
+        impact: '-1.00',
+      }),
+    ]),
+  );
+  expect(report.totals).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ kind: 'RENT', closing: '150.00' }),
+      expect.objectContaining({ kind: 'PENALTY', closing: '2.00' }),
+    ]),
+  );
+  const dashboard = (
+    await get('/v1/api/finance/dashboard')
+      .query({
+        propertyId: oldProperty,
+        endDate: date,
+        attributionMode: 'VERIFIED_HISTORICAL',
+        recordedThrough: report.closing.recordedThrough,
+      })
+      .expect(200)
+  ).body;
+  const arrears = (
+    await get('/v1/api/finance/arrears/summary')
+      .query({
+        propertyId: oldProperty,
+        businessDate: date,
+        attributionMode: 'VERIFIED_HISTORICAL',
+        recordedThrough: report.closing.recordedThrough,
+      })
+      .expect(200)
+  ).body;
+  expect(dashboard.amounts.outstandingRent).toBe(arrears.rawOutstanding);
+  expect(arrears.rawOutstanding).toBe('150.00');
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await post({
+    priorReviewId: approved.body.id,
+    decision: 'DISPUTED',
+    periodStart: date,
+    periodEnd: date,
+    evidenceReference: 'Conflicting historical schedule',
+    reason: 'Timeline dispute reopened for reconciliation',
+  }).expect(201);
+  expect(
+    (await get(statement(oldProperty)).query(verified).expect(200)).body.rows,
+  ).toEqual([]);
+  const restated = (
+    await get(statement(oldProperty))
+      .query({
+        ...verified,
+        mode: 'RESTATED_AS_OF_RECORDED_THROUGH',
+        recordedThrough: report.closing.recordedThrough,
+      })
+      .expect(200)
+  ).body;
+  expect(restated.totals).toEqual(report.totals);
+  expect(restated.attribution.recordedThrough).toBe(
+    report.closing.recordedThrough,
+  );
+  const earlier = (
+    await get(statement(oldProperty))
+      .query({ ...verified, recordedThrough: initial.closing.recordedThrough })
+      .expect(200)
+  ).body;
+  expect(earlier.rows).toHaveLength(1);
+  const self = (
+    await get(
+      '/v1/api/leases/' + rental.id + '/financial-summary',
+      tenant.id,
+    ).expect(200)
+  ).body;
+  expect(self.balances.rentOutstanding).toBe('150.00');
+  await get(
+    '/v1/api/leases/' + rental.id + '/financial-summary',
+    outsider.id,
+  ).expect(404);
+}, 30000);
+
+it('captures the committed location in a posting race and leaves legacy rows unresolved until evidence is recorded', async () => {
+  const admin = await user('ADMIN');
+  const actor = { id: admin.id, requestId: randomUUID() };
+  const rental = await lease((await user('TENANT')).id);
+  const moved = await prisma.property.create({
+    data: { name: 'Reassigned property', reference: randomUUID() },
+  });
+  const date = day();
+  const old = await prisma.rentCharge.create({
+    data: {
+      reference: 'RCH-2001-' + String(Date.now()),
+      amountMinor: 500n,
+      actorId: admin.id,
+      leaseId: rental.id,
+      billedUnitId: rental.unitId,
+      periodStart: new Date('2024-01-01'),
+      periodEnd: new Date('2024-01-28'),
+      dueDate: new Date('2024-02-01'),
+      effectiveDate: new Date(date),
+      postedAt: new Date(),
+      status: 'POSTED',
+    },
+  });
+  let movedLocked!: () => void;
+  const writing = new Promise<void>((resolve) => {
+    movedLocked = resolve;
+  });
+  let commitMove!: () => void;
+  const allowCommit = new Promise<void>((resolve) => {
+    commitMove = resolve;
+  });
+  const moving = prisma.$transaction(async (tx) => {
+    await tx.unit.update({
+      where: { id: rental.unitId },
+      data: { propertyId: moved.id },
+    });
+    movedLocked();
+    await allowCommit;
+  });
+  await writing;
+  const posting = postRent(
+    {
+      leaseId: rental.id,
+      amountMinor: 10000n,
+      periodStart: date,
+      periodEnd: date,
+      dueDate: date,
+    },
+    actor,
+  );
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  commitMove();
+  const [, posted] = await Promise.all([moving, posting]);
+  expect(
+    await prisma.rentAttributionSnapshot.findUnique({
+      where: { rentChargeId: posted.id },
+    }),
+  ).toMatchObject({ propertyId: moved.id, unitId: rental.unitId });
+  const app = createApp();
+  const exception = await request(app)
+    .get('/v1/api/finance/attribution/exceptions')
+    .set('x-test-user', admin.id)
+    .query({ limit: 100 })
+    .expect(200);
+  expect(exception.body.rows).toContainEqual(
+    expect.objectContaining({
+      chargeId: old.id,
+      status: 'MISSING_HISTORICAL_ATTRIBUTION',
+      signedOutstanding: '5.00',
+    }),
+  );
+}, 30000);

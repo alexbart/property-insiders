@@ -2,10 +2,17 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@lib/prisma';
 import { financialProjection, type Cutoff } from './finance-read';
 import { moneyString } from './money';
+import {
+  attributionDefault,
+  verifiedAttributionJoin,
+  type Attribution,
+  type AttributionMode,
+} from './historical-attribution';
 import { arrearsDashboardTotals } from './arrears-read';
 
 export type Window = {
   opening: Cutoff;
+  attributionMode?: AttributionMode | undefined;
   closing: Cutoff;
   mode: 'AS_KNOWN_AT_TIME' | 'RESTATED_AS_OF_RECORDED_THROUGH';
 };
@@ -15,7 +22,20 @@ export type ReportScope = {
   unitId?: string;
 };
 
-function movements(cutoff: Cutoff, scope: ReportScope) {
+function movements(
+  cutoff: Cutoff,
+  scope: ReportScope,
+  attribution: Attribution,
+) {
+  const historical = attribution.mode === 'VERIFIED_HISTORICAL';
+  const historicalScope = Prisma.sql`AND EXISTS (
+    SELECT 1 FROM (VALUES (1)) seed(value)
+    ${verifiedAttributionJoin(attribution)}
+    WHERE historical.property_id IS NOT NULL
+    ${scope.propertyId ? Prisma.sql`AND historical.property_id=${scope.propertyId}` : Prisma.empty}
+    ${scope.buildingId ? Prisma.sql`AND historical.building_id=${scope.buildingId}` : Prisma.empty}
+    ${scope.unitId ? Prisma.sql`AND historical.unit_id=${scope.unitId}` : Prisma.empty}
+  )`;
   const rentFilter =
     scope.propertyId || scope.buildingId || scope.unitId
       ? Prisma.sql`AND EXISTS (
@@ -35,14 +55,18 @@ function movements(cutoff: Cutoff, scope: ReportScope) {
     )`
       : Prisma.empty;
   return Prisma.sql`
-    ${financialProjection({}, cutoff, rentFilter)},
+    ${financialProjection({}, cutoff, historical ? historicalScope : rentFilter)},
     attributed AS (
-      SELECT o.*, p.id AS property_id, u.id AS unit_id, g.id AS building_id,
+      SELECT o.*, ${
+        historical
+          ? Prisma.sql`historical.property_id, historical.unit_id, historical.building_id`
+          : Prisma.sql`p.id AS property_id, u.id AS unit_id, g.id AS building_id`
+      },
         array_remove(ARRAY[
           CASE WHEN c.billed_unit_id IS NULL THEN 'LEASE_UNIT_FALLBACK' END,
           CASE WHEN c.billed_unit_id <> l.unit_id THEN 'BILLED_UNIT_MISMATCH' END,
-          CASE WHEN p.id IS NOT NULL THEN 'CURRENT_PROPERTY_ASSOCIATION' END,
-          CASE WHEN p.id IS NULL OR (u.building_id IS NOT NULL AND g.id IS NULL)
+          ${historical ? Prisma.sql`historical.status` : Prisma.sql`CASE WHEN p.id IS NOT NULL THEN 'CURRENT_PROPERTY_ASSOCIATION' END`},
+          CASE WHEN ${!historical} AND (p.id IS NULL OR (u.building_id IS NOT NULL AND g.id IS NULL))
             THEN 'INCONSISTENT_ATTRIBUTION' END,
           CASE WHEN o.outstanding < 0 OR o.applied < 0 OR o.adjusted < 0
             THEN 'FINANCIAL_INTEGRITY_EXCEPTION' END
@@ -51,6 +75,7 @@ function movements(cutoff: Cutoff, scope: ReportScope) {
       JOIN leases l ON l.id = o.lease_id
       LEFT JOIN penalty_entries n ON o.kind = 'PENALTY' AND n.id = o.id
       JOIN rent c ON c.id = CASE WHEN o.kind = 'RENT' THEN o.id ELSE n.rent_charge_id END
+      ${verifiedAttributionJoin(attribution)}
       LEFT JOIN units u ON u.id = coalesce(c.billed_unit_id, l.unit_id)
       LEFT JOIN properties p ON p.id = u.property_id
       LEFT JOIN buildings g ON g.id = u.building_id AND g.property_id = p.id
@@ -104,6 +129,10 @@ export async function propertyStatement(
   page: number,
   limit: number,
 ) {
+  const attribution = {
+    mode: window.attributionMode ?? attributionDefault,
+    recordedThrough: window.closing.recordedThrough,
+  };
   const [row] = await prisma.$queryRaw<
     Array<{
       property: { id: string; reference: string; name: string };
@@ -117,9 +146,9 @@ export async function propertyStatement(
       }>;
     }>
   >(Prisma.sql`
-    ${movements(window.closing, scope)},
+    ${movements(window.closing, scope, attribution)},
     opening_events AS (
-      ${movements(window.opening, scope)}
+      ${movements(window.opening, scope, attribution)}
       SELECT id, type, kind, impact FROM movements
     ),
     period_events AS (
@@ -167,6 +196,7 @@ export async function propertyStatement(
     ...row,
     currency: 'KES',
     ...window,
+    attribution,
     scope,
     generatedAt: new Date(),
     totals: row.totals.map<Amounts & { kind: string }>(
@@ -188,13 +218,25 @@ export async function propertyStatement(
   };
 }
 
-export async function financialDashboard(cutoff: Cutoff, scope: ReportScope) {
-  const organisation = !scope.propertyId && !scope.buildingId && !scope.unitId;
+export async function financialDashboard(
+  cutoff: Cutoff,
+  scope: ReportScope,
+  attributionMode: AttributionMode = attributionDefault,
+) {
+  const attribution = {
+    mode: attributionMode,
+    recordedThrough: cutoff.recordedThrough,
+  };
+  const organisation =
+    !scope.propertyId &&
+    !scope.buildingId &&
+    !scope.unitId &&
+    attributionMode === attributionDefault;
   const [row] = await prisma.$queryRaw<
     Array<{ amounts: Amounts; integrityCount: number }>
   >(Prisma.sql`
-    ${movements(cutoff, scope)},
-    arrears_totals AS (${arrearsDashboardTotals(cutoff, scope)})
+    ${movements(cutoff, scope, attribution)},
+    arrears_totals AS (${arrearsDashboardTotals(cutoff, scope, attributionMode)})
     SELECT jsonb_build_object(
       'postedRent', coalesce(sum(amount_minor) FILTER (WHERE kind='RENT'),0)::text,
       'netRentAdjustments', coalesce(sum(adjusted-amount_minor) FILTER (WHERE kind='RENT'),0)::text,
@@ -231,6 +273,7 @@ export async function financialDashboard(cutoff: Cutoff, scope: ReportScope) {
   `);
   return {
     ...cutoff,
+    attribution,
     scope,
     currency: 'KES',
     amounts: formatAmounts(row!.amounts),

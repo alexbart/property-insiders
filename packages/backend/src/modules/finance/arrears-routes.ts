@@ -1,7 +1,11 @@
+import { attributionModes } from './historical-attribution';
 import { randomUUID } from 'node:crypto';
 import { transact } from './finance-posting';
 import { arrearsWatchlist } from './arrears-read';
-import { disputeStatuses, paymentPerformance } from './payment-performance-read';
+import {
+  disputeStatuses,
+  paymentPerformance,
+} from './payment-performance-read';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { prisma } from '@lib/prisma';
@@ -28,6 +32,7 @@ import {
 
 const id = z.string().trim().min(1).max(64);
 const query = z.object({
+  attributionMode: z.enum(attributionModes).optional(),
   businessDate: z.string().date().optional(),
   recordedThrough: z.string().datetime({ offset: true }).optional(),
   mode: z
@@ -49,11 +54,12 @@ const disputeStatusQuery = z.enum(disputeStatuses).optional();
 const login = asyncHandler(authenticate);
 export const arrearsRouter = Router();
 
-function reportQuery(value: unknown) {
+function reportQuery(value: unknown, allowHistorical = false) {
   const {
     businessDate: requestedDate,
     recordedThrough: instant,
     mode,
+    attributionMode,
     page,
     limit,
     sort,
@@ -88,7 +94,12 @@ function reportQuery(value: unknown) {
     throw new ValidationError(
       'Recorded-through date does not match the selected reporting mode',
     );
-  const cutoff: ReportCutoff = { businessDate, recordedThrough, mode };
+  const cutoff: ReportCutoff = {
+    businessDate,
+    recordedThrough,
+    mode,
+    ...(allowHistorical && attributionMode ? { attributionMode } : {}),
+  };
   return {
     cutoff,
     page: { page, limit, sort },
@@ -122,7 +133,7 @@ arrearsRouter.get(
   login,
   asyncHandler(async (req, res) => {
     const access = await staff(req);
-    const report = reportQuery(req.query);
+    const report = reportQuery(req.query, true);
     res.json(
       await arrearsSummary(
         report.scope,
@@ -138,7 +149,7 @@ arrearsRouter.get(
   login,
   asyncHandler(async (req, res) => {
     await staff(req);
-    const r = reportQuery(req.query);
+    const r = reportQuery(req.query, true);
     res.json(
       await arrearsRows(r.scope, r.cutoff, r.filters, r.page, 'charges'),
     );
@@ -149,7 +160,7 @@ arrearsRouter.get(
   login,
   asyncHandler(async (req, res) => {
     await staff(req);
-    const r = reportQuery(req.query);
+    const r = reportQuery(req.query, true);
     const by = z.enum(dimensions).parse(req.query['by']);
     res.json(await arrearsRows(r.scope, r.cutoff, r.filters, r.page, by));
   }),
@@ -159,7 +170,7 @@ arrearsRouter.get(
   login,
   asyncHandler(async (req, res) => {
     await staff(req, Permission.ARREARS_INTEGRITY_READ);
-    const r = reportQuery(req.query);
+    const r = reportQuery(req.query, true);
     res.json(
       await arrearsRows(r.scope, r.cutoff, r.filters, r.page, 'integrity'),
     );
@@ -179,7 +190,7 @@ arrearsRouter.get(
       !access.permissions.includes(Permission.ARREARS_INTEGRITY_READ)
     )
       throw new ForbiddenError();
-    const r = reportQuery(req.query);
+    const r = reportQuery(req.query, kind !== 'watchlist');
     const reportKind =
       kind === 'groups' ? z.enum(dimensions).parse(req.query['by']) : kind;
     const page = { ...r.page, page: 1, limit: exportLimit };

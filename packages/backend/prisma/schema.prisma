@@ -120,6 +120,7 @@ model AuditLog {
 }
 
 model User {
+  rentAttributionReviews RentAttributionReview[]
   financialGrants LandlordFinancialGrant[] @relation("FinancialGrantSubject")
   approvedFinancialGrants LandlordFinancialGrant[] @relation("FinancialGrantApprover")
   financialGrantEvents LandlordFinancialGrantEvent[]
@@ -666,6 +667,8 @@ model FinancialReferenceSequence {
 }
 
 model RentCharge {
+  attributionSnapshot RentAttributionSnapshot?
+  attributionReviews RentAttributionReview[]
   performanceReviews PaymentPerformanceReview[]
   id String @id @default(cuid())
   reference String @unique
@@ -1104,4 +1107,56 @@ model LandlordFinancialGrantEvent {
 
   @@unique([grantId, kind])
   @@map("landlord_financial_grant_events")
+}
+
+enum RentAttributionDecision {
+  VERIFIED
+  DISPUTED
+}
+
+model RentAttributionSnapshot {
+  rentChargeId String @id @map("rent_charge_id")
+  unitId String @map("unit_id")
+  propertyId String @map("property_id")
+  buildingId String? @map("building_id")
+  capturedAt DateTime @db.Timestamptz(3) @map("captured_at")
+  capturedOn DateTime @db.Date @map("captured_on")
+  requiresReview Boolean @map("requires_review")
+  rentCharge RentCharge @relation(fields: [rentChargeId], references: [id], onDelete: Restrict)
+  @@map("rent_attribution_snapshots")
+}
+
+model RentAttributionReview {
+  id String @id
+  rentChargeId String @map("rent_charge_id")
+  decision RentAttributionDecision
+  unitId String? @map("unit_id")
+  propertyId String? @map("property_id")
+  buildingId String? @map("building_id")
+  periodStart DateTime @db.Date @map("period_start")
+  periodEnd DateTime @db.Date @map("period_end")
+  evidenceReference String @map("evidence_reference")
+  reason String
+  actorId String @map("actor_id")
+  priorReviewId String? @unique @map("prior_review_id")
+  recordedAt DateTime @db.Timestamptz(3) @map("recorded_at")
+  rentCharge RentCharge @relation(fields: [rentChargeId], references: [id], onDelete: Restrict)
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  priorReview RentAttributionReview? @relation("AttributionReviewChain", fields: [priorReviewId], references: [id], onDelete: Restrict)
+  successor RentAttributionReview? @relation("AttributionReviewChain")
+  @@index([rentChargeId, recordedAt, id])
+  @@map("rent_attribution_reviews")
+}
+
+model UnitAttributionChange {
+  id BigInt @id @default(autoincrement())
+  unitId String @map("unit_id")
+  priorPropertyId String @map("prior_property_id")
+  nextPropertyId String @map("next_property_id")
+  priorBuildingId String? @map("prior_building_id")
+  nextBuildingId String? @map("next_building_id")
+  changedOn DateTime @db.Date @map("changed_on")
+  recordedAt DateTime @db.Timestamptz(3) @map("recorded_at")
+  @@index([unitId, changedOn, recordedAt])
+  @@map("unit_attribution_changes")
 }
