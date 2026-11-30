@@ -28,7 +28,20 @@ const amounts = [
   ['RENT_OUTSTANDING', 'Outstanding rent principal'],
   ['RENT_OVERDUE', 'Valid overdue principal'],
 ] as const;
+type Verification = {
+  id: string;
+  personReference: string;
+  relationship: string;
+  evidenceType: string;
+  evidenceReference: string;
+  authorityReference: string | null;
+  verifierId: string;
+  recordedAt: string;
+  expiresAt: string;
+  outcome: string;
+};
 type Detail = {
+  recipientVerifications?: Verification[];
   id: string;
   state: string;
   legalHold: boolean;
@@ -52,6 +65,7 @@ export function FormerOwnerDisclosurePage() {
   const [rows, setRows] = useState<Item[]>();
   const [detail, setDetail] = useState<Detail>();
   const [preview, setPreview] = useState<string>();
+  const [reviewedProof, setReviewedProof] = useState<Verification>();
   const [caseId, setCaseId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -87,6 +101,7 @@ export function FormerOwnerDisclosurePage() {
     setDetail(data);
     setCaseId(data.id);
     setPreview(undefined);
+    setReviewedProof(undefined);
     setAction('');
   }
   function create(event: FormEvent<HTMLFormElement>) {
@@ -121,8 +136,18 @@ export function FormerOwnerDisclosurePage() {
         await apiClient.post(path + '/decision', {
           decision: action,
           sha256: detail.artifact?.sha256,
+          ...(action === 'APPROVED' && reviewedProof
+            ? { verificationId: reviewedProof.id }
+            : {}),
           reason: form.get('reason'),
         });
+      } else if (action === 'revoke-recipient') {
+        const proof = detail.recipientVerifications?.[0];
+        if (!proof) return;
+        await apiClient.post(
+          path + '/recipient-verifications/' + proof.id + '/revoke',
+          { reason: form.get('reason') },
+        );
       } else if (action === 'cancel') {
         await apiClient.post(path + '/cancel', { reason: form.get('reason') });
       } else {
@@ -299,14 +324,21 @@ export function FormerOwnerDisclosurePage() {
                       void run(async () => {
                         const { data } = await apiClient.get<{
                           preview: string;
+                          recipientVerification: Verification;
                         }>(root + '/' + detail.id + '/review-artifact');
                         setPreview(data.preview);
+                        setReviewedProof(data.recipientVerification);
                       })
                     }
                   >
                     Preview exact CSV
                   </Button>
-                  <Button onClick={() => setAction('APPROVED')}>Approve</Button>
+                  <Button
+                    disabled={!reviewedProof}
+                    onClick={() => setAction('APPROVED')}
+                  >
+                    Approve
+                  </Button>
                   <Button onClick={() => setAction('REJECTED')}>Reject</Button>
                 </>
               )}
@@ -329,6 +361,159 @@ export function FormerOwnerDisclosurePage() {
               Record retention exception
             </Button>
           </div>
+          <section className="space-y-2 rounded border p-3">
+            <h3 className="font-semibold">Recipient verification</h3>
+            {!detail.recipientVerifications?.length && (
+              <p>No independent verification recorded.</p>
+            )}
+            <ul>
+              {detail.recipientVerifications?.map((proof) => (
+                <li key={proof.id}>
+                  {proof.outcome} · {proof.personReference} ·{' '}
+                  {proof.relationship} · Expires {proof.expiresAt}
+                </li>
+              ))}
+            </ul>
+            {hasPermission('finance:former_owner_verify_recipient') && (
+              <details>
+                <summary>Record independent verification</summary>
+                <form
+                  className="space-y-2"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const values = new FormData(event.currentTarget);
+                    const authority = values.get('authorityReference');
+                    const relationship = values.get('relationship');
+                    void run(async () => {
+                      await apiClient.post(
+                        root + '/' + detail.id + '/recipient-verifications',
+                        {
+                          priorId:
+                            detail.recipientVerifications?.[0]?.id ?? null,
+                          personReference: values.get('personReference'),
+                          relationship,
+                          evidenceType:
+                            relationship === 'FORMER_OWNER'
+                              ? 'IDENTITY_DOCUMENT'
+                              : 'CORPORATE_MANDATE',
+                          evidenceReference: values.get('evidenceReference'),
+                          ...(authority
+                            ? { authorityReference: authority }
+                            : {}),
+                          outcome: values.get('outcome'),
+                          expiresAt:
+                            String(values.get('expiresAt')) + ':00+03:00',
+                        },
+                      );
+                      await inspect(detail.id);
+                      setSuccess('Recipient verification recorded.');
+                    });
+                  }}
+                >
+                  <label>
+                    Verified person reference
+                    <input
+                      className={field}
+                      name="personReference"
+                      required
+                      maxLength={100}
+                    />
+                  </label>
+                  <label>
+                    Relationship
+                    <select className={field} name="relationship">
+                      <option value="FORMER_OWNER">Former owner</option>
+                      <option value="CORPORATE_REPRESENTATIVE">
+                        Corporate representative
+                      </option>
+                    </select>
+                  </label>
+                  <label>
+                    Secure identity evidence reference
+                    <input
+                      className={field}
+                      name="evidenceReference"
+                      required
+                      minLength={10}
+                      maxLength={500}
+                    />
+                  </label>
+                  <label>
+                    Corporate authority reference, when applicable
+                    <input
+                      className={field}
+                      name="authorityReference"
+                      maxLength={500}
+                    />
+                  </label>
+                  <label>
+                    Outcome
+                    <select className={field} name="outcome">
+                      <option value="VERIFIED">Verified</option>
+                      <option value="REJECTED">Rejected</option>
+                    </select>
+                  </label>
+                  <label>
+                    Expires at (Nairobi time)
+                    <input
+                      className={field}
+                      name="expiresAt"
+                      type="datetime-local"
+                      required
+                    />
+                  </label>
+                  <Button type="submit" disabled={busy}>
+                    Record verification
+                  </Button>
+                </form>
+              </details>
+            )}
+            {hasPermission('finance:former_owner_verify_recipient') &&
+              detail.recipientVerifications?.[0]?.outcome === 'VERIFIED' && (
+                <Button
+                  type="button"
+                  onClick={() => setAction('revoke-recipient')}
+                >
+                  Revoke recipient verification
+                </Button>
+              )}
+            {reviewedProof && (
+              <dl className="grid gap-1 sm:grid-cols-2">
+                <div>
+                  <dt>Reviewed verification</dt>
+                  <dd>{reviewedProof.id}</dd>
+                </div>
+                <div>
+                  <dt>Verified person</dt>
+                  <dd>{reviewedProof.personReference}</dd>
+                </div>
+                <div>
+                  <dt>Evidence type</dt>
+                  <dd>{reviewedProof.evidenceType}</dd>
+                </div>
+                <div>
+                  <dt>Evidence reference</dt>
+                  <dd>{reviewedProof.evidenceReference}</dd>
+                </div>
+                <div>
+                  <dt>Authority reference</dt>
+                  <dd>{reviewedProof.authorityReference ?? '—'}</dd>
+                </div>
+                <div>
+                  <dt>Verifier</dt>
+                  <dd>{reviewedProof.verifierId}</dd>
+                </div>
+                <div>
+                  <dt>Verified at</dt>
+                  <dd>{reviewedProof.recordedAt}</dd>
+                </div>
+                <div>
+                  <dt>Expires at</dt>
+                  <dd>{reviewedProof.expiresAt}</dd>
+                </div>
+              </dl>
+            )}
+          </section>
           {preview && (
             <pre className="overflow-x-auto rounded bg-gray-50 p-3 text-sm">
               {preview}

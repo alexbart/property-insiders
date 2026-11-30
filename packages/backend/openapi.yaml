@@ -21,6 +21,53 @@ tags:
   - name: Finance
     description: Permission-scoped rental receivables and ledger entries
 paths:
+  /admin/former-owner-disclosures/{id}/recipient-verifications:
+    post:
+      summary: Record an independent recipient verification version
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [priorId, personReference, relationship, evidenceType, evidenceReference, outcome, expiresAt]
+              properties:
+                priorId: { type: string, nullable: true }
+                personReference: { type: string }
+                relationship: { type: string, enum: [FORMER_OWNER, CORPORATE_REPRESENTATIVE] }
+                evidenceType: { type: string, enum: [IDENTITY_DOCUMENT, CORPORATE_MANDATE] }
+                evidenceReference: { type: string }
+                authorityReference: { type: string }
+                outcome: { type: string, enum: [VERIFIED, REJECTED] }
+                expiresAt: { type: string, format: date-time }
+      responses:
+        '201': { description: Verification version recorded and audited }
+        '400': { description: Invalid identity relationship or expiry }
+        '403': { description: Independent verification permission required }
+        '409': { description: Verification version or case changed }
+  /admin/former-owner-disclosures/{id}/recipient-verifications/{verificationId}/revoke:
+    post:
+      summary: Revoke the current recipient verification
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: verificationId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string }
+      responses:
+        '204': { description: Revocation recorded and audited }
+        '403': { description: Verification permission required }
+        '409': { description: Verification is no longer the current version }
   /admin/former-owner-disclosures:
     get:
       summary: List recent administrator disclosure cases
@@ -78,7 +125,7 @@ paths:
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: Audited CSV preview in JSON }
+        '200': { description: Audited CSV preview and the current recipient verification }
         '403': { description: Administrator approval permission required }
         '409': { description: Case is not independently reviewable }
   /admin/former-owner-disclosures/{id}/prepare:
@@ -105,6 +152,7 @@ paths:
               type: object
               properties:
                 decision: { type: string, enum: [APPROVED, REJECTED] }
+                verificationId: { type: string, description: Required for approval }
                 sha256: { type: string }
                 reason: { type: string }
       responses:
@@ -143,7 +191,7 @@ paths:
               type: object
               properties:
                 recipientId: { type: string }
-                recipientEvidence: { type: string }
+                verificationId: { type: string }
                 sha256: { type: string }
       responses:
         '204': { description: Operation completed }
@@ -163,7 +211,7 @@ paths:
               type: object
               properties:
                 recipientId: { type: string }
-                recipientEvidence: { type: string }
+                verificationId: { type: string }
                 sha256: { type: string }
       responses:
         '200':
@@ -187,7 +235,8 @@ paths:
               type: object
               properties:
                 recipientId: { type: string }
-                recipientEvidence: { type: string }
+                verificationId: { type: string }
+                deliveryEvidence: { type: string, description: Independent record of confirmed handoff }
                 sha256: { type: string }
       responses:
         '204': { description: Operation completed }

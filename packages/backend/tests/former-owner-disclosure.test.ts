@@ -52,6 +52,7 @@ async function account(name: string) {
 async function fixture(type: 'INDIVIDUAL' | 'CORPORATE' = 'INDIVIDUAL') {
   const staff = await account('ADMIN');
   const checker = await account('ADMIN');
+  const verifier = await account('ADMIN');
   const owner = await account('LANDLORD');
   const landlord = await prisma.landlord.create({
     data: { name: 'Former owner', userId: owner.id, type },
@@ -159,6 +160,7 @@ async function fixture(type: 'INDIVIDUAL' | 'CORPORATE' = 'INDIVIDUAL') {
   return {
     staff,
     checker,
+    verifier,
     owner,
     landlord,
     share,
@@ -168,6 +170,28 @@ async function fixture(type: 'INDIVIDUAL' | 'CORPORATE' = 'INDIVIDUAL') {
     scope,
     posted,
   };
+}
+
+function verifyRecipient(
+  f: Awaited<ReturnType<typeof fixture>>,
+  path: string,
+  overrides: object = {},
+  actor = f.verifier.id,
+) {
+  return f.send(
+    path + '/recipient-verifications',
+    {
+      priorId: null,
+      personReference: 'historical-person-record',
+      relationship: 'FORMER_OWNER',
+      evidenceType: 'IDENTITY_DOCUMENT',
+      evidenceReference: 'Secure independently inspected identity document',
+      outcome: 'VERIFIED',
+      expiresAt: new Date(Date.now() + 3600000).toISOString(),
+      ...overrides,
+    },
+    actor,
+  );
 }
 
 it('binds the exact CSV and recipient, separates release, download and delivery, and preserves holds', async () => {
@@ -198,6 +222,22 @@ it('binds the exact CSV and recipient, separates release, download and delivery,
     RENT_OUTSTANDING: '100.00',
   });
   const sha256 = prepared.body.sha256 as string;
+  await f.get(path + '/review-artifact', f.checker.id).expect(409);
+  await f
+    .send(
+      path + '/decision',
+      {
+        decision: 'APPROVED',
+        sha256,
+        reason: 'Free text does not establish identity',
+      },
+      f.checker.id,
+    )
+    .expect(409);
+  await verifyRecipient(f, path, {}, f.staff.id).expect(403);
+  const verificationId = (await verifyRecipient(f, path).expect(201)).body
+    .id as string;
+  await f.get(path + '/review-artifact', f.verifier.id).expect(403);
   const content = (
     await f.get(path + '/review-artifact', f.checker.id).expect(200)
   ).body.preview as string;
@@ -233,14 +273,19 @@ it('binds the exact CSV and recipient, separates release, download and delivery,
   await f
     .send(
       path + '/decision',
-      { decision: 'APPROVED', sha256, reason: 'Independently confirmed scope' },
+      {
+        decision: 'APPROVED',
+        sha256,
+        verificationId,
+        reason: 'Independently confirmed scope',
+      },
       f.checker.id,
     )
     .expect(204);
   const handoff = {
     sha256,
     recipientId: f.scope.recipientId,
-    recipientEvidence: 'Reconfirmed recipient before delivery',
+    verificationId,
   };
   await f.send(path + '/release', handoff).expect(403);
   vi.stubEnv('FORMER_OWNER_DISCLOSURE_RELEASE_ENABLED', 'true');
@@ -255,7 +300,12 @@ it('binds the exact CSV and recipient, separates release, download and delivery,
     f.send(path + '/release', handoff),
   ]);
   expect(attempts.map((result) => result.status)).toEqual([204, 204]);
-  await f.send(path + '/delivery', handoff).expect(409);
+  await f
+    .send(path + '/delivery', {
+      ...handoff,
+      deliveryEvidence: 'Recipient signed the delivery record',
+    })
+    .expect(409);
   const fail = vi
     .spyOn(auditService, 'logInTransaction')
     .mockRejectedValueOnce(new Error('Audit unavailable'));
@@ -272,7 +322,12 @@ it('binds the exact CSV and recipient, separates release, download and delivery,
     .expect('Cache-Control', 'private, no-store');
   expect(downloaded.text).toBe(content);
   expect((await f.get(path).expect(200)).body.state).toBe('ARTIFACT_ACCESSED');
-  await f.send(path + '/delivery', handoff).expect(204);
+  await f
+    .send(path + '/delivery', {
+      ...handoff,
+      deliveryEvidence: 'Recipient signed the delivery record',
+    })
+    .expect(204);
   await f
     .send(path + '/retention', {
       kind: 'LEGAL_HOLD_PLACED',
@@ -351,7 +406,7 @@ it('requires an ended coherent episode, supports cancellation and blocks new dis
     .send(rejectedPath + '/release', {
       sha256: draft.body.sha256,
       recipientId: scope.recipientId,
-      recipientEvidence: 'Recipient checked for rejected case',
+      verificationId: randomUUID(),
     })
     .expect(409);
   const created = await f
@@ -359,6 +414,14 @@ it('requires an ended coherent episode, supports cancellation and blocks new dis
     .expect(201);
   const path = base + '/' + created.body.id;
   const prepared = await f.send(path + '/prepare', {}).expect(200);
+  await verifyRecipient(f, path).expect(400);
+  const verificationId = (
+    await verifyRecipient(f, path, {
+      relationship: 'CORPORATE_REPRESENTATIVE',
+      evidenceType: 'CORPORATE_MANDATE',
+      authorityReference: 'Verified archived representative mandate',
+    }).expect(201)
+  ).body.id as string;
   await f.get(path + '/review-artifact', f.checker.id).expect(200);
   const sha256 = prepared.body.sha256 as string;
   await f
@@ -367,6 +430,7 @@ it('requires an ended coherent episode, supports cancellation and blocks new dis
       {
         decision: 'APPROVED',
         sha256,
+        verificationId,
         reason: 'Period and recipient independently approved',
       },
       f.checker.id,
@@ -387,7 +451,7 @@ it('requires an ended coherent episode, supports cancellation and blocks new dis
     .send(path + '/release', {
       sha256,
       recipientId: scope.recipientId,
-      recipientEvidence: 'Recipient subsequently rechecked',
+      verificationId,
     })
     .expect(409);
   expect((await f.get(path).expect(200)).body.state).toBe('APPROVED');
@@ -415,4 +479,98 @@ it('requires an ended coherent episode, supports cancellation and blocks new dis
       f.checker.id,
     )
     .expect(201);
+}, 30000);
+
+it('blocks stale approvals after representative replacement, expiry and a committed revocation', async () => {
+  const f = await fixture('CORPORATE');
+  vi.stubEnv('FORMER_OWNER_DISCLOSURE_RELEASE_ENABLED', 'true');
+  const scope = {
+    ...f.scope,
+    corporateAuthority: 'Archived company authority record',
+  };
+  const start = async () => {
+    const created = await f.send(base, scope).expect(201);
+    const path = base + '/' + created.body.id;
+    const prepared = await f.send(path + '/prepare', {}).expect(200);
+    const sha256 = prepared.body.sha256;
+    const corporate = {
+      relationship: 'CORPORATE_REPRESENTATIVE',
+      evidenceType: 'CORPORATE_MANDATE',
+      authorityReference: 'Secure corporate signing mandate',
+    };
+    const proof = (await verifyRecipient(f, path, corporate).expect(201)).body
+      .id as string;
+    await f.get(path + '/review-artifact', f.checker.id).expect(200);
+    await f
+      .send(
+        path + '/decision',
+        {
+          decision: 'APPROVED',
+          sha256,
+          verificationId: proof,
+          reason: 'Approved verified archived recipient',
+        },
+        f.checker.id,
+      )
+      .expect(204);
+    return {
+      path,
+      proof,
+      corporate,
+      handoff: {
+        sha256,
+        verificationId: proof,
+        recipientId: scope.recipientId,
+      },
+    };
+  };
+  const changed = await start();
+  const next = await verifyRecipient(f, changed.path, {
+    ...changed.corporate,
+    priorId: changed.proof,
+    personReference: 'replacement-authorised-person',
+  }).expect(201);
+  await f.send(changed.path + '/release', changed.handoff).expect(409);
+  await f
+    .send(changed.path + '/release', {
+      ...changed.handoff,
+      verificationId: next.body.id,
+    })
+    .expect(409);
+  const expiry = await start();
+  vi.setSystemTime(new Date(Date.now() + 7200000));
+  try {
+    await f.send(expiry.path + '/release', expiry.handoff).expect(409);
+  } finally {
+    vi.useRealTimers();
+  }
+  const revoked = await start();
+  await f.send(revoked.path + '/release', revoked.handoff).expect(204);
+  const original = prisma.$transaction.bind(prisma);
+  const spy = vi.spyOn(prisma, '$transaction');
+  let inserted = false;
+  spy.mockImplementation((async (
+    callback: unknown,
+    options?: { isolationLevel?: string },
+  ) => {
+    if (options?.isolationLevel === 'ReadCommitted' && !inserted) {
+      inserted = true;
+      const response = await f.send(
+        revoked.path + '/recipient-verifications/' + revoked.proof + '/revoke',
+        { reason: 'Authoritative representative authority revoked' },
+        f.checker.id,
+      );
+      expect(response.status).toBe(204);
+    }
+    return original(callback as never, options as never);
+  }) as typeof prisma.$transaction);
+  try {
+    const denied = await f
+      .send(revoked.path + '/download', revoked.handoff)
+      .expect(409);
+    expect(inserted).toBe(true);
+    expect(denied.headers['content-disposition']).toBeUndefined();
+  } finally {
+    spy.mockRestore();
+  }
 }, 30000);
