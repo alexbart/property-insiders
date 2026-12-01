@@ -120,6 +120,11 @@ model AuditLog {
 }
 
 model User {
+  operationsAssignments PropertyManagementAssignment[] @relation("WorkAssignmentSubject")
+  approvedOperationsAssignments PropertyManagementAssignment[] @relation("WorkAssignmentApprover")
+  operationsAssignmentEvents PropertyManagementAssignmentEvent[]
+  workOrderEvents WorkOrderEvent[]
+  submittedWorkCompletions WorkOrder[] @relation("WorkCompletionSubmitter")
   maintenanceIdentityRevision Int @default(0) @map("maintenance_identity_revision")
   maintenanceRequests MaintenanceRequest[]
   maintenanceEvents MaintenanceRequestEvent[]
@@ -273,6 +278,8 @@ model Landlord {
 }
 
 model Property {
+  operationsAssignments PropertyManagementAssignment[]
+  workOrders WorkOrder[]
   maintenanceRequests MaintenanceRequest[]
   financialOwnershipRevision Int @default(0) @map("financial_ownership_revision")
   financialGrants LandlordFinancialGrant[]
@@ -372,6 +379,7 @@ model PropertyMedia {
 }
 
 model Building {
+  workOrders WorkOrder[]
   maintenanceRequests MaintenanceRequest[]
   id          String   @id @default(cuid())
   propertyId  String   @map("property_id")
@@ -502,6 +510,7 @@ model TenantReferenceCounter {
 }
 
 model Unit {
+  workOrders WorkOrder[]
   maintenanceRequests MaintenanceRequest[]
   leases          Lease[]
   id              String   @id @default(cuid())
@@ -1310,6 +1319,7 @@ enum MaintenancePriority {
 }
 
 model MaintenanceRequest {
+  workOrder WorkOrder?
   id String @id @default(uuid())
   tenantId String
   leaseId String
@@ -1360,4 +1370,105 @@ model MaintenanceRequestEvent {
 
   @@id([requestId, revision])
   @@map("maintenance_request_events")
+}
+
+enum WorkCapability {
+  READ
+  ASSIGN
+  SCHEDULE
+  EXECUTE
+  VERIFY
+  CANCEL
+  ESTIMATE
+}
+enum WorkStaffRole {
+  PROPERTY_MANAGER
+  CARETAKER
+}
+enum WorkOrderStatus {
+  OPEN
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETION_SUBMITTED
+  COMPLETED
+  CANCELLED
+}
+model PropertyManagementAssignment {
+  id String @id @default(uuid())
+  userId String
+  propertyId String
+  identityRevision Int
+  staffRole WorkStaffRole
+  capabilities WorkCapability[]
+  startsAt DateTime @db.Timestamptz(3)
+  endsAt DateTime @db.Timestamptz(3)
+  approvedAt DateTime @default(now()) @db.Timestamptz(3)
+  approvedById String
+  evidenceReference String
+  revokedAt DateTime? @db.Timestamptz(3)
+  supersedesId String? @unique
+  supersedes PropertyManagementAssignment? @relation("AssignmentReplacement",fields:[supersedesId],references:[id],onDelete:Restrict)
+  replacement PropertyManagementAssignment? @relation("AssignmentReplacement")
+  user User @relation("WorkAssignmentSubject",fields:[userId],references:[id],onDelete:Restrict)
+  approver User @relation("WorkAssignmentApprover",fields:[approvedById],references:[id],onDelete:Restrict)
+  property Property @relation(fields:[propertyId],references:[id],onDelete:Restrict)
+  events PropertyManagementAssignmentEvent[]
+  workOrders WorkOrder[]
+  @@index([userId,propertyId])
+  @@map("property_management_assignments")
+}
+model PropertyManagementAssignmentEvent {
+  id String @id @default(uuid())
+  assignmentId String
+  actorId String
+  kind String
+  reason String?
+  correlationId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  assignment PropertyManagementAssignment @relation(fields:[assignmentId],references:[id],onDelete:Restrict)
+  actor User @relation(fields:[actorId],references:[id],onDelete:Restrict)
+  @@index([assignmentId,createdAt,id])
+  @@map("property_management_assignment_events")
+}
+model WorkOrder {
+  id String @id @default(uuid())
+  requestId String @unique
+  propertyId String
+  unitId String
+  buildingId String?
+  brief String
+  status WorkOrderStatus @default(OPEN)
+  revision Int @default(0)
+  assignmentId String?
+  scheduledStart DateTime? @db.Timestamptz(3)
+  scheduledEnd DateTime? @db.Timestamptz(3)
+  completionSubmitterId String?
+  estimateMinor BigInt?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  request MaintenanceRequest @relation(fields:[requestId],references:[id],onDelete:Restrict)
+  property Property @relation(fields:[propertyId],references:[id],onDelete:Restrict)
+  unit Unit @relation(fields:[unitId],references:[id],onDelete:Restrict)
+  building Building? @relation(fields:[buildingId],references:[id],onDelete:Restrict)
+  assignment PropertyManagementAssignment? @relation(fields:[assignmentId],references:[id],onDelete:Restrict)
+  completionSubmitter User? @relation("WorkCompletionSubmitter",fields:[completionSubmitterId],references:[id],onDelete:Restrict)
+  events WorkOrderEvent[]
+  @@index([propertyId,createdAt,id])
+  @@index([assignmentId,createdAt,id])
+  @@map("work_orders")
+}
+model WorkOrderEvent {
+  workOrderId String
+  revision Int
+  actorId String
+  kind String
+  previousStatus WorkOrderStatus?
+  status WorkOrderStatus
+  details Json
+  correlationId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  workOrder WorkOrder @relation(fields:[workOrderId],references:[id],onDelete:Restrict)
+  actor User @relation(fields:[actorId],references:[id],onDelete:Restrict)
+  @@id([workOrderId,revision])
+  @@map("work_order_events")
 }
