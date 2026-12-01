@@ -19,6 +19,7 @@ const caps = [
 ];
 const names: Record<string, string> = {
   ASSIGN: 'Assign worker',
+  HANDOFF: 'Hand off active work',
   SCHEDULE: 'Schedule work',
   START: 'Start work',
   SUBMIT_COMPLETION: 'Submit completion',
@@ -39,6 +40,7 @@ type Order = {
   needsReassignment: boolean;
   estimateMinor?: string | null;
   allowedActions?: string[];
+  assignmentId?: string | null;
 };
 type History = {
   revision: number;
@@ -126,7 +128,9 @@ export function WorkOrdersPage() {
     setItem(null);
     const { data } = await apiClient.get<Order>(root + '/' + orderId);
     await timeline(orderId);
-    const roster = data.allowedActions?.includes('ASSIGN')
+    const roster = data.allowedActions?.some(
+      (value) => value === 'ASSIGN' || value === 'HANDOFF',
+    )
       ? (
           await apiClient.get<{ items: Candidate[] }>(
             root + '/' + orderId + '/assignees',
@@ -172,6 +176,10 @@ export function WorkOrdersPage() {
     switch (action) {
       case 'ASSIGN':
         payload['assignmentId'] = values.get('assignmentId');
+        break;
+      case 'HANDOFF':
+        payload['assignmentId'] = values.get('assignmentId');
+        payload['reason'] = values.get('reason');
         break;
       case 'SCHEDULE':
         payload['start'] = nairobiInstant(values.get('start'));
@@ -375,7 +383,7 @@ export function WorkOrdersPage() {
                   ))}
                 </select>
               </label>
-              {action === 'ASSIGN' && (
+              {['ASSIGN', 'HANDOFF'].includes(action) && (
                 <label>
                   Eligible worker
                   <select
@@ -387,12 +395,18 @@ export function WorkOrdersPage() {
                     <option value="" disabled>
                       Select an eligible assignment
                     </option>
-                    {candidates.map((candidate) => (
-                      <option key={candidate.id} value={candidate.id}>
-                        {candidate.name ?? candidate.userId} ·{' '}
-                        {label(candidate.staffRole)}
-                      </option>
-                    ))}
+                    {candidates
+                      .filter(
+                        (candidate) =>
+                          action !== 'HANDOFF' ||
+                          candidate.id !== item.assignmentId,
+                      )
+                      .map((candidate) => (
+                        <option key={candidate.id} value={candidate.id}>
+                          {candidate.name ?? candidate.userId} ·{' '}
+                          {label(candidate.staffRole)}
+                        </option>
+                      ))}
                   </select>
                 </label>
               )}
@@ -429,7 +443,7 @@ export function WorkOrdersPage() {
                   />
                 </label>
               )}
-              {['COMPLETE', 'REWORK', 'CANCEL'].includes(action) && (
+              {['COMPLETE', 'REWORK', 'CANCEL', 'HANDOFF'].includes(action) && (
                 <label>
                   Reason
                   <textarea
