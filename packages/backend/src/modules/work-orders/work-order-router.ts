@@ -39,7 +39,7 @@ const assignmentInput = z
     capabilities: z
       .array(cap)
       .min(1)
-      .max(7)
+      .max(9)
       .refine((items) => new Set(items).size === items.length),
     startsAt: instant,
     endsAt: instant,
@@ -71,7 +71,7 @@ const assignmentInput = z
       });
   });
 
-async function principal(
+export async function principal(
   tx: Tx,
   userId: string,
   subject?: string,
@@ -99,18 +99,19 @@ async function principal(
   };
 }
 type Principal = Awaited<ReturnType<typeof principal>>;
-const caller = (tx: Tx, req: Request, lock = false) =>
+export const caller = (tx: Tx, req: Request, lock = false) =>
   principal(tx, req.user!.id, req.user!.supabaseId, lock);
-const isAdmin = (actor: Principal) => actor.roles.includes(RoleName.ADMIN);
+export const isAdmin = (actor: Principal) =>
+  actor.roles.includes(RoleName.ADMIN);
 const isWorker = (actor: Principal) =>
   actor.roles.includes(RoleName.PROPERTY_MANAGER) ||
   actor.roles.includes(RoleName.CARETAKER);
-const can = (actor: Principal, permission: Permission) =>
+export const can = (actor: Principal, permission: Permission) =>
   actor.permissions.includes(permission);
 const adminOnly = (actor: Principal, permission: Permission) => {
   if (!isAdmin(actor) || !can(actor, permission)) throw new ForbiddenError();
 };
-function effective(
+export function effective(
   actor: Principal,
   now: Date,
 ): Prisma.PropertyManagementAssignmentWhereInput {
@@ -133,6 +134,8 @@ function effective(
   };
 }
 const caps = {
+  VENDOR_READ: Permission.VENDOR_READ,
+  VENDOR_MANAGE: Permission.VENDOR_MANAGE,
   READ: Permission.WORK_ORDER_READ,
   ASSIGN: Permission.WORK_ORDER_ASSIGN,
   SCHEDULE: Permission.WORK_ORDER_SCHEDULE,
@@ -142,7 +145,10 @@ const caps = {
   ESTIMATE: Permission.WORK_ORDER_ESTIMATE,
 } satisfies Record<WorkCapability, Permission>;
 const unavailable = () => new NotFoundError('Work order');
-function orderScope(actor: Principal, now: Date): Prisma.WorkOrderWhereInput {
+export function orderScope(
+  actor: Principal,
+  now: Date,
+): Prisma.WorkOrderWhereInput {
   if (!can(actor, caps.READ) || (!isAdmin(actor) && !isWorker(actor)))
     throw new ForbiddenError();
   if (isAdmin(actor)) return {};
@@ -180,13 +186,28 @@ function orderScope(actor: Principal, now: Date): Prisma.WorkOrderWhereInput {
     ],
   };
 }
-async function lockAssignment(tx: Tx, assignmentId: string) {
+export const openVendorEngagementStatuses = [
+  'PLANNED',
+  'DISPATCHED',
+  'OUTCOME_RECORDED',
+] as const;
+
+export function workOrderMutation<T>(operation: (tx: Tx) => Promise<T>) {
+  // Lock waiters must read the state committed by the previous work-order writer.
+  return prisma.$transaction(operation, { isolationLevel: 'ReadCommitted' });
+}
+
+export async function lockWorkOrder(tx: Tx, orderId: string) {
+  await tx.$queryRaw`SELECT id FROM work_orders WHERE id = ${orderId} FOR UPDATE`;
+}
+
+export async function lockAssignment(tx: Tx, assignmentId: string) {
   await tx.$queryRaw`SELECT id FROM property_management_assignments WHERE id = ${assignmentId} FOR UPDATE`;
   return tx.propertyManagementAssignment.findUnique({
     where: { id: assignmentId },
   });
 }
-function validAssignment(
+export function validAssignment(
   row: PropertyManagementAssignment,
   actor: Principal,
   propertyId: string,
@@ -639,7 +660,12 @@ for (const sub of ['', '/history', '/assignees'] as const) {
               if (allowed('CANCEL')) allowedActions.push('CANCEL');
               if (allowed('ESTIMATE')) allowedActions.push('ESTIMATE');
             }
-            return { ...view, allowedActions };
+            const vendorAccess =
+              allowed('VENDOR_READ') ||
+              (can(actor, Permission.VENDOR_COORDINATE) &&
+                authority?.staffRole === 'CARETAKER' &&
+                row.assignmentId === authority.id);
+            return { ...view, allowedActions, vendorAccess };
           }
           if (sub === '/assignees') {
             if (
@@ -917,7 +943,7 @@ orders.post(
     const orderId = uuid.parse(req.params['id']);
     const input = mutation.parse(req.body);
     const action = required[input.action];
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await workOrderMutation(async (tx) => {
       const actor = await caller(tx, req, true);
       const now = new Date();
       const scope = orderScope(actor, now);
@@ -927,7 +953,7 @@ orders.post(
       });
       if (!scoped) throw unavailable();
       if (!can(actor, caps[action])) throw new ForbiddenError();
-      await tx.$queryRaw`SELECT id FROM work_orders WHERE id = ${orderId} FOR UPDATE`;
+      await lockWorkOrder(tx, orderId);
       const row = await tx.workOrder.findUniqueOrThrow({
         where: { id: orderId },
       });
@@ -1119,6 +1145,20 @@ orders.post(
           data.estimateMinor = BigInt(input.estimateMinor);
           details = { estimateMinor: input.estimateMinor, currency: 'KES' };
           break;
+      }
+      // Vendor mutations take the same order lock before checking or changing engagement state.
+      if (input.action === 'COMPLETE' || input.action === 'CANCEL') {
+        const openEngagement = await tx.workOrderVendorEngagement.findFirst({
+          where: {
+            workOrderId: row.id,
+            status: { in: [...openVendorEngagementStatuses] },
+          },
+          select: { id: true },
+        });
+        if (openEngagement)
+          throw new ConflictError(
+            'Resolve the open vendor engagement before closing the work order',
+          );
       }
       const updated = await tx.workOrder.update({
         where: { id: row.id },

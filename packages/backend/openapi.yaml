@@ -21,6 +21,453 @@ tags:
   - name: Finance
     description: Permission-scoped rental receivables and ledger entries
 paths:
+  /admin/vendors:
+    get:
+      operationId: "listVendors"
+      tags: ["Vendors"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "cursor"
+          in: "query"
+          required: false
+          schema: {"type":"string","format":"uuid"}
+        -
+          name: "limit"
+          in: "query"
+          required: false
+          schema: {"type":"integer","minimum":1,"maximum":100,"default":30}
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/OpsVendorList"}
+        "400": {"description":"Invalid input"}
+        "401": {"description":"Authentication required"}
+        "403": {"description":"Permission denied"}
+        "404": {"description":"Resource unavailable"}
+        "409": {"description":"Stale revision or conflicting operation"}
+    post:
+      operationId: "registerVendor"
+      tags: ["Vendors"]
+      security:
+        -
+          bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"#/components/schemas/OpsVendorProfile"}
+      responses:
+        "201":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/OpsVendor"}
+        "400": {"description":"Invalid input"}
+        "401": {"description":"Authentication required"}
+        "403": {"description":"Permission denied"}
+        "404": {"description":"Resource unavailable"}
+        "409": {"description":"Stale revision or conflicting operation"}
+  /admin/vendors/{id}:
+    get:
+      operationId: "getVendor"
+      tags: ["Vendors"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema: {"type":"string","format":"uuid"}
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/OpsVendor"}
+        "400": {"description":"Invalid input"}
+        "401": {"description":"Authentication required"}
+        "403": {"description":"Permission denied"}
+        "404": {"description":"Resource unavailable"}
+        "409": {"description":"Stale revision or conflicting operation"}
+  /admin/vendors/{id}/history:
+    get:
+      operationId: "getVendorHistory"
+      tags: ["Vendors"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema: {"type":"string","format":"uuid"}
+        -
+          name: "afterRevision"
+          in: "query"
+          required: false
+          schema: {"type":"integer","minimum":0,"maximum":2147483647}
+        -
+          name: "limit"
+          in: "query"
+          required: false
+          schema: {"type":"integer","minimum":1,"maximum":100,"default":30}
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/OpsVendorHistory"}
+        "400": {"description":"Invalid input"}
+        "401": {"description":"Authentication required"}
+        "403": {"description":"Permission denied"}
+        "404": {"description":"Resource unavailable"}
+        "409": {"description":"Stale revision or conflicting operation"}
+  /admin/vendors/{id}/actions:
+    post:
+      operationId: "applyVendorAction"
+      tags: ["Vendors"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema: {"type":"string","format":"uuid"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"#/components/schemas/OpsVendorAction"}
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/OpsVendor"}
+        "400": {"description":"Invalid input"}
+        "401": {"description":"Authentication required"}
+        "403": {"description":"Permission denied"}
+        "404": {"description":"Resource unavailable"}
+        "409": {"description":"Stale revision or conflicting operation"}
+  /admin/vendors/{id}/approvals:
+    get:
+      operationId: "listVendorApprovals"
+      tags: ["Vendors"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema: {"type":"string","format":"uuid"}
+        -
+          name: "cursor"
+          in: "query"
+          required: false
+          schema: {"type":"string","format":"uuid"}
+        -
+          name: "limit"
+          in: "query"
+          required: false
+          schema: {"type":"integer","minimum":1,"maximum":100,"default":30}
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/OpsVendorApprovalList"}
+        "400": {"description":"Invalid input"}
+        "401": {"description":"Authentication required"}
+        "403": {"description":"Permission denied"}
+        "404": {"description":"Resource unavailable"}
+        "409": {"description":"Stale revision or conflicting operation"}
+    post:
+      operationId: "approveVendorProperty"
+      tags: ["Vendors"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema: {"type":"string","format":"uuid"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"#/components/schemas/OpsVendorApprovalRequest"}
+      responses:
+        "201":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/OpsVendorApprovalIssued"}
+        "400": {"description":"Invalid input"}
+        "401": {"description":"Authentication required"}
+        "403": {"description":"Permission denied"}
+        "404": {"description":"Resource unavailable"}
+        "409": {"description":"Stale revision or conflicting operation"}
+  /admin/vendors/{id}/approvals/{approvalId}/revoke:
+    post:
+      operationId: "revokeVendorApproval"
+      tags: ["Vendors"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema: {"type":"string","format":"uuid"}
+        -
+          name: "approvalId"
+          in: "path"
+          required: true
+          schema: {"type":"string","format":"uuid"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"#/components/schemas/OpsVendorRevocation"}
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/OpsVendorRevision"}
+        "400": {"description":"Invalid input"}
+        "401": {"description":"Authentication required"}
+        "403": {"description":"Permission denied"}
+        "404": {"description":"Resource unavailable"}
+        "409": {"description":"Stale revision or conflicting operation"}
+  /admin/vendors/{id}/service-history:
+    get:
+      operationId: "getVendorServiceHistory"
+      tags: ["Vendors"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema: {"type":"string","format":"uuid"}
+        -
+          name: "cursor"
+          in: "query"
+          required: false
+          schema: {"type":"string","format":"uuid"}
+        -
+          name: "limit"
+          in: "query"
+          required: false
+          schema: {"type":"integer","minimum":1,"maximum":100,"default":30}
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/OpsVendorServiceHistory"}
+        "400": {"description":"Invalid input"}
+        "401": {"description":"Authentication required"}
+        "403": {"description":"Permission denied"}
+        "404": {"description":"Resource unavailable"}
+        "409": {"description":"Stale revision or conflicting operation"}
+  /operations/work-orders/{orderId}/vendor-engagements:
+    get:
+      operationId: "listWorkOrderVendorEngagements"
+      tags: ["Vendors"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "orderId"
+          in: "path"
+          required: true
+          schema: {"type":"string","format":"uuid"}
+        -
+          name: "cursor"
+          in: "query"
+          required: false
+          schema: {"type":"string","format":"uuid"}
+        -
+          name: "limit"
+          in: "query"
+          required: false
+          schema: {"type":"integer","minimum":1,"maximum":100,"default":30}
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/OpsVendorEngagementList"}
+        "400": {"description":"Invalid input"}
+        "401": {"description":"Authentication required"}
+        "403": {"description":"Permission denied"}
+        "404": {"description":"Resource unavailable"}
+        "409": {"description":"Stale revision or conflicting operation"}
+    post:
+      operationId: "planVendorEngagement"
+      tags: ["Vendors"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "orderId"
+          in: "path"
+          required: true
+          schema: {"type":"string","format":"uuid"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"#/components/schemas/OpsVendorPlan"}
+      responses:
+        "201":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/OpsVendorEngagement"}
+        "400": {"description":"Invalid input"}
+        "401": {"description":"Authentication required"}
+        "403": {"description":"Permission denied"}
+        "404": {"description":"Resource unavailable"}
+        "409": {"description":"Stale revision or conflicting operation"}
+  /operations/work-orders/{orderId}/vendor-engagements/eligible:
+    get:
+      operationId: "listEligibleVendors"
+      tags: ["Vendors"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "orderId"
+          in: "path"
+          required: true
+          schema: {"type":"string","format":"uuid"}
+        -
+          name: "cursor"
+          in: "query"
+          required: false
+          schema: {"type":"string","format":"uuid"}
+        -
+          name: "limit"
+          in: "query"
+          required: false
+          schema: {"type":"integer","minimum":1,"maximum":100,"default":30}
+        -
+          name: "startsAt"
+          in: "query"
+          required: true
+          schema: {"type":"string","format":"date-time"}
+        -
+          name: "endsAt"
+          in: "query"
+          required: true
+          schema: {"type":"string","format":"date-time"}
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/OpsVendorCandidates"}
+        "400": {"description":"Invalid input"}
+        "401": {"description":"Authentication required"}
+        "403": {"description":"Permission denied"}
+        "404": {"description":"Resource unavailable"}
+        "409": {"description":"Stale revision or conflicting operation"}
+  /operations/work-orders/{orderId}/vendor-engagements/{id}/history:
+    get:
+      operationId: "getVendorEngagementHistory"
+      tags: ["Vendors"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "orderId"
+          in: "path"
+          required: true
+          schema: {"type":"string","format":"uuid"}
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema: {"type":"string","format":"uuid"}
+        -
+          name: "afterRevision"
+          in: "query"
+          required: false
+          schema: {"type":"integer","minimum":0,"maximum":2147483647}
+        -
+          name: "limit"
+          in: "query"
+          required: false
+          schema: {"type":"integer","minimum":1,"maximum":100,"default":30}
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/OpsVendorEngagementHistory"}
+        "400": {"description":"Invalid input"}
+        "401": {"description":"Authentication required"}
+        "403": {"description":"Permission denied"}
+        "404": {"description":"Resource unavailable"}
+        "409": {"description":"Stale revision or conflicting operation"}
+  /operations/work-orders/{orderId}/vendor-engagements/{id}/actions:
+    post:
+      operationId: "applyVendorEngagementAction"
+      tags: ["Vendors"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "orderId"
+          in: "path"
+          required: true
+          schema: {"type":"string","format":"uuid"}
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema: {"type":"string","format":"uuid"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"#/components/schemas/OpsVendorEngagementAction"}
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/OpsVendorEngagement"}
+        "400": {"description":"Invalid input"}
+        "401": {"description":"Authentication required"}
+        "403": {"description":"Permission denied"}
+        "404": {"description":"Resource unavailable"}
+        "409": {"description":"Stale revision or conflicting operation"}
   /admin/property-management-assignments:
     get:
       operationId: "listOperationsAssignments"
@@ -412,7 +859,7 @@ paths:
         "404":
           description: "Resource unavailable"
         "409":
-          description: "Conflicting or stale operation"
+          description: "Conflicting or stale operation, including an open vendor engagement during completion or cancellation"
   /tenant/maintenance/eligible-tenancies:
     get:
       operationId: listEligibleMaintenanceTenancies
@@ -6144,6 +6591,369 @@ components:
       type: http
       scheme: bearer
   schemas:
+    OpsVendorProfile:
+      type: "object"
+      additionalProperties: false
+      required: ["type","displayName"]
+      properties:
+        type:
+          type: "string"
+          enum: ["INDIVIDUAL","ORGANISATION"]
+        displayName: {"type":"string","minLength":2,"maxLength":150}
+        contactName: {"type":"string","maxLength":150,"nullable":true}
+        email: {"type":"string","format":"email","maxLength":254,"nullable":true}
+        phone: {"type":"string","maxLength":30,"nullable":true}
+    OpsVendor:
+      type: "object"
+      additionalProperties: false
+      required: ["id","reference","type","displayName","contactName","email","phone","status","revision","verificationVersion","createdAt","updatedAt"]
+      properties:
+        id: {"type":"string","format":"uuid"}
+        reference: {"type":"string","format":"uuid"}
+        type:
+          type: "string"
+          enum: ["INDIVIDUAL","ORGANISATION"]
+        displayName: {"type":"string","minLength":2,"maxLength":150}
+        contactName: {"type":"string","maxLength":150,"nullable":true}
+        email: {"type":"string","format":"email","maxLength":254,"nullable":true}
+        phone: {"type":"string","maxLength":30,"nullable":true}
+        status:
+          type: "string"
+          enum: ["PENDING","VERIFIED","ACTIVE","SUSPENDED","INACTIVE"]
+        revision: {"type":"integer"}
+        verificationVersion: {"type":"integer"}
+        createdAt: {"type":"string","format":"date-time"}
+        updatedAt: {"type":"string","format":"date-time"}
+    OpsVendorList:
+      type: "object"
+      additionalProperties: false
+      required: ["items","nextCursor"]
+      properties:
+        items:
+          type: "array"
+          items: {"$ref":"#/components/schemas/OpsVendor"}
+        nextCursor: {"type":"string","format":"uuid","nullable":true}
+    OpsVendorHistory:
+      type: "object"
+      additionalProperties: false
+      required: ["items","nextRevision"]
+      properties:
+        items:
+          type: "array"
+          items: {"$ref":"#/components/schemas/OpsVendorEvent"}
+        nextRevision: {"type":"integer","nullable":true}
+    OpsVendorEvent:
+      type: "object"
+      additionalProperties: false
+      required: ["vendorId","revision","kind","actorId","correlationId","createdAt","details"]
+      properties:
+        vendorId: {"type":"string","format":"uuid"}
+        revision: {"type":"integer"}
+        kind: {"type":"string"}
+        actorId: {"type":"string","maxLength":100}
+        correlationId: {"type":"string"}
+        createdAt: {"type":"string","format":"date-time"}
+        details: {"type":"object","additionalProperties":true}
+    OpsVendorAction:
+      oneOf:
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["action","expectedRevision","evidenceReference","method"]
+          properties:
+            action:
+              type: "string"
+              enum: ["VERIFY"]
+            expectedRevision: {"type":"integer","minimum":0,"maximum":2147483646}
+            evidenceReference: {"type":"string","minLength":1,"maxLength":1000}
+            method: {"type":"string","minLength":1,"maxLength":1000}
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["action","expectedRevision"]
+          properties:
+            action:
+              type: "string"
+              enum: ["ACTIVATE"]
+            expectedRevision: {"type":"integer","minimum":0,"maximum":2147483646}
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["action","expectedRevision","reason"]
+          properties:
+            action:
+              type: "string"
+              enum: ["SUSPEND"]
+            expectedRevision: {"type":"integer","minimum":0,"maximum":2147483646}
+            reason: {"type":"string","minLength":1,"maxLength":1000}
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["action","expectedRevision","reason"]
+          properties:
+            action:
+              type: "string"
+              enum: ["DEACTIVATE"]
+            expectedRevision: {"type":"integer","minimum":0,"maximum":2147483646}
+            reason: {"type":"string","minLength":1,"maxLength":1000}
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["action","expectedRevision","reason","profile"]
+          properties:
+            action:
+              type: "string"
+              enum: ["REVIEW_PROFILE"]
+            expectedRevision: {"type":"integer","minimum":0,"maximum":2147483646}
+            reason: {"type":"string","minLength":1,"maxLength":1000}
+            profile: {"$ref":"#/components/schemas/OpsVendorProfile"}
+    OpsVendorApprovalRequest:
+      type: "object"
+      additionalProperties: false
+      required: ["expectedRevision","propertyId","category","startsAt","endsAt","evidenceReference"]
+      properties:
+        expectedRevision: {"type":"integer","minimum":0,"maximum":2147483646}
+        propertyId: {"type":"string","maxLength":100}
+        category: {"$ref":"#/components/schemas/MaintenanceCategory"}
+        startsAt: {"type":"string","format":"date-time"}
+        endsAt: {"type":"string","format":"date-time"}
+        evidenceReference: {"type":"string","minLength":1,"maxLength":1000}
+        supersedesId: {"type":"string","format":"uuid"}
+    OpsVendorApproval:
+      type: "object"
+      additionalProperties: false
+      required: ["id","vendorId","propertyId","category","verificationVersion","startsAt","endsAt","revokedAt","supersedesId"]
+      properties:
+        id: {"type":"string","format":"uuid"}
+        vendorId: {"type":"string","format":"uuid"}
+        propertyId: {"type":"string","maxLength":100}
+        category: {"$ref":"#/components/schemas/MaintenanceCategory"}
+        verificationVersion: {"type":"integer"}
+        startsAt: {"type":"string","format":"date-time"}
+        endsAt: {"type":"string","format":"date-time"}
+        revokedAt: {"type":"string","format":"date-time","nullable":true}
+        supersedesId: {"type":"string","format":"uuid","nullable":true}
+    OpsVendorApprovalList:
+      type: "object"
+      additionalProperties: false
+      required: ["items","nextCursor"]
+      properties:
+        items:
+          type: "array"
+          items: {"$ref":"#/components/schemas/OpsVendorApproval"}
+        nextCursor: {"type":"string","format":"uuid","nullable":true}
+    OpsVendorApprovalIssued:
+      type: "object"
+      additionalProperties: false
+      required: ["approval","vendorRevision"]
+      properties:
+        approval: {"$ref":"#/components/schemas/OpsVendorApproval"}
+        vendorRevision: {"type":"integer"}
+    OpsVendorRevocation:
+      type: "object"
+      additionalProperties: false
+      required: ["expectedRevision","reason"]
+      properties:
+        expectedRevision: {"type":"integer","minimum":0,"maximum":2147483646}
+        reason: {"type":"string","minLength":1,"maxLength":1000}
+    OpsVendorRevision:
+      type: "object"
+      additionalProperties: false
+      required: ["vendorRevision"]
+      properties:
+        vendorRevision: {"type":"integer"}
+    OpsVendorCandidate:
+      type: "object"
+      additionalProperties: false
+      required: ["id","displayName","reference"]
+      properties:
+        id: {"type":"string","format":"uuid"}
+        displayName: {"type":"string"}
+        reference: {"type":"string","format":"uuid"}
+    OpsVendorCandidates:
+      type: "object"
+      additionalProperties: false
+      required: ["items","nextCursor"]
+      properties:
+        items:
+          type: "array"
+          items: {"$ref":"#/components/schemas/OpsVendorCandidate"}
+        nextCursor: {"type":"string","format":"uuid","nullable":true}
+    OpsVendorPlan:
+      type: "object"
+      additionalProperties: false
+      required: ["expectedWorkRevision","approvalId","brief","startsAt","endsAt"]
+      properties:
+        expectedWorkRevision: {"type":"integer","minimum":0,"maximum":2147483646}
+        approvalId: {"type":"string","format":"uuid"}
+        brief: {"type":"string","minLength":1,"maxLength":1000}
+        startsAt: {"type":"string","format":"date-time"}
+        endsAt: {"type":"string","format":"date-time"}
+    OpsVendorEngagementAction:
+      oneOf:
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["action","expectedRevision","startsAt","endsAt"]
+          properties:
+            action:
+              type: "string"
+              enum: ["RESCHEDULE"]
+            expectedRevision: {"type":"integer","minimum":0,"maximum":2147483646}
+            startsAt: {"type":"string","format":"date-time"}
+            endsAt: {"type":"string","format":"date-time"}
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["action","expectedRevision"]
+          properties:
+            action:
+              type: "string"
+              enum: ["DISPATCH"]
+            expectedRevision: {"type":"integer","minimum":0,"maximum":2147483646}
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["action","expectedRevision","outcome"]
+          properties:
+            action:
+              type: "string"
+              enum: ["RECORD_OUTCOME"]
+            expectedRevision: {"type":"integer","minimum":0,"maximum":2147483646}
+            outcome: {"type":"string","minLength":1,"maxLength":1000}
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["action","expectedRevision"]
+          properties:
+            action:
+              type: "string"
+              enum: ["CLOSE"]
+            expectedRevision: {"type":"integer","minimum":0,"maximum":2147483646}
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["action","expectedRevision","reason"]
+          properties:
+            action:
+              type: "string"
+              enum: ["INTERRUPT"]
+            expectedRevision: {"type":"integer","minimum":0,"maximum":2147483646}
+            reason: {"type":"string","minLength":1,"maxLength":1000}
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["action","expectedRevision","reason"]
+          properties:
+            action:
+              type: "string"
+              enum: ["CANCEL"]
+            expectedRevision: {"type":"integer","minimum":0,"maximum":2147483646}
+            reason: {"type":"string","minLength":1,"maxLength":1000}
+    OpsVendorCoordination:
+      type: "object"
+      additionalProperties: false
+      required: ["id","vendorDisplayName","brief","startsAt","endsAt","status","requiresReview"]
+      properties:
+        id: {"type":"string","format":"uuid"}
+        vendorDisplayName: {"type":"string"}
+        brief: {"type":"string"}
+        startsAt: {"type":"string","format":"date-time"}
+        endsAt: {"type":"string","format":"date-time"}
+        status:
+          type: "string"
+          enum: ["PLANNED","DISPATCHED","OUTCOME_RECORDED","CLOSED","INTERRUPTED","CANCELLED"]
+        requiresReview: {"type":"boolean"}
+    OpsVendorEngagement:
+      type: "object"
+      additionalProperties: false
+      required: ["id","workOrderId","approvalId","vendorReference","vendorDisplayName","brief","startsAt","endsAt","status","verificationVersion","revision","createdAt","updatedAt","requiresReview"]
+      properties:
+        id: {"type":"string","format":"uuid"}
+        workOrderId: {"type":"string","format":"uuid"}
+        approvalId: {"type":"string","format":"uuid"}
+        vendorReference: {"type":"string","format":"uuid"}
+        vendorDisplayName: {"type":"string"}
+        brief: {"type":"string"}
+        startsAt: {"type":"string","format":"date-time"}
+        endsAt: {"type":"string","format":"date-time"}
+        status:
+          type: "string"
+          enum: ["PLANNED","DISPATCHED","OUTCOME_RECORDED","CLOSED","INTERRUPTED","CANCELLED"]
+        verificationVersion: {"type":"integer"}
+        revision: {"type":"integer"}
+        createdAt: {"type":"string","format":"date-time"}
+        updatedAt: {"type":"string","format":"date-time"}
+        requiresReview: {"type":"boolean"}
+    OpsVendorEngagementRecord:
+      type: "object"
+      additionalProperties: false
+      required: ["id","workOrderId","approvalId","vendorReference","vendorDisplayName","brief","startsAt","endsAt","status","verificationVersion","revision","createdAt","updatedAt"]
+      properties:
+        id: {"type":"string","format":"uuid"}
+        workOrderId: {"type":"string","format":"uuid"}
+        approvalId: {"type":"string","format":"uuid"}
+        vendorReference: {"type":"string","format":"uuid"}
+        vendorDisplayName: {"type":"string"}
+        brief: {"type":"string"}
+        startsAt: {"type":"string","format":"date-time"}
+        endsAt: {"type":"string","format":"date-time"}
+        status:
+          type: "string"
+          enum: ["PLANNED","DISPATCHED","OUTCOME_RECORDED","CLOSED","INTERRUPTED","CANCELLED"]
+        verificationVersion: {"type":"integer"}
+        revision: {"type":"integer"}
+        createdAt: {"type":"string","format":"date-time"}
+        updatedAt: {"type":"string","format":"date-time"}
+    OpsVendorServiceHistory:
+      type: "object"
+      additionalProperties: false
+      required: ["items","nextCursor"]
+      properties:
+        items:
+          type: "array"
+          items: {"$ref":"#/components/schemas/OpsVendorEngagementRecord"}
+        nextCursor: {"type":"string","format":"uuid","nullable":true}
+    OpsVendorEngagementList:
+      type: "object"
+      additionalProperties: false
+      required: ["items","nextCursor","canManage"]
+      properties:
+        items:
+          type: "array"
+          items:
+            oneOf:
+              -
+                $ref: "#/components/schemas/OpsVendorEngagement"
+              -
+                $ref: "#/components/schemas/OpsVendorCoordination"
+        nextCursor: {"type":"string","format":"uuid","nullable":true}
+        workRevision: {"type":"integer"}
+        canManage: {"type":"boolean"}
+    OpsVendorEngagementEvent:
+      type: "object"
+      additionalProperties: false
+      required: ["revision","kind","previousStatus","status","createdAt"]
+      properties:
+        revision: {"type":"integer"}
+        kind: {"type":"string"}
+        actorId: {"type":"string","maxLength":100}
+        correlationId: {"type":"string"}
+        createdAt: {"type":"string","format":"date-time"}
+        details: {"type":"object","additionalProperties":true}
+        previousStatus: {"type":"string","nullable":true}
+        status:
+          type: "string"
+          enum: ["PLANNED","DISPATCHED","OUTCOME_RECORDED","CLOSED","INTERRUPTED","CANCELLED"]
+    OpsVendorEngagementHistory:
+      type: "object"
+      additionalProperties: false
+      required: ["items","nextRevision"]
+      properties:
+        items:
+          type: "array"
+          items: {"$ref":"#/components/schemas/OpsVendorEngagementEvent"}
+        nextRevision: {"type":"integer","nullable":true}
     OpsWorkAction:
       oneOf:
         -
@@ -6357,6 +7167,7 @@ components:
           type: "string"
           pattern: "^(0|[1-9][0-9]{0,14})$"
           nullable: true
+        vendorAccess: { type: boolean }
         allowedActions:
           type: "array"
           items:
@@ -6460,9 +7271,9 @@ components:
           type: "array"
           items:
             type: "string"
-            enum: ["READ","ASSIGN","SCHEDULE","EXECUTE","VERIFY","CANCEL","ESTIMATE"]
+            enum: ["READ","ASSIGN","SCHEDULE","EXECUTE","VERIFY","CANCEL","ESTIMATE","VENDOR_READ","VENDOR_MANAGE"]
           minItems: 1
-          maxItems: 7
+          maxItems: 9
           uniqueItems: true
         startsAt:
           type: "string"
@@ -6502,7 +7313,7 @@ components:
           type: "array"
           items:
             type: "string"
-            enum: ["READ","ASSIGN","SCHEDULE","EXECUTE","VERIFY","CANCEL","ESTIMATE"]
+            enum: ["READ","ASSIGN","SCHEDULE","EXECUTE","VERIFY","CANCEL","ESTIMATE","VENDOR_READ","VENDOR_MANAGE"]
         startsAt:
           type: "string"
           format: "date-time"

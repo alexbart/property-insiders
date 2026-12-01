@@ -772,3 +772,656 @@ it('retains a scheduled booking covered by the replacement assignment', async ()
     expectedRevision: 3,
   }).expect(200);
 });
+
+const vendors = '/v1/api/admin/vendors';
+const vendorPath = (orderId: string) =>
+  orders + '/' + orderId + '/vendor-engagements';
+const postAs = (path: string, actor: string, body: object) =>
+  api.post(path).set('x-test-user', actor).send(body);
+const getAs = (path: string, actor: string) =>
+  api.get(path).set('x-test-user', actor);
+async function vendorFixture() {
+  const f = await fixture();
+  const order = (await f.convert().expect(201)).body;
+  const worker = (await f.approve().expect(201)).body;
+  await action(order.id, f.staff.id, {
+    action: 'ASSIGN',
+    expectedRevision: 0,
+    assignmentId: worker.id,
+  }).expect(200);
+  const startsAt = timestamp(1);
+  const endsAt = timestamp(15);
+  await action(order.id, f.staff.id, {
+    action: 'SCHEDULE',
+    expectedRevision: 1,
+    start: startsAt,
+    end: endsAt,
+  }).expect(200);
+  const vendor = (
+    await postAs(vendors, f.staff.id, {
+      type: 'ORGANISATION',
+      displayName: 'Valve Services',
+      contactName: 'Private contact',
+      email: 'private@example.test',
+    }).expect(201)
+  ).body;
+  const adminVendor = (operation: object) =>
+    postAs(vendors + '/' + vendor.id + '/actions', f.staff.id, operation);
+  await adminVendor({ action: 'ACTIVATE', expectedRevision: 0 }).expect(409);
+  await adminVendor({
+    action: 'VERIFY',
+    expectedRevision: 0,
+    method: 'Registry review',
+    evidenceReference: 'Protected proof',
+  }).expect(200);
+  await adminVendor({ action: 'ACTIVATE', expectedRevision: 1 }).expect(200);
+  const approvalBody = {
+    expectedRevision: 2,
+    propertyId: f.property.id,
+    category: 'PLUMBING',
+    startsAt: timestamp(-10),
+    endsAt,
+    evidenceReference: 'Protected scope evidence',
+  };
+  const response = (
+    await postAs(
+      vendors + '/' + vendor.id + '/approvals',
+      f.staff.id,
+      approvalBody,
+    ).expect(201)
+  ).body;
+  const path = vendorPath(order.id);
+  const plan = {
+    expectedWorkRevision: 2,
+    approvalId: response.approval.id,
+    brief: 'Inspect the external valve',
+    startsAt,
+    endsAt,
+  };
+  const engage = (actor = f.staff.id, body = plan) => postAs(path, actor, body);
+  const change = (engagementId: string, payload: object, actor = f.staff.id) =>
+    postAs(path + '/' + engagementId + '/actions', actor, payload);
+  return {
+    ...f,
+    order,
+    worker,
+    vendor,
+    adminVendor,
+    approvalBody,
+    approval: response.approval,
+    path,
+    plan,
+    engage,
+    change,
+  };
+}
+
+it('verifies vendor identity, enforces half-open scoped approvals and isolates operational projections', async () => {
+  const f = await vendorFixture();
+  const other = await fixture();
+  await f
+    .approve(f.manager.id, 'PROPERTY_MANAGER', ['READ', 'ASSIGN'])
+    .expect(201);
+  await f.engage(f.manager.id).expect(404);
+  const managerAssignment =
+    await prisma.propertyManagementAssignment.findFirstOrThrow({
+      where: { userId: f.manager.id },
+    });
+  await f
+    .approve(
+      f.manager.id,
+      'PROPERTY_MANAGER',
+      ['READ', 'VENDOR_READ', 'VENDOR_MANAGE'],
+      { supersedesId: managerAssignment.id },
+    )
+    .expect(201);
+  const second = (await other.convert().expect(201)).body;
+  await getAs(vendorPath(second.id), f.manager.id).expect(404);
+  await getAs(f.path, f.resident.id).expect(403);
+  await getAs(vendors, f.manager.id).expect(403);
+  const list = (
+    await getAs(f.path + '/eligible', f.manager.id)
+      .query({ startsAt: f.plan.startsAt, endsAt: f.plan.endsAt })
+      .expect(200)
+  ).body;
+  expect(list.items).toEqual([
+    {
+      id: f.approval.id,
+      displayName: 'Valve Services',
+      reference: f.vendor.reference,
+    },
+  ]);
+  await postAs(vendors + '/' + f.vendor.id + '/approvals', f.staff.id, {
+    ...f.approvalBody,
+    expectedRevision: 3,
+  }).expect(409);
+  const boundary = (
+    await postAs(vendors + '/' + f.vendor.id + '/approvals', f.staff.id, {
+      ...f.approvalBody,
+      expectedRevision: 3,
+      startsAt: f.approval.endsAt,
+      endsAt: timestamp(40),
+    }).expect(201)
+  ).body;
+  expect(boundary.approval.startsAt).toBe(f.approval.endsAt);
+  const misplaced = (
+    await postAs(vendors + '/' + f.vendor.id + '/approvals', f.staff.id, {
+      ...f.approvalBody,
+      expectedRevision: 4,
+      propertyId: other.property.id,
+    }).expect(201)
+  ).body.approval;
+  await f
+    .engage(f.manager.id, { ...f.plan, approvalId: misplaced.id })
+    .expect(404);
+  const mismatch = (
+    await postAs(vendors + '/' + f.vendor.id + '/approvals', f.staff.id, {
+      ...f.approvalBody,
+      expectedRevision: 5,
+      category: 'ELECTRICAL',
+    }).expect(201)
+  ).body.approval;
+  await f
+    .engage(f.manager.id, { ...f.plan, approvalId: mismatch.id })
+    .expect(404);
+  await f
+    .engage(f.manager.id, { ...f.plan, endsAt: timestamp(16) })
+    .expect(409);
+  const engagement = (await f.engage(f.manager.id).expect(201)).body;
+  await expect(
+    prisma.workOrderVendorEngagement.create({
+      data: {
+        workOrderId: f.order.id,
+        approvalId: f.approval.id,
+        vendorReference: f.vendor.reference,
+        vendorDisplayName: f.vendor.displayName,
+        verificationVersion: 1,
+        brief: 'Duplicate plan',
+        startsAt: f.plan.startsAt,
+        endsAt: f.plan.endsAt,
+      },
+    }),
+  ).rejects.toThrow();
+  await f.engage(f.manager.id).expect(409);
+  const coordination = (await getAs(f.path, f.caretaker.id).expect(200)).body;
+  expect(coordination.canManage).toBe(false);
+  expect(Object.keys(coordination.items[0]).sort()).toEqual([
+    'brief',
+    'endsAt',
+    'id',
+    'requiresReview',
+    'startsAt',
+    'status',
+    'vendorDisplayName',
+  ]);
+  await getAs(f.path + '/' + engagement.id + '/history', f.caretaker.id).expect(
+    404,
+  );
+  const scoped = (await getAs(f.path, f.manager.id).expect(200)).body;
+  expect(JSON.stringify(scoped)).not.toMatch(
+    /private@example|Protected scope|Sensitive tenant report|tenantId/,
+  );
+});
+
+it('blocks an expired approval at dispatch and rolls back and preserves service evidence on interruption', async () => {
+  const f = await vendorFixture();
+  const financial = async () =>
+    Promise.all([
+      prisma.rentCharge.count(),
+      prisma.payment.count(),
+      prisma.paymentAllocation.count(),
+      prisma.financialAdjustment.count(),
+      prisma.penaltyEntry.count(),
+      prisma.reversal.count(),
+    ]);
+  const expired = await prisma.vendorPropertyApproval.create({
+    data: {
+      vendorId: f.vendor.id,
+      propertyId: f.property.id,
+      category: 'PLUMBING',
+      verificationVersion: 1,
+      startsAt: timestamp(-60),
+      endsAt: timestamp(-20),
+    },
+  });
+  await f
+    .engage(f.staff.id, {
+      ...f.plan,
+      approvalId: expired.id,
+      startsAt: timestamp(-30),
+      endsAt: timestamp(-20),
+    })
+    .expect(409);
+  const before = await financial();
+  const engagement = (await f.engage().expect(201)).body;
+  const fail = vi
+    .spyOn(auditService, 'logInTransaction')
+    .mockRejectedValueOnce(new Error('Audit unavailable'));
+  try {
+    await f
+      .change(engagement.id, { action: 'DISPATCH', expectedRevision: 0 })
+      .expect(500);
+  } finally {
+    fail.mockRestore();
+  }
+  expect(
+    await prisma.workOrderVendorEngagement.findUnique({
+      where: { id: engagement.id },
+    }),
+  ).toMatchObject({ status: 'PLANNED', revision: 0 });
+  expect(
+    await prisma.vendorEngagementEvent.count({
+      where: { engagementId: engagement.id },
+    }),
+  ).toBe(1);
+  await f
+    .change(engagement.id, { action: 'DISPATCH', expectedRevision: 0 })
+    .expect(200);
+  await f
+    .change(engagement.id, {
+      action: 'RECORD_OUTCOME',
+      expectedRevision: 1,
+      outcome: 'Serviced valve',
+    })
+    .expect(200);
+  expect(
+    await prisma.workOrder.findUnique({ where: { id: f.order.id } }),
+  ).toMatchObject({ status: 'SCHEDULED', revision: 2 });
+  await f
+    .adminVendor({
+      action: 'SUSPEND',
+      expectedRevision: 3,
+      reason: 'Confirm operating authority',
+    })
+    .expect(200);
+  await f
+    .change(engagement.id, { action: 'CLOSE', expectedRevision: 2 })
+    .expect(409);
+  await getAs(f.path, f.staff.id)
+    .expect(200)
+    .expect((result) => expect(result.body.items[0].requiresReview).toBe(true));
+  await f
+    .change(engagement.id, {
+      action: 'INTERRUPT',
+      expectedRevision: 2,
+      reason: 'Access contained by staff',
+    })
+    .expect(200);
+  await f.engage().expect(409);
+  await f
+    .adminVendor({
+      action: 'REVIEW_PROFILE',
+      expectedRevision: 4,
+      profile: { type: 'ORGANISATION', displayName: 'Renamed Services' },
+      reason: 'Registry update',
+    })
+    .expect(200);
+  await f
+    .adminVendor({
+      action: 'VERIFY',
+      expectedRevision: 5,
+      method: 'Registry',
+      evidenceReference: 'Replacement proof',
+    })
+    .expect(200);
+  await f.adminVendor({ action: 'ACTIVATE', expectedRevision: 6 }).expect(200);
+  await f.engage().expect(409);
+  const replacement = (
+    await postAs(vendors + '/' + f.vendor.id + '/approvals', f.staff.id, {
+      ...f.approvalBody,
+      expectedRevision: 7,
+      supersedesId: f.approval.id,
+    }).expect(201)
+  ).body.approval;
+  const next = (
+    await f
+      .engage(f.staff.id, { ...f.plan, approvalId: replacement.id })
+      .expect(201)
+  ).body;
+  expect(next.vendorDisplayName).toBe('Renamed Services');
+  const records = (
+    await getAs(
+      vendors + '/' + f.vendor.id + '/service-history',
+      f.staff.id,
+    ).expect(200)
+  ).body.items;
+  expect(
+    records.find((item: { id: string }) => item.id === engagement.id),
+  ).toMatchObject({
+    vendorDisplayName: 'Valve Services',
+    status: 'INTERRUPTED',
+  });
+  expect(
+    await prisma.vendorEngagementEvent.count({
+      where: { engagementId: engagement.id },
+    }),
+  ).toBe(4);
+  await expect(
+    prisma.vendorEngagementEvent.delete({
+      where: {
+        engagementId_revision: { engagementId: engagement.id, revision: 0 },
+      },
+    }),
+  ).rejects.toThrow();
+  expect(await financial()).toEqual(before);
+});
+
+async function duringVendorRevocation(
+  before: () => PromiseLike<request.Response>,
+  actionName: string,
+  competing: () => PromiseLike<request.Response>,
+  waitQuery: string,
+) {
+  let locked!: () => void;
+  let release!: () => void;
+  const entered = new Promise<void>((resolve) => {
+    locked = resolve;
+  });
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const real = auditService.logInTransaction.bind(auditService);
+  const spy = vi
+    .spyOn(auditService, 'logInTransaction')
+    .mockImplementation(async (tx, params) => {
+      if (params.action === actionName) {
+        locked();
+        await gate;
+      }
+      await real(tx, params);
+    });
+  const revocation = Promise.resolve(before());
+  try {
+    await Promise.race([
+      entered,
+      revocation.then((result) => {
+        throw new Error('Revocation ended early: ' + result.status);
+      }),
+    ]);
+    const candidate = Promise.resolve(competing());
+    let blocked = false;
+    for (let i = 0; i < 60 && !blocked; i++) {
+      const [row] = await prisma.$queryRaw<Array<{ waiting: boolean }>>`
+        SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database()
+          AND state='active' AND wait_event_type='Lock' AND query LIKE ${waitQuery}) AS waiting
+      `;
+      blocked = row?.waiting ?? false;
+      if (!blocked) await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(blocked).toBe(true);
+    release();
+    expect([200, 201, 204]).toContain((await revocation).status);
+    return (await candidate).status;
+  } finally {
+    release();
+    await revocation;
+    spy.mockRestore();
+  }
+}
+
+it('serializes vendor suspension and dispatch and preserves the existing plan', async () => {
+  const f = await vendorFixture();
+  const e = (await f.engage().expect(201)).body;
+  const status = await duringVendorRevocation(
+    () =>
+      f.adminVendor({
+        action: 'SUSPEND',
+        expectedRevision: 3,
+        reason: 'Suspend access',
+      }),
+    'VENDOR_SUSPEND',
+    () => f.change(e.id, { action: 'DISPATCH', expectedRevision: 0 }),
+    'SELECT id FROM vendors%',
+  );
+  expect(status).toBe(409);
+  expect(
+    await prisma.workOrderVendorEngagement.findUnique({ where: { id: e.id } }),
+  ).toMatchObject({ status: 'PLANNED', revision: 0 });
+});
+
+it('serializes property approval revocation with planning', async () => {
+  const f = await vendorFixture();
+  const status = await duringVendorRevocation(
+    () =>
+      postAs(
+        vendors + '/' + f.vendor.id + '/approvals/' + f.approval.id + '/revoke',
+        f.staff.id,
+        { expectedRevision: 3, reason: 'Property scope withdrawn' },
+      ),
+    'VENDOR_APPROVAL_REVOKED',
+    () => f.engage(),
+    'SELECT id FROM vendors%',
+  );
+  expect(status).toBe(409);
+  expect(
+    await prisma.workOrderVendorEngagement.count({
+      where: { workOrderId: f.order.id },
+    }),
+  ).toBe(0);
+});
+
+it('serializes staff assignment revocation with planning', async () => {
+  const f = await vendorFixture();
+  const grant = (
+    await f
+      .approve(f.manager.id, 'PROPERTY_MANAGER', [
+        'READ',
+        'VENDOR_READ',
+        'VENDOR_MANAGE',
+      ])
+      .expect(201)
+  ).body;
+  const status = await duringVendorRevocation(
+    () =>
+      postAs(assignments + '/' + grant.id + '/revoke', f.staff.id, {
+        reason: 'Manager no longer assigned',
+      }),
+    'WORK_ASSIGNMENT_REVOKED',
+    () => f.engage(f.manager.id),
+    'SELECT id FROM property_management_assignments%',
+  );
+  expect(status).toBe(404);
+  expect(
+    await prisma.workOrderVendorEngagement.count({
+      where: { workOrderId: f.order.id },
+    }),
+  ).toBe(0);
+});
+
+it.each(['PLANNED', 'DISPATCHED', 'OUTCOME_RECORDED'] as const)(
+  'denies independent work-order completion while the vendor engagement is %s',
+  async (status) => {
+    const f = await vendorFixture();
+    const engagement = (await f.engage().expect(201)).body;
+    let revision = 0;
+    if (status !== 'PLANNED') {
+      await f
+        .change(engagement.id, {
+          action: 'DISPATCH',
+          expectedRevision: revision++,
+        })
+        .expect(200);
+    }
+    if (status === 'OUTCOME_RECORDED') {
+      await f
+        .change(engagement.id, {
+          action: 'RECORD_OUTCOME',
+          expectedRevision: revision++,
+          outcome: 'Valve test reported',
+        })
+        .expect(200);
+    }
+    await action(f.order.id, f.caretaker.id, {
+      action: 'START',
+      expectedRevision: 2,
+    }).expect(200);
+    await action(f.order.id, f.caretaker.id, {
+      action: 'SUBMIT_COMPLETION',
+      expectedRevision: 3,
+      evidence: 'Staff pressure test',
+    }).expect(200);
+    const completion = {
+      action: 'COMPLETE',
+      expectedRevision: 4,
+      reason: 'Independently verified work',
+    };
+    await action(f.order.id, f.staff.id, completion)
+      .expect(409)
+      .expect((result) =>
+        expect(result.body.error.message).toMatch(/open vendor engagement/i),
+      );
+    expect(
+      await prisma.workOrder.findUnique({ where: { id: f.order.id } }),
+    ).toMatchObject({
+      status: 'COMPLETION_SUBMITTED',
+      revision: 4,
+    });
+    expect(
+      await prisma.workOrderVendorEngagement.findUnique({
+        where: { id: engagement.id },
+      }),
+    ).toMatchObject({ status, revision });
+    expect(
+      await prisma.workOrderEvent.count({ where: { workOrderId: f.order.id } }),
+    ).toBe(5);
+    if (status !== 'OUTCOME_RECORDED') return;
+
+    const fail = vi
+      .spyOn(auditService, 'logInTransaction')
+      .mockRejectedValueOnce(new Error('Audit unavailable'));
+    try {
+      await f
+        .change(engagement.id, { action: 'CLOSE', expectedRevision: revision })
+        .expect(500);
+    } finally {
+      fail.mockRestore();
+    }
+    expect(
+      await prisma.vendorEngagementEvent.count({
+        where: { engagementId: engagement.id },
+      }),
+    ).toBe(3);
+    await action(f.order.id, f.staff.id, completion).expect(409);
+    await f
+      .change(engagement.id, { action: 'CLOSE', expectedRevision: revision })
+      .expect(200);
+    await action(f.order.id, f.staff.id, completion).expect(200);
+    await f
+      .engage(f.staff.id, { ...f.plan, expectedWorkRevision: 5 })
+      .expect(409);
+    await f
+      .change(engagement.id, { action: 'DISPATCH', expectedRevision: 3 })
+      .expect(409);
+    expect(
+      await prisma.workOrderVendorEngagement.findUnique({
+        where: { id: engagement.id },
+      }),
+    ).toMatchObject({ status: 'CLOSED', revision: 3 });
+    await expect(
+      prisma.workOrderEvent.delete({
+        where: {
+          workOrderId_revision: { workOrderId: f.order.id, revision: 4 },
+        },
+      }),
+    ).rejects.toThrow();
+    await expect(
+      prisma.vendorEngagementEvent.delete({
+        where: {
+          engagementId_revision: { engagementId: engagement.id, revision: 3 },
+        },
+      }),
+    ).rejects.toThrow();
+  },
+);
+
+it('requires explicit interruption before cancelling a work order with dispatched vendor work', async () => {
+  const f = await vendorFixture();
+  const engagement = (await f.engage().expect(201)).body;
+  await f
+    .change(engagement.id, { action: 'DISPATCH', expectedRevision: 0 })
+    .expect(200);
+  const cancellation = {
+    action: 'CANCEL',
+    expectedRevision: 2,
+    reason: 'Cancelled by operations',
+  };
+  await action(f.order.id, f.staff.id, cancellation).expect(409);
+  await f
+    .change(engagement.id, {
+      action: 'INTERRUPT',
+      expectedRevision: 1,
+      reason: 'Vendor acknowledged stop',
+    })
+    .expect(200);
+  await action(f.order.id, f.staff.id, cancellation).expect(200);
+  await f
+    .engage(f.staff.id, { ...f.plan, expectedWorkRevision: 3 })
+    .expect(409);
+  expect(
+    await prisma.workOrderVendorEngagement.findUnique({
+      where: { id: engagement.id },
+    }),
+  ).toMatchObject({ status: 'INTERRUPTED', revision: 2 });
+});
+
+it('serializes planning and work-order closure regardless of which mutation locks first', async () => {
+  const planner = await vendorFixture();
+  const cancellation = {
+    action: 'CANCEL',
+    expectedRevision: 2,
+    reason: 'Cancelled by operations',
+  };
+  const before = await Promise.all([
+    prisma.rentCharge.count(),
+    prisma.payment.count(),
+    prisma.paymentAllocation.count(),
+    prisma.financialAdjustment.count(),
+    prisma.penaltyEntry.count(),
+    prisma.reversal.count(),
+  ]);
+  const blockedCancellation = await duringVendorRevocation(
+    () => planner.engage(),
+    'VENDOR_PLANNED',
+    () => action(planner.order.id, planner.staff.id, cancellation),
+    'SELECT id FROM work_orders%',
+  );
+  expect(blockedCancellation).toBe(409);
+  const engagement = await prisma.workOrderVendorEngagement.findFirstOrThrow({
+    where: { workOrderId: planner.order.id },
+  });
+  await planner
+    .change(engagement.id, {
+      action: 'CANCEL',
+      expectedRevision: 0,
+      reason: 'Access plan withdrawn',
+    })
+    .expect(200);
+  await action(planner.order.id, planner.staff.id, cancellation).expect(200);
+  const closer = await vendorFixture();
+  const blockedPlanning = await duringVendorRevocation(
+    () => action(closer.order.id, closer.staff.id, cancellation),
+    'WORK_ORDER_CANCEL',
+    () =>
+      closer.engage(closer.staff.id, {
+        ...closer.plan,
+        expectedWorkRevision: 3,
+      }),
+    'SELECT id FROM work_orders%',
+  );
+  expect(blockedPlanning).toBe(409);
+  expect(
+    await prisma.workOrderVendorEngagement.count({
+      where: { workOrderId: closer.order.id },
+    }),
+  ).toBe(0);
+  expect(
+    await Promise.all([
+      prisma.rentCharge.count(),
+      prisma.payment.count(),
+      prisma.paymentAllocation.count(),
+      prisma.financialAdjustment.count(),
+      prisma.penaltyEntry.count(),
+      prisma.reversal.count(),
+    ]),
+  ).toEqual(before);
+});

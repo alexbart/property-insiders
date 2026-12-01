@@ -1,3 +1,4 @@
+import { vendorRouter } from './modules/vendors/vendor-router';
 import { workOrderRouter } from './modules/work-orders/work-order-router';
 import { maintenanceRouter } from './modules/maintenance/maintenance-routes';
 import express from 'express';
@@ -84,6 +85,7 @@ export function createApp(): express.Application {
 
   api.use(relatedLeaseRouter);
   api.use(maintenanceRouter);
+  api.use(vendorRouter);
   api.use(workOrderRouter);
   api.use(portfolioRouter);
   api.use(arrearsRouter);

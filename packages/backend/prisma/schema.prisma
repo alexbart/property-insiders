@@ -120,6 +120,8 @@ model AuditLog {
 }
 
 model User {
+  vendorEvents VendorEvent[]
+  vendorEngagementEvents VendorEngagementEvent[]
   operationsAssignments PropertyManagementAssignment[] @relation("WorkAssignmentSubject")
   approvedOperationsAssignments PropertyManagementAssignment[] @relation("WorkAssignmentApprover")
   operationsAssignmentEvents PropertyManagementAssignmentEvent[]
@@ -278,6 +280,7 @@ model Landlord {
 }
 
 model Property {
+  vendorApprovals VendorPropertyApproval[]
   operationsAssignments PropertyManagementAssignment[]
   workOrders WorkOrder[]
   maintenanceRequests MaintenanceRequest[]
@@ -1373,6 +1376,8 @@ model MaintenanceRequestEvent {
 }
 
 enum WorkCapability {
+  VENDOR_READ
+  VENDOR_MANAGE
   READ
   ASSIGN
   SCHEDULE
@@ -1431,6 +1436,7 @@ model PropertyManagementAssignmentEvent {
   @@map("property_management_assignment_events")
 }
 model WorkOrder {
+  vendorEngagements WorkOrderVendorEngagement[]
   id String @id @default(uuid())
   requestId String @unique
   propertyId String
@@ -1471,4 +1477,110 @@ model WorkOrderEvent {
   actor User @relation(fields:[actorId],references:[id],onDelete:Restrict)
   @@id([workOrderId,revision])
   @@map("work_order_events")
+}
+
+enum VendorType {
+  INDIVIDUAL
+  ORGANISATION
+}
+enum VendorStatus {
+  PENDING
+  VERIFIED
+  ACTIVE
+  SUSPENDED
+  INACTIVE
+}
+enum VendorEngagementStatus {
+  PLANNED
+  DISPATCHED
+  OUTCOME_RECORDED
+  CLOSED
+  INTERRUPTED
+  CANCELLED
+}
+model Vendor {
+  id String @id @default(uuid())
+  reference String @unique @default(uuid())
+  type VendorType
+  displayName String
+  contactName String?
+  phone String?
+  email String?
+  status VendorStatus @default(PENDING)
+  revision Int @default(0)
+  verificationVersion Int @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  approvals VendorPropertyApproval[]
+  events VendorEvent[]
+  @@index([createdAt,id])
+  @@map("vendors")
+}
+model VendorPropertyApproval {
+  id String @id @default(uuid())
+  vendorId String
+  propertyId String
+  category MaintenanceCategory
+  verificationVersion Int
+  startsAt DateTime @db.Timestamptz(3)
+  endsAt DateTime @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  supersedesId String? @unique
+  supersedes VendorPropertyApproval? @relation("VendorApprovalReplacement",fields:[supersedesId],references:[id],onDelete:Restrict)
+  replacement VendorPropertyApproval? @relation("VendorApprovalReplacement")
+  vendor Vendor @relation(fields:[vendorId],references:[id],onDelete:Restrict)
+  property Property @relation(fields:[propertyId],references:[id],onDelete:Restrict)
+  engagements WorkOrderVendorEngagement[]
+  @@index([propertyId,category,startsAt,endsAt])
+  @@index([vendorId,id])
+  @@map("vendor_property_approvals")
+}
+model VendorEvent {
+  vendorId String
+  revision Int
+  actorId String
+  kind String
+  details Json
+  correlationId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  vendor Vendor @relation(fields:[vendorId],references:[id],onDelete:Restrict)
+  actor User @relation(fields:[actorId],references:[id],onDelete:Restrict)
+  @@id([vendorId,revision])
+  @@map("vendor_events")
+}
+model WorkOrderVendorEngagement {
+  id String @id @default(uuid())
+  workOrderId String
+  approvalId String
+  vendorReference String
+  vendorDisplayName String
+  verificationVersion Int
+  brief String
+  startsAt DateTime @db.Timestamptz(3)
+  endsAt DateTime @db.Timestamptz(3)
+  status VendorEngagementStatus @default(PLANNED)
+  revision Int @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  workOrder WorkOrder @relation(fields:[workOrderId],references:[id],onDelete:Restrict)
+  approval VendorPropertyApproval @relation(fields:[approvalId],references:[id],onDelete:Restrict)
+  events VendorEngagementEvent[]
+  @@index([workOrderId,createdAt,id])
+  @@index([approvalId,createdAt,id])
+  @@map("work_order_vendor_engagements")
+}
+model VendorEngagementEvent {
+  engagementId String
+  revision Int
+  actorId String
+  kind String
+  previousStatus VendorEngagementStatus?
+  status VendorEngagementStatus
+  details Json
+  correlationId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  engagement WorkOrderVendorEngagement @relation(fields:[engagementId],references:[id],onDelete:Restrict)
+  actor User @relation(fields:[actorId],references:[id],onDelete:Restrict)
+  @@id([engagementId,revision])
+  @@map("vendor_engagement_events")
 }
