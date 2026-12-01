@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
-  Prisma,
+  type Prisma,
   MaintenanceCategory,
   MaintenancePriority,
   MaintenanceStatus,
