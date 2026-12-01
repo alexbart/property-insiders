@@ -161,6 +161,11 @@ export function WorkOrdersPage() {
       setBusy(false);
     }
   }
+  const linkedOrder = query.get('open');
+  useEffect(() => {
+    if (linkedOrder) void run(() => open(linkedOrder));
+  }, [linkedOrder]);
+
   function convert(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);

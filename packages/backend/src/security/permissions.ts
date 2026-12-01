@@ -149,6 +149,7 @@ export enum Permission {
   AUDIT_LIST = 'audit:list',
 
   // System
+  OPERATIONS_DASHBOARD = 'operations:dashboard',
   INSPECTION_READ = 'inspection:read',
   INSPECTION_SCHEDULE = 'inspection:schedule',
   INSPECTION_EXECUTE = 'inspection:execute',
@@ -186,6 +187,7 @@ export enum RoleName {
 
 export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
   [RoleName.ADMIN]: [
+    Permission.OPERATIONS_DASHBOARD,
     Permission.INSPECTION_READ,
     Permission.INSPECTION_SCHEDULE,
     Permission.INSPECTION_EXECUTE,
@@ -333,6 +335,7 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     Permission.SYSTEM_ADMIN,
   ],
   [RoleName.PROPERTY_MANAGER]: [
+    Permission.OPERATIONS_DASHBOARD,
     Permission.INSPECTION_READ,
     Permission.INSPECTION_SCHEDULE,
     Permission.INSPECTION_EXECUTE,
@@ -414,6 +417,7 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     Permission.AUTH_ME,
   ],
   [RoleName.CARETAKER]: [
+    Permission.OPERATIONS_DASHBOARD,
     Permission.INSPECTION_READ,
     Permission.INSPECTION_EXECUTE,
     Permission.VENDOR_COORDINATE,

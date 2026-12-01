@@ -145,7 +145,7 @@ const booking = (values: FormData) => ({
   endsAt: stamp(values.get('endsAt')),
 });
 
-export function InspectionsPage() {
+export function InspectionsPage({initialRecordId}:{initialRecordId?:string|null} = {}) {
   const { hasPermission, hasRole } = useAuth();
   const scheduleAccess =
     hasPermission('inspection:schedule') &&
@@ -261,6 +261,10 @@ export function InspectionsPage() {
     await list();
     setNotice('Inspection updated.');
   }
+  useEffect(() => {
+    if (initialRecordId) void run(() => open(initialRecordId));
+  }, [initialRecordId]);
+
   const allowed = current?.allowedActions ?? [];
   return (
     <main className="mx-auto max-w-5xl space-y-5">
