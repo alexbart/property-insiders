@@ -1,3 +1,4 @@
+import { VendorCoordination } from '@/features/vendors/VendorPages';
 import { useEffect, useState, type FormEvent } from 'react';
 import { isAxiosError } from 'axios';
 import { useSearchParams } from 'react-router-dom';
@@ -16,6 +17,8 @@ const caps = [
   'VERIFY',
   'CANCEL',
   'ESTIMATE',
+  'VENDOR_READ',
+  'VENDOR_MANAGE',
 ];
 const names: Record<string, string> = {
   ASSIGN: 'Assign worker',
@@ -40,6 +43,7 @@ type Order = {
   needsReassignment: boolean;
   estimateMinor?: string | null;
   allowedActions?: string[];
+  vendorAccess?: boolean;
   assignmentId?: string | null;
 };
 type History = {
@@ -342,6 +346,11 @@ export function WorkOrdersPage() {
               {item.estimateMinor.padStart(3, '0').slice(-2)}
             </p>
           )}
+          <VendorCoordination
+            key={item.id}
+            workOrderId={item.id}
+            ask={item.vendorAccess === true}
+          />
           <h3 className="font-semibold">Work history</h3>
           <ol className="list-inside list-disc">
             {history.map((event) => (

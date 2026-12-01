@@ -1,3 +1,4 @@
+import { VendorRegistryPage } from '@/features/vendors/VendorPages';
 import { OperationsAssignmentsPage, WorkOrdersPage } from '@/features/work-orders/WorkOrdersPage';
 import { MaintenancePage } from '@/features/maintenance/MaintenancePage';
 import { Routes, Route, Navigate } from 'react-router-dom';
@@ -223,6 +224,10 @@ export function App(): JSX.Element {
             </Route>
             <Route element={<PermissionRoute permission="work-assignment:admin" role="ADMIN" />}>
               <Route path="/operations-assignments" element={<OperationsAssignmentsPage />} />
+            </Route>
+
+            <Route element={<PermissionRoute permission="vendor:admin" role="ADMIN" />}>
+              <Route path="/vendors" element={<VendorRegistryPage />} />
             </Route>
 
             {/* Vacancies & Viewings - requires vacancy:read */}
