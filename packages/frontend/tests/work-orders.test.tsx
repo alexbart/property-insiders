@@ -91,3 +91,62 @@ it('preloads the source and revision for administrator conversion and requires a
     await screen.findByRole('heading', { name: 'Inspect valve' }),
   ).toBeInTheDocument();
 });
+
+it('shows the audited handoff action and requires its reason and replacement worker', async () => {
+  calls.role = 'PROPERTY_MANAGER';
+  calls.get.mockImplementation((path: string) =>
+    Promise.resolve({
+      data:
+        path === endpoint
+          ? { items: [order], nextCursor: null }
+          : path.endsWith('/history')
+            ? { items: [], nextRevision: null }
+            : path.endsWith('/assignees')
+              ? {
+                  items: [
+                    {
+                      id: 'prior',
+                      name: 'Prior Worker',
+                      staffRole: 'CARETAKER',
+                      userId: 'old',
+                    },
+                    {
+                      id: 'next',
+                      name: 'Replacement Worker',
+                      staffRole: 'CARETAKER',
+                      userId: 'new',
+                    },
+                  ],
+                }
+              : {
+                  ...order,
+                  assignmentId: 'prior',
+                  allowedActions: ['HANDOFF'],
+                },
+    }),
+  );
+  renderPage();
+  fireEvent.click(await screen.findByRole('button', { name: 'Inspect valve' }));
+  expect(
+    await screen.findByRole('option', { name: 'Hand off active work' }),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole('option', { name: /prior worker/i }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('option', { name: 'Assign worker' }),
+  ).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Eligible worker'), {
+    target: { value: 'next' },
+  });
+  fireEvent.change(screen.getByLabelText('Reason'), {
+    target: { value: 'Shift ended' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Apply action' }));
+  expect(calls.post).toHaveBeenCalledWith(endpoint + '/order-1/actions', {
+    action: 'HANDOFF',
+    expectedRevision: 4,
+    assignmentId: 'next',
+    reason: 'Shift ended',
+  });
+});

@@ -613,9 +613,11 @@ for (const sub of ['', '/history', '/assignees'] as const) {
             if (active) {
               if (
                 allowed('ASSIGN') &&
-                ['OPEN', 'SCHEDULED', 'IN_PROGRESS'].includes(row.status)
+                ['OPEN', 'SCHEDULED'].includes(row.status)
               )
                 allowedActions.push('ASSIGN');
+              if (allowed('ASSIGN') && row.status === 'IN_PROGRESS')
+                allowedActions.push('HANDOFF');
               if (
                 allowed('SCHEDULE') &&
                 row.assignmentId &&
@@ -831,6 +833,14 @@ const actions = {
       assignmentId: uuid,
     })
     .strict(),
+  HANDOFF: z
+    .object({
+      action: z.literal('HANDOFF'),
+      expectedRevision: revision,
+      assignmentId: uuid,
+      reason: note,
+    })
+    .strict(),
   SCHEDULE: z
     .object({
       action: z.literal('SCHEDULE'),
@@ -880,6 +890,7 @@ const actions = {
 };
 const mutation = z.discriminatedUnion('action', [
   actions.ASSIGN,
+  actions.HANDOFF,
   actions.SCHEDULE,
   actions.START,
   actions.SUBMIT_COMPLETION,
@@ -890,6 +901,7 @@ const mutation = z.discriminatedUnion('action', [
 ]);
 const required = {
   ASSIGN: 'ASSIGN',
+  HANDOFF: 'ASSIGN',
   SCHEDULE: 'SCHEDULE',
   START: 'EXECUTE',
   SUBMIT_COMPLETION: 'EXECUTE',
@@ -931,13 +943,17 @@ orders.post(
           })
         : null;
       const target =
-        input.action === 'ASSIGN' ? input.assignmentId : row.assignmentId;
+        input.action === 'ASSIGN' || input.action === 'HANDOFF'
+          ? input.assignmentId
+          : row.assignmentId;
       const locks = new Map<string, PropertyManagementAssignment>();
       for (const key of [
         ...new Set(
-          [candidate?.id, target].filter((value): value is string =>
-            Boolean(value),
-          ),
+          [
+            candidate?.id,
+            target,
+            input.action === 'HANDOFF' ? row.assignmentId : null,
+          ].filter((value): value is string => Boolean(value)),
         ),
       ].sort()) {
         const locked = await lockAssignment(tx, key);
@@ -1006,7 +1022,7 @@ orders.post(
       };
       switch (input.action) {
         case 'ASSIGN': {
-          requireState('OPEN', 'SCHEDULED', 'IN_PROGRESS');
+          requireState('OPEN', 'SCHEDULED');
           const worker = await activeWorker();
           const resetSchedule =
             row.status === 'SCHEDULED' &&
@@ -1023,6 +1039,30 @@ orders.post(
             previousAssignmentId: row.assignmentId,
             assignmentId: worker.id,
             resetSchedule,
+          };
+          break;
+        }
+        case 'HANDOFF': {
+          requireState('IN_PROGRESS');
+          const previous = row.assignmentId
+            ? locks.get(row.assignmentId)
+            : undefined;
+          const worker = await activeWorker();
+          if (!previous || worker.userId === previous.userId)
+            throw new ConflictError(
+              'Handoff requires a different eligible worker',
+            );
+          data.assignmentId = worker.id;
+          data.status = 'OPEN';
+          data.scheduledStart = null;
+          data.scheduledEnd = null;
+          data.completionSubmitterId = null;
+          details = {
+            reason: input.reason,
+            previousAssignmentId: previous.id,
+            previousWorkerId: previous.userId,
+            assignmentId: worker.id,
+            workerId: worker.userId,
           };
           break;
         }

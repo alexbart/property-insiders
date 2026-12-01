@@ -493,3 +493,282 @@ it('keeps the old booking in history when a replacement worker needs a new sched
     end: timestamp(5),
   }).expect(200);
 });
+
+async function activeWork() {
+  const f = await fixture();
+  const replacement = await account('CARETAKER');
+  const previous = (await f.approve().expect(201)).body;
+  const next = (await f.approve(replacement.id).expect(201)).body;
+  const order = (await f.convert().expect(201)).body;
+  await action(order.id, f.staff.id, {
+    action: 'ASSIGN',
+    expectedRevision: 0,
+    assignmentId: previous.id,
+  }).expect(200);
+  await action(order.id, f.staff.id, {
+    action: 'SCHEDULE',
+    expectedRevision: 1,
+    start: timestamp(1),
+    end: timestamp(15),
+  }).expect(200);
+  await action(order.id, f.caretaker.id, {
+    action: 'START',
+    expectedRevision: 2,
+  }).expect(200);
+  const handoff = {
+    action: 'HANDOFF',
+    expectedRevision: 3,
+    assignmentId: next.id,
+    reason: 'Shift ended',
+  };
+  return { ...f, replacement, previous, next, order, handoff };
+}
+
+it('requires an audited handoff, a new schedule and a separate start before replacement completion', async () => {
+  const f = await activeWork();
+  const financeCounts = () =>
+    Promise.all([
+      prisma.rentCharge.count(),
+      prisma.payment.count(),
+      prisma.paymentAllocation.count(),
+      prisma.financialAdjustment.count(),
+      prisma.penaltyEntry.count(),
+      prisma.reversal.count(),
+    ]);
+  const before = await financeCounts();
+  await action(f.order.id, f.staff.id, {
+    action: 'ASSIGN',
+    expectedRevision: 3,
+    assignmentId: f.next.id,
+  }).expect(409);
+  await expect(
+    prisma.workOrder.update({
+      where: { id: f.order.id },
+      data: { assignmentId: f.next.id, revision: 4 },
+    }),
+  ).rejects.toThrow();
+  await expect(
+    prisma.workOrder.update({
+      where: { id: f.order.id },
+      data: {
+        assignmentId: f.next.id,
+        revision: 4,
+        status: 'OPEN',
+        scheduledStart: null,
+        scheduledEnd: null,
+      },
+    }),
+  ).rejects.toThrow();
+  await action(f.order.id, f.staff.id, {
+    ...f.handoff,
+    assignmentId: f.previous.id,
+  }).expect(409);
+  await action(f.order.id, f.manager.id, f.handoff).expect(404);
+  await f
+    .approve(f.manager.id, 'PROPERTY_MANAGER', ['READ', 'ASSIGN'])
+    .expect(201);
+  const allowed = (
+    await api
+      .get(orders + '/' + f.order.id)
+      .set('x-test-user', f.manager.id)
+      .expect(200)
+  ).body.allowedActions;
+  expect(allowed).toContain('HANDOFF');
+  expect(allowed).not.toContain('ASSIGN');
+  const fail = vi
+    .spyOn(auditService, 'logInTransaction')
+    .mockRejectedValueOnce(new Error('Audit unavailable'));
+  try {
+    await action(f.order.id, f.manager.id, f.handoff).expect(500);
+  } finally {
+    fail.mockRestore();
+  }
+  expect(
+    await prisma.workOrder.findUnique({ where: { id: f.order.id } }),
+  ).toMatchObject({
+    assignmentId: f.previous.id,
+    status: 'IN_PROGRESS',
+    revision: 3,
+    scheduledStart: expect.any(Date),
+  });
+  expect(
+    await prisma.workOrderEvent.count({ where: { workOrderId: f.order.id } }),
+  ).toBe(4);
+
+  const reset = (await action(f.order.id, f.manager.id, f.handoff).expect(200))
+    .body;
+  expect(reset).toMatchObject({
+    assignmentId: f.next.id,
+    status: 'OPEN',
+    revision: 4,
+    scheduledStart: null,
+    scheduledEnd: null,
+  });
+  const submit = (worker: string, revision: number) =>
+    action(f.order.id, worker, {
+      action: 'SUBMIT_COMPLETION',
+      expectedRevision: revision,
+      evidence: 'Valve tested',
+    });
+  await submit(f.caretaker.id, 4).expect(404);
+  await submit(f.replacement.id, 4).expect(409);
+  await action(f.order.id, f.staff.id, {
+    action: 'SCHEDULE',
+    expectedRevision: 4,
+    start: timestamp(1),
+    end: timestamp(15),
+  }).expect(200);
+  await submit(f.replacement.id, 5).expect(409);
+  await action(f.order.id, f.replacement.id, {
+    action: 'START',
+    expectedRevision: 5,
+  }).expect(200);
+  await submit(f.replacement.id, 6).expect(200);
+  const items = (
+    await api
+      .get(orders + '/' + f.order.id + '/history')
+      .set('x-test-user', f.staff.id)
+      .expect(200)
+  ).body.items;
+  expect(items[2]).toMatchObject({
+    kind: 'SCHEDULE',
+    details: { start: expect.any(String) },
+  });
+  expect(items[3]).toMatchObject({ kind: 'START', actorId: f.caretaker.id });
+  expect(items[4]).toMatchObject({
+    kind: 'HANDOFF',
+    actorId: f.manager.id,
+    details: {
+      reason: f.handoff.reason,
+      previousAssignmentId: f.previous.id,
+      previousWorkerId: f.caretaker.id,
+      assignmentId: f.next.id,
+      workerId: f.replacement.id,
+    },
+  });
+  expect(items[6]).toMatchObject({ kind: 'START', actorId: f.replacement.id });
+  expect(
+    await prisma.auditLog.count({
+      where: {
+        entity: 'WorkOrder',
+        entityId: f.order.id,
+        action: 'WORK_ORDER_HANDOFF',
+      },
+    }),
+  ).toBe(1);
+  expect(await financeCounts()).toEqual(before);
+});
+
+it('denies handoff when replacement revocation commits while the handoff is in flight', async () => {
+  const f = await activeWork();
+  let entered!: () => void;
+  let release!: () => void;
+  const revocationEntered = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const original = auditService.logInTransaction.bind(auditService);
+  const spy = vi
+    .spyOn(auditService, 'logInTransaction')
+    .mockImplementation(async (tx, params) => {
+      if (
+        params.action === 'WORK_ASSIGNMENT_REVOKED' &&
+        params.entityId === f.next.id
+      ) {
+        entered();
+        await gate;
+      }
+      await original(tx, params);
+    });
+  const revoke = api
+    .post(assignments + '/' + f.next.id + '/revoke')
+    .set('x-test-user', f.staff.id)
+    .send({ reason: 'Replacement no longer eligible' })
+    .then((result) => result);
+  try {
+    await Promise.race([
+      revocationEntered,
+      revoke.then(() => {
+        throw new Error('Revocation did not acquire the assignment lock');
+      }),
+    ]);
+    const attempt = action(f.order.id, f.staff.id, f.handoff).then(
+      (result) => result,
+    );
+    let blocked = false;
+    for (let attempt = 0; attempt < 40 && !blocked; attempt++) {
+      const [row] = await prisma.$queryRaw<Array<{ waiting: boolean }>>`
+        SELECT EXISTS (
+          SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND state = 'active'
+            AND wait_event_type = 'Lock' AND query LIKE 'SELECT id FROM property_management_assignments%'
+        ) AS waiting
+      `;
+      blocked = row?.waiting ?? false;
+      if (!blocked) await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(blocked).toBe(true);
+    release();
+    expect((await revoke).status).toBe(204);
+    expect((await attempt).status).toBe(409);
+    expect(
+      await prisma.workOrder.findUnique({ where: { id: f.order.id } }),
+    ).toMatchObject({
+      assignmentId: f.previous.id,
+      status: 'IN_PROGRESS',
+      revision: 3,
+    });
+    expect(
+      await prisma.workOrderEvent.count({
+        where: { workOrderId: f.order.id, kind: 'HANDOFF' },
+      }),
+    ).toBe(0);
+  } finally {
+    release();
+    await revoke;
+    spy.mockRestore();
+  }
+});
+
+it('retains a scheduled booking covered by the replacement assignment', async () => {
+  const f = await fixture();
+  const previous = (await f.approve().expect(201)).body;
+  const nextWorker = await account('CARETAKER');
+  const replacement = (await f.approve(nextWorker.id).expect(201)).body;
+  const order = (await f.convert().expect(201)).body;
+  await action(order.id, f.staff.id, {
+    action: 'ASSIGN',
+    expectedRevision: 0,
+    assignmentId: previous.id,
+  }).expect(200);
+  const start = timestamp(1);
+  const end = timestamp(15);
+  await action(order.id, f.staff.id, {
+    action: 'SCHEDULE',
+    expectedRevision: 1,
+    start,
+    end,
+  }).expect(200);
+  const assigned = (
+    await action(order.id, f.staff.id, {
+      action: 'ASSIGN',
+      expectedRevision: 2,
+      assignmentId: replacement.id,
+    }).expect(200)
+  ).body;
+  expect(assigned).toMatchObject({
+    assignmentId: replacement.id,
+    status: 'SCHEDULED',
+    scheduledStart: start,
+    scheduledEnd: end,
+  });
+  await action(order.id, f.caretaker.id, {
+    action: 'START',
+    expectedRevision: 3,
+  }).expect(404);
+  await action(order.id, nextWorker.id, {
+    action: 'START',
+    expectedRevision: 3,
+  }).expect(200);
+});

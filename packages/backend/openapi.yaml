@@ -6164,6 +6164,25 @@ components:
         -
           type: "object"
           additionalProperties: false
+          required: ["action","expectedRevision","assignmentId","reason"]
+          properties:
+            action:
+              type: "string"
+              enum: ["HANDOFF"]
+            expectedRevision:
+              type: "integer"
+              minimum: 0
+              maximum: 2147483646
+            assignmentId:
+              type: "string"
+              format: "uuid"
+            reason:
+              type: "string"
+              minLength: 1
+              maxLength: 1000
+        -
+          type: "object"
+          additionalProperties: false
           required: ["action","expectedRevision","start","end"]
           properties:
             action:
@@ -6342,7 +6361,7 @@ components:
           type: "array"
           items:
             type: "string"
-            enum: ["ASSIGN","SCHEDULE","START","SUBMIT_COMPLETION","COMPLETE","REWORK","CANCEL","ESTIMATE"]
+            enum: ["ASSIGN","HANDOFF","SCHEDULE","START","SUBMIT_COMPLETION","COMPLETE","REWORK","CANCEL","ESTIMATE"]
     OpsWorkEvent:
       type: "object"
       additionalProperties: false
