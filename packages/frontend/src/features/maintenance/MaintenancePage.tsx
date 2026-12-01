@@ -35,7 +35,8 @@ type Item = {
 type Event = {
   revision: number;
   status: string;
-  reason: string | null;
+  reason?: string | null;
+  tenantMessage: string | null;
   createdAt: string;
 };
 type Tenancy = { id: string; reference: string; unitReference: string };
@@ -170,11 +171,17 @@ export function MaintenancePage({ staff = false }: { staff?: boolean }) {
     const input = new FormData(event.currentTarget);
     const action = String(input.get('action'));
     const reason = String(input.get('reason') ?? '').trim();
+    const tenantMessage = String(input.get('tenantMessage') ?? '').trim();
+    if (action === 'reject' && !tenantMessage) {
+      setError('Enter a tenant-facing explanation for this rejection.');
+      return;
+    }
     void execute(async () => {
       try {
         await apiClient.post(root + '/requests/' + item.id + '/' + action, {
           expectedRevision: item.revision,
           ...(reason ? { reason } : {}),
+          ...(action === 'reject' ? { tenantMessage } : {}),
           ...(action === 'review'
             ? {
                 category: input.get('category'),
@@ -374,7 +381,10 @@ export function MaintenancePage({ staff = false }: { staff?: boolean }) {
                 </time>
                 {' — '}
                 {label(entry.status)}
-                {entry.reason && ' — ' + entry.reason}
+                {entry.tenantMessage && ' — ' + entry.tenantMessage}
+                {staff && entry.reason && (
+                  <p>Internal reason: {entry.reason}</p>
+                )}
               </li>
             ))}
           </ol>
@@ -439,7 +449,9 @@ export function MaintenancePage({ staff = false }: { staff?: boolean }) {
                 </>
               )}
               <label>
-                Reason (required for rejection or cancellation)
+                {staff
+                  ? 'Internal staff reason (optional)'
+                  : 'Cancellation reason'}
                 <textarea
                   className={field}
                   name="reason"
@@ -447,6 +459,16 @@ export function MaintenancePage({ staff = false }: { staff?: boolean }) {
                   required={!staff}
                 />
               </label>
+              {actions.includes('reject') && (
+                <label>
+                  Tenant-facing rejection explanation (required for rejection)
+                  <textarea
+                    className={field}
+                    name="tenantMessage"
+                    maxLength={1000}
+                  />
+                </label>
+              )}
               <Button type="submit" disabled={busy}>
                 Apply action
               </Button>
