@@ -712,3 +712,34 @@ Submitting an inspection requires all required checklist items. Rework retains p
 A manually approved finalised defect has at most one maintenance referral. The referral uses the exact latest finding revision and a separate approved summary. Identical retries return the existing request. A changed payload returns 409. Inspection-origin requests start at SUBMITTED and carry staff attribution and an immutable source link. Tenant routes continue to select only TENANT requests bound to the authenticated tenant. Property- and building-level referrals can be triaged. Work-order conversion still requires a unit and returns 409 for a unitless referral.
 
 Finalising an inspection leaves lease, unit availability, work-order, vendor and financial state untouched. No evidence or ledger posting is created automatically.
+
+## Operational dashboard (M007 Slice 5)
+
+`GET /v1/api/operations/dashboard` returns available panels with three preview rows per queue. `GET /v1/api/operations/dashboard/queues/{metric}` returns the requested queue with up to 100 rows and a stable cursor based on the visible row's sort timestamp and ID. Both accept an optional property filter. A cursor must match the selected queue, filters and authorised scope. If the anchor has left the live queue, reload the first page.
+
+| Queue | Counting rule |
+| --- | --- |
+| Maintenance triage | One request in SUBMITTED or UNDER_REVIEW. The first row gives the oldest creation time. |
+| Ready without order | One READY_FOR_WORK_ORDER request with no linked order, including unitless referrals. |
+| Ready to convert | The ready-without-order subset with a unit. |
+| Unitless referrals | One INSPECTION-origin maintenance request without a unit, regardless of triage status. This queue overlaps ready-without-order. |
+| Workload | One nonterminal work order, grouped by current status. |
+| Work overdue | One SCHEDULED or IN_PROGRESS work order whose booking end is strictly before asOf. |
+| Completion review | One COMPLETION_SUBMITTED order. Age starts at its latest submission event. |
+| Reassignment | One nonterminal order without a valid current execution assignment. Check scope, role, capabilities, window, user status and identity revision. |
+| Vendor open and vendor review | One PLANNED, DISPATCHED or OUTCOME_RECORDED engagement. Review flags inactive vendors, revoked or expired approvals, and version mismatches. |
+| Vendor overdue | One DISPATCHED engagement whose end is strictly before asOf. |
+| Work-order closure blockers | One work order with an open engagement within an administrator or manager vendor-read scope. |
+| Inspection upcoming and overdue | Upcoming counts SCHEDULED inspections starting at or after asOf. Overdue counts SCHEDULED or IN_PROGRESS inspections ending strictly before asOf. |
+| Inspection review | One SUBMITTED inspection. Age starts at its latest submission event. |
+| Unreferred defects | One latest DEFECT finding per item in a FINALISED inspection without a referral. |
+
+Dashboard entry requires `operations:dashboard`. The API applies each domain's read permission and current property assignments before counting or paginating. Maintenance is administrator-only. Managers need vendor and inspection read capabilities for those panels. Caretaker totals represent only their currently assigned work and inspections, and coordination on their assigned work. The projections contain operational IDs, statuses and timestamps. Detail links go through existing independently authorised endpoints.
+
+Each response uses one REPEATABLE READ data transaction and one server-generated asOf for deadlines. Count, status totals and page rows use the same eligible relation. Separate overview and queue calls, including subsequent pages, can reflect different snapshots. Deadline equality is still on time. Review ages have no SLA classification.
+
+Before release, a second READ COMMITTED transaction locks the current user and role membership and holds relevant permission and assignment rows against revocation. Assignment locks are acquired in deterministic order and use the existing revocation protocol. The current principal, role permissions, identity revisions, capability sets, intervals and revocation state must match the authority used during generation. A changed or expired authority discards the complete buffered response. This check establishes authority through the end of the authorization transaction. Later revocation is enforced on subsequent requests. Dashboard responses are private and use no-store.
+
+### PostgreSQL query-plan evidence
+
+Captured EXPLAIN ANALYZE with buffers on all 16 property-filtered overview queries on isolated PostgreSQL with synthetic populated data. The source tables contained 83 maintenance requests, 52 work orders, 13 vendor engagements, 4 inspections, and 4 finding revisions. Individual query execution times ranged from 0.322 to 2.077 ms. PostgreSQL used existing maintenance, user, role, and vendor indexes where selected, with sequential scans on the smaller relations. This fixture does not establish production latency. The implementation keeps counts in PostgreSQL, returns bounded pages, and adds no indexes or migration.

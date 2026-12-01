@@ -1789,3 +1789,374 @@ it('allows normal unit work-order conversion for an inspection-origin request wi
     leaseId: null,
   });
 });
+
+const dashboard = '/v1/api/operations/dashboard';
+const metricQueue = (
+  actor: string,
+  propertyId: string,
+  metric: string,
+  cursor?: string,
+) =>
+  getAs(dashboard + '/queues/' + metric, actor).query({
+    propertyId,
+    ...(cursor ? { cursor } : {}),
+  });
+
+it('counts and pages the same scoped snapshot and uses a strict recorded deadline boundary', async () => {
+  const f = await vendorFixture();
+  const e = (await f.engage().expect(201)).body;
+  await f.change(e.id, { action: 'DISPATCH', expectedRevision: 0 }).expect(200);
+  const due = new Date(f.plan.endsAt).getTime();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    for (const [offset, expected] of [
+      [-1, 0],
+      [0, 0],
+      [1, 1],
+    ]) {
+      vi.setSystemTime(new Date(due + offset));
+      const result = await getAs(dashboard, f.staff.id)
+        .query({ propertyId: f.property.id })
+        .expect(200);
+      expect(result.headers['cache-control']).toBe('private, no-store');
+      expect(result.body.asOf).toBe(new Date(due + offset).toISOString());
+      const { work, vendor } = result.body.panels;
+      expect(work.work_overdue.total).toBe(expected);
+      expect(work.work_overdue.items).toHaveLength(expected);
+      expect(vendor.vendor_overdue.total).toBe(expected);
+      expect(vendor.vendor_overdue.items).toHaveLength(expected);
+      expect(vendor.vendor_review.total).toBe(offset < 0 ? 0 : 1);
+      expect(vendor.closure_blockers.total).toBe(1);
+      expect(vendor.closure_blockers.items[0].id).toBe(f.order.id);
+    }
+  } finally {
+    vi.useRealTimers();
+  }
+  const response = await metricQueue(
+    f.staff.id,
+    f.property.id,
+    'workload',
+  ).expect(200);
+  const workload = response.body.panels.work.workload;
+  expect(workload.total).toBe(1);
+  expect(workload.byStatus).toEqual({ SCHEDULED: 1 });
+  expect(Object.keys(workload.items[0]).sort()).toEqual([
+    'dueAt',
+    'id',
+    'propertyId',
+    'reviewSince',
+    'sortAt',
+    'status',
+  ]);
+});
+
+it('intersects each panel capability, isolates filters and cursors, and limits caretakers to assigned records', async () => {
+  const f = await vendorFixture();
+  const other = await vendorFixture();
+  await f
+    .approve(f.manager.id, 'PROPERTY_MANAGER', [
+      'READ',
+      'ASSIGN',
+      'VENDOR_MANAGE',
+    ])
+    .expect(201);
+  await getAs(dashboard, f.resident.id).expect(403);
+  const land = await account('LANDLORD');
+  await getAs(dashboard, land.id).expect(403);
+  const snapshot = (await getAs(dashboard, f.manager.id).expect(200)).body;
+  expect(Object.keys(snapshot.panels)).toEqual(['work']);
+  expect(snapshot.panels.work.workload.total).toBe(1);
+  await getAs(dashboard, f.manager.id)
+    .query({ propertyId: other.property.id })
+    .expect(404);
+  await metricQueue(
+    f.manager.id,
+    f.property.id,
+    'workload',
+    other.order.id,
+  ).expect(404);
+  await metricQueue(f.manager.id, f.property.id, 'maintenance_triage').expect(
+    404,
+  );
+  await metricQueue(f.manager.id, f.property.id, 'vendor_open').expect(404);
+  const third = await prisma.maintenanceRequest.create({
+    data: {
+      tenantId: f.source.tenantId,
+      leaseId: f.source.leaseId,
+      unitId: f.unit.id,
+      propertyId: f.property.id,
+      submitterId: f.resident.id,
+      bindingRevision: 0,
+      identityRevision: 0,
+      episode: {},
+      submissionKey: randomUUID(),
+      fingerprint: randomUUID(),
+      status: 'READY_FOR_WORK_ORDER',
+      revision: 3,
+      title: 'Other assignment',
+      description: 'Private notes',
+      category: 'PLUMBING',
+    },
+  });
+  await postAs(orders + '/convert', f.staff.id, {
+    requestId: third.id,
+    expectedRevision: 3,
+    brief: 'Different job',
+  }).expect(201);
+  const worker = (
+    await getAs(dashboard, f.caretaker.id)
+      .query({ propertyId: f.property.id })
+      .expect(200)
+  ).body;
+  expect(worker.panels.work.workload.total).toBe(1);
+  expect(worker.panels.work.workload.items[0].id).toBe(f.order.id);
+  expect(worker.panels.maintenance).toBeUndefined();
+  await f.engage().expect(201);
+  const workerWithVendor = (
+    await getAs(dashboard, f.caretaker.id)
+      .query({ propertyId: f.property.id })
+      .expect(200)
+  ).body;
+  expect(workerWithVendor.panels.vendor.vendor_open.total).toBe(1);
+  expect(workerWithVendor.panels.vendor.closure_blockers).toBeUndefined();
+  expect(JSON.stringify(workerWithVendor)).not.toMatch(
+    /Sensitive tenant|Private notes|Protected scope|private@example|estimate|ledger|tenantId/,
+  );
+  const staff = (
+    await getAs(dashboard, f.staff.id)
+      .query({ propertyId: f.property.id })
+      .expect(200)
+  ).body;
+  expect(staff.panels.work.workload.total).toBe(2);
+  expect(staff.panels.work.reassignment.total).toBe(1);
+  const firstPage = (
+    await metricQueue(f.manager.id, f.property.id, 'workload')
+      .query({ limit: 1 })
+      .expect(200)
+  ).body.panels.work.workload;
+  expect(firstPage.total).toBe(2);
+  expect(firstPage.items).toHaveLength(1);
+  const secondPage = (
+    await metricQueue(
+      f.manager.id,
+      f.property.id,
+      'workload',
+      firstPage.nextCursor,
+    )
+      .query({ limit: 1 })
+      .expect(200)
+  ).body.panels.work.workload;
+  expect(secondPage.total).toBe(2);
+  expect(secondPage.items).toHaveLength(1);
+  expect(secondPage.items[0].id).not.toBe(firstPage.items[0].id);
+  expect(secondPage.nextCursor).toBeNull();
+});
+
+it('discards a buffered scoped response after revocation, identity restoration, expiry or supersession', async () => {
+  async function whileBuffered(
+    change: (
+      f: Awaited<ReturnType<typeof vendorFixture>>,
+      grantId: string,
+    ) => Promise<void>,
+    endsAt?: string,
+  ) {
+    const f = await vendorFixture();
+    const approved = (
+      await f
+        .approve(
+          f.manager.id,
+          'PROPERTY_MANAGER',
+          ['READ'],
+          endsAt ? { endsAt } : {},
+        )
+        .expect(201)
+    ).body;
+    const real = prisma.$transaction.bind(prisma);
+    const wrapper = async (
+      fn: Parameters<typeof real>[0],
+      options?: Parameters<typeof real>[1],
+    ) => {
+      const buffered = await Reflect.apply(real, prisma, [fn, options]);
+      await change(f, approved.id);
+      return buffered;
+    };
+    const spy = vi
+      .spyOn(prisma, '$transaction')
+      .mockImplementationOnce(wrapper as typeof prisma.$transaction);
+    try {
+      const response = await getAs(dashboard, f.manager.id)
+        .query({ propertyId: f.property.id })
+        .expect(409);
+      expect(response.body).not.toHaveProperty('panels');
+    } finally {
+      spy.mockRestore();
+    }
+  }
+  await whileBuffered(async (f, id) => {
+    await postAs(assignments + '/' + id + '/revoke', f.staff.id, {
+      reason: 'Revoked during response',
+    }).expect(204);
+  });
+  await whileBuffered(async (f) => {
+    await prisma.user.update({
+      where: { id: f.manager.id },
+      data: { supabaseId: randomUUID() },
+    });
+    await prisma.user.update({
+      where: { id: f.manager.id },
+      data: { supabaseId: f.manager.id },
+    });
+  });
+  await whileBuffered(async (f, id) => {
+    await f
+      .approve(f.manager.id, 'PROPERTY_MANAGER', ['READ'], { supersedesId: id })
+      .expect(201);
+  });
+  const expiration = timestamp(10);
+  try {
+    await whileBuffered(async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(expiration));
+    }, expiration);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('counts only latest finalised defects and separates unitless referrals from convertible work', async () => {
+  const f = await inspectionFixture('CARETAKER', 'PROPERTY');
+  await f.execute({ action: 'START', expectedRevision: 0 }).expect(200);
+  await f.finding(1, 'First defect revision').expect(201);
+  const latest = (await f.finding(2, 'Latest defect revision').expect(201)).body
+    .finding;
+  await f.execute({ action: 'SUBMIT', expectedRevision: 3 }).expect(200);
+  await f
+    .execute({ action: 'FINALISE', expectedRevision: 4 }, f.staff.id)
+    .expect(200);
+  const before = (
+    await metricQueue(f.staff.id, f.property.id, 'unreferred_defects').expect(
+      200,
+    )
+  ).body.panels.inspection.unreferred_defects;
+  expect(before.total).toBe(1);
+  expect(before.items.map((row: { id: string }) => row.id)).toEqual([
+    latest.id,
+  ]);
+  const ref = (
+    await postAs(f.path + '/referrals', f.staff.id, {
+      expectedRevision: 5,
+      findingId: latest.id,
+      title: 'Check common valve',
+      description: 'Approved remediation summary',
+      category: 'PLUMBING',
+    }).expect(201)
+  ).body;
+  const base = '/v1/api/admin/maintenance/requests/' + ref.requestId;
+  await postAs(base + '/review', f.staff.id, { expectedRevision: 0 }).expect(
+    200,
+  );
+  await postAs(base + '/approve', f.staff.id, { expectedRevision: 1 }).expect(
+    200,
+  );
+  await postAs(base + '/ready', f.staff.id, { expectedRevision: 2 }).expect(
+    200,
+  );
+  const fingerprint = () =>
+    Promise.all([
+      prisma.auditLog.count(),
+      prisma.inspectionEvent.count(),
+      prisma.maintenanceRequestEvent.count(),
+      prisma.workOrderEvent.count(),
+      prisma.vendorEngagementEvent.count(),
+      prisma.rentCharge.count(),
+      prisma.payment.count(),
+      prisma.financialAdjustment.count(),
+      prisma.penaltyEntry.count(),
+    ]);
+  const counts = await fingerprint();
+  const after = (
+    await getAs(dashboard, f.staff.id)
+      .query({ propertyId: f.property.id })
+      .expect(200)
+  ).body.panels;
+  expect(after.inspection.unreferred_defects.total).toBe(0);
+  expect(after.maintenance.unitless_referrals.total).toBe(1);
+  expect(after.maintenance.ready_without_order.total).toBe(2);
+  expect(after.maintenance.ready_convertible.total).toBe(1);
+  expect(await fingerprint()).toEqual(counts);
+});
+
+it('keeps overview panels in one snapshot while a later queue sees newly converted work', async () => {
+  const f = await fixture();
+  const real = prisma.$transaction.bind(prisma);
+  let converted = false;
+  const wrapper = async (
+    fn: (
+      tx: import('@prisma/client').Prisma.TransactionClient,
+    ) => Promise<unknown>,
+    options: unknown,
+  ) =>
+    Reflect.apply(real, prisma, [
+      async (tx: import('@prisma/client').Prisma.TransactionClient) =>
+        fn(
+          new Proxy(tx, {
+            get(target, key, receiver) {
+              if (key !== '$queryRaw')
+                return Reflect.get(target, key, receiver);
+              return async (
+                strings: TemplateStringsArray,
+                ...params: unknown[]
+              ) => {
+                const result = await target.$queryRaw(strings, ...params);
+                if (!converted && strings[0]?.includes('WITH eligible AS')) {
+                  converted = true;
+                  await f.convert().expect(201);
+                }
+                return result;
+              };
+            },
+          }),
+        ),
+      options,
+    ]);
+  const spy = vi
+    .spyOn(prisma, '$transaction')
+    .mockImplementationOnce(wrapper as typeof prisma.$transaction);
+  try {
+    const snapshot = (
+      await getAs(dashboard, f.staff.id)
+        .query({ propertyId: f.property.id })
+        .expect(200)
+    ).body;
+    expect(converted).toBe(true);
+    expect(snapshot.panels.maintenance.ready_without_order.total).toBe(1);
+    expect(snapshot.panels.maintenance.ready_without_order.items).toHaveLength(
+      1,
+    );
+    expect(snapshot.panels.work.workload.total).toBe(0);
+  } finally {
+    spy.mockRestore();
+  }
+  const later = (
+    await metricQueue(f.staff.id, f.property.id, 'workload').expect(200)
+  ).body.panels.work.workload;
+  expect(later.total).toBe(1);
+  expect(later.items).toHaveLength(1);
+});
+
+it('waits for the revocation lock before authorizing a buffered dashboard response', async () => {
+  const f = await vendorFixture();
+  const manager = (
+    await f.approve(f.manager.id, 'PROPERTY_MANAGER', ['READ']).expect(201)
+  ).body;
+  const status = await duringVendorRevocation(
+    () =>
+      postAs(assignments + '/' + manager.id + '/revoke', f.staff.id, {
+        reason: 'Portfolio access revoked',
+      }),
+    'WORK_ASSIGNMENT_REVOKED',
+    () => getAs(dashboard, f.manager.id).query({ propertyId: f.property.id }),
+    'SELECT id FROM property_management_assignments%',
+  );
+  expect(status).toBe(409);
+});

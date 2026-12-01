@@ -1,3 +1,4 @@
+import { operationalDashboardRouter } from './modules/operational-dashboard/operational-dashboard-router';
 import { inspectionRouter } from './modules/inspections/inspection-router';
 import { vendorRouter } from './modules/vendors/vendor-router';
 import { workOrderRouter } from './modules/work-orders/work-order-router';
@@ -86,6 +87,7 @@ export function createApp(): express.Application {
 
   api.use(relatedLeaseRouter);
   api.use(maintenanceRouter);
+  api.use(operationalDashboardRouter);
   api.use(inspectionRouter);
   api.use(vendorRouter);
   api.use(workOrderRouter);

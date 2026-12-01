@@ -1,8 +1,9 @@
+import { OperationalDashboardPage } from '@/features/operational-dashboard/OperationalDashboardPage';
 import { InspectionsPage } from '@/features/inspections/InspectionsPage';
 import { VendorRegistryPage } from '@/features/vendors/VendorPages';
 import { OperationsAssignmentsPage, WorkOrdersPage } from '@/features/work-orders/WorkOrdersPage';
 import { MaintenancePage } from '@/features/maintenance/MaintenancePage';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useSearchParams } from 'react-router-dom';
 import { AuthProvider } from '@/features/auth/AuthContext';
 import { ProtectedRoute, PublicOnlyRoute, PermissionRoute } from '@/components/auth/ProtectedRoute';
 import { Layout } from '@/components/ui/Layout';
@@ -59,6 +60,14 @@ import { TenantDetailPage } from '@/features/tenants/components/TenantDetailPage
 import { TenantCreatePage } from '@/features/tenants/components/TenantCreatePage';
 import { TenantEditPage } from '@/features/tenants/components/TenantEditPage';
 import { OwnTenantPage } from '@/features/tenants/components/OwnTenantPage';
+
+function OperationalRecordPage({workflow}:{workflow:'maintenance'|'inspection'}){
+  const [query]=useSearchParams();
+  const record=query.get('open');
+  return workflow==='maintenance'
+    ? <MaintenancePage staff initialRecordId={record} />
+    : <InspectionsPage initialRecordId={record} />;
+}
 
 export function App(): JSX.Element {
   return (
@@ -215,7 +224,7 @@ export function App(): JSX.Element {
             </Route>
 
             <Route element={<PermissionRoute permission="maintenance:read" role="ADMIN" />}>
-              <Route path="/maintenance" element={<MaintenancePage key="staff-maintenance" staff />} />
+              <Route path="/maintenance" element={<OperationalRecordPage key="staff-maintenance" workflow="maintenance" />} />
             </Route>
             <Route element={<PermissionRoute permission="maintenance:own" role="TENANT" />}>
               <Route path="/my-maintenance" element={<MaintenancePage key="tenant-maintenance" />} />
@@ -232,7 +241,11 @@ export function App(): JSX.Element {
             </Route>
 
             <Route element={<PermissionRoute permission="inspection:read" />}>
-              <Route path="/inspections" element={<InspectionsPage />} />
+              <Route path="/inspections" element={<OperationalRecordPage workflow="inspection" />} />
+            </Route>
+
+            <Route element={<PermissionRoute permission="operations:dashboard" />}>
+              <Route path="/operational-dashboard" element={<OperationalDashboardPage />} />
             </Route>
 
             {/* Vacancies & Viewings - requires vacancy:read */}

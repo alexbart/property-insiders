@@ -45,7 +45,7 @@ type Tenancy = { id: string; reference: string; unitReference: string };
 const field = 'block w-full rounded border border-gray-300 p-2';
 const label = (value: string) => value.toLowerCase().replace(/_/g, ' ');
 
-export function MaintenancePage({ staff = false }: { staff?: boolean }) {
+export function MaintenancePage({ staff = false, initialRecordId }: { staff?: boolean; initialRecordId?: string | null }) {
   const { hasPermission } = useAuth();
   const root = staff ? '/admin/maintenance' : '/tenant/maintenance';
   const canTriage = staff && hasPermission('maintenance:triage');
@@ -201,6 +201,10 @@ export function MaintenancePage({ staff = false }: { staff?: boolean }) {
       setNotice('Request updated.');
     });
   }
+
+  useEffect(() => {
+    if (staff && initialRecordId) void execute(() => open(initialRecordId));
+  }, [staff, initialRecordId]);
 
   const actions = !item
     ? []

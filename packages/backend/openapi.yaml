@@ -21,6 +21,58 @@ tags:
   - name: Finance
     description: Permission-scoped rental receivables and ledger entries
 paths:
+  /operations/dashboard:
+    get:
+      operationId: getOperationalDashboard
+      tags: [Operations]
+      security: [{ bearerAuth: [] }]
+      description: Counts and preview rows share one database snapshot. A later request may reflect newer operational state.
+      parameters:
+        - name: propertyId
+          in: query
+          schema: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        '200':
+          description: Authorized operational panels
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OperationalDashboard' }
+        '400': { description: Invalid input }
+        '401': { description: Authentication required }
+        '403': { description: Dashboard permission or current identity unavailable }
+        '404': { description: Property unavailable }
+        '409': { description: Authorization changed before release }
+  /operations/dashboard/queues/{metric}:
+    get:
+      operationId: getOperationalDashboardQueue
+      tags: [Operations]
+      security: [{ bearerAuth: [] }]
+      description: The queue total and rows use the same predicate and snapshot. Each page is a separate snapshot.
+      parameters:
+        - name: metric
+          in: path
+          required: true
+          schema: { type: string, enum: [maintenance_triage, ready_without_order, ready_convertible, unitless_referrals, workload, work_overdue, completion_review, reassignment, vendor_open, vendor_review, vendor_overdue, closure_blockers, inspection_upcoming, inspection_overdue, inspection_review, unreferred_defects] }
+        - name: propertyId
+          in: query
+          schema: { type: string, minLength: 1, maxLength: 100 }
+        - name: cursor
+          in: query
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 30 }
+      responses:
+        '200':
+          description: Requested authorized queue and its total
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OperationalDashboard' }
+        '400': { description: Invalid input }
+        '401': { description: Authentication required }
+        '403': { description: Dashboard permission or current identity unavailable }
+        '404': { description: "Queue, property or cursor unavailable" }
+        '409': { description: Authorization changed before release }
   /admin/inspection-templates:
     post:
       operationId: "publishInspectionTemplate"
@@ -6935,6 +6987,75 @@ components:
       type: http
       scheme: bearer
   schemas:
+    OperationalDashboard:
+      type: object
+      additionalProperties: false
+      required: [asOf, panels]
+      properties:
+        asOf: { type: string, format: date-time }
+        panels:
+          type: object
+          additionalProperties: false
+          properties:
+            maintenance:
+              type: object
+              additionalProperties: false
+              properties:
+                maintenance_triage: { $ref: '#/components/schemas/OperationalDashboardQueue' }
+                ready_without_order: { $ref: '#/components/schemas/OperationalDashboardQueue' }
+                ready_convertible: { $ref: '#/components/schemas/OperationalDashboardQueue' }
+                unitless_referrals: { $ref: '#/components/schemas/OperationalDashboardQueue' }
+            work:
+              type: object
+              additionalProperties: false
+              properties:
+                workload: { $ref: '#/components/schemas/OperationalDashboardQueue' }
+                work_overdue: { $ref: '#/components/schemas/OperationalDashboardQueue' }
+                completion_review: { $ref: '#/components/schemas/OperationalDashboardQueue' }
+                reassignment: { $ref: '#/components/schemas/OperationalDashboardQueue' }
+            vendor:
+              type: object
+              additionalProperties: false
+              properties:
+                vendor_open: { $ref: '#/components/schemas/OperationalDashboardQueue' }
+                vendor_review: { $ref: '#/components/schemas/OperationalDashboardQueue' }
+                vendor_overdue: { $ref: '#/components/schemas/OperationalDashboardQueue' }
+                closure_blockers: { $ref: '#/components/schemas/OperationalDashboardQueue' }
+            inspection:
+              type: object
+              additionalProperties: false
+              properties:
+                inspection_upcoming: { $ref: '#/components/schemas/OperationalDashboardQueue' }
+                inspection_overdue: { $ref: '#/components/schemas/OperationalDashboardQueue' }
+                inspection_review: { $ref: '#/components/schemas/OperationalDashboardQueue' }
+                unreferred_defects: { $ref: '#/components/schemas/OperationalDashboardQueue' }
+    OperationalDashboardQueue:
+      type: object
+      additionalProperties: false
+      required: [total, byStatus, items, nextCursor]
+      properties:
+        total: { type: integer, minimum: 0 }
+        byStatus:
+          type: object
+          additionalProperties: { type: integer, minimum: 0 }
+        items:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/OperationalDashboardRow' }
+        nextCursor: { type: string, format: uuid, nullable: true }
+    OperationalDashboardRow:
+      type: object
+      additionalProperties: false
+      required: [id, propertyId, status, sortAt, dueAt, reviewSince]
+      properties:
+        id: { type: string, format: uuid }
+        propertyId: { type: string }
+        status: { type: string }
+        sortAt: { type: string, format: date-time }
+        dueAt: { type: string, format: date-time, nullable: true }
+        reviewSince: { type: string, format: date-time, nullable: true }
+        workOrderId: { type: string, format: uuid }
+        inspectionId: { type: string, format: uuid }
     OpsInspectionTemplateInput:
       type: "object"
       additionalProperties: false
