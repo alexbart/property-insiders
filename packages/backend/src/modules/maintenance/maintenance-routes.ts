@@ -156,7 +156,8 @@ async function audit(
     priority: MaintenancePriority;
   },
   previousStatus: MaintenanceStatus | null,
-  explanation: string | null,
+  internalReason: string | null,
+  tenantMessage: string | null = null,
 ) {
   await tx.maintenanceRequestEvent.create({
     data: {
@@ -166,7 +167,8 @@ async function audit(
       requestCorrelationId: req.id,
       previousStatus,
       status: row.status,
-      reason: explanation,
+      reason: internalReason,
+      tenantMessage,
     },
   });
   await auditService.logInTransaction(tx, {
@@ -444,7 +446,10 @@ for (const [router, role, permission] of [
                 revision: true,
                 previousStatus: true,
                 status: true,
-                reason: true,
+                tenantMessage: true,
+                ...(role === RoleName.ADMIN
+                  ? { reason: true, actorId: true, requestCorrelationId: true }
+                  : {}),
                 createdAt: true,
               },
               orderBy: { revision: 'asc' },
@@ -453,11 +458,7 @@ for (const [router, role, permission] of [
             const more = items.length > query.limit;
             if (more) items.pop();
             return {
-              items: items.map((event) =>
-                role === RoleName.TENANT && event.status === 'UNDER_REVIEW'
-                  ? { ...event, reason: null }
-                  : event,
-              ),
+              items,
               nextRevision: more ? items.at(-1)!.revision : null,
             };
           },
@@ -493,13 +494,25 @@ for (const action of [
     .object({
       expectedRevision: revision,
       reason: reason.optional(),
+      tenantMessage: reason.optional(),
       priority: z.nativeEnum(MaintenancePriority).optional(),
       category: z.nativeEnum(MaintenanceCategory).optional(),
     })
     .strict()
+    .refine((input) => !own || Boolean(input.reason), {
+      message: 'Cancellation reason is required',
+      path: ['reason'],
+    })
     .refine(
-      (input) => (action !== 'reject' && !own) || Boolean(input.reason),
-      'Reason is required',
+      (input) =>
+        action === 'reject'
+          ? Boolean(input.tenantMessage)
+          : input.tenantMessage === undefined,
+      {
+        message:
+          'Tenant message is required for rejection and allowed only for rejection',
+        path: ['tenantMessage'],
+      },
     )
     .refine(
       (input) => action === 'review' || (!input.priority && !input.category),
@@ -581,7 +594,8 @@ for (const action of [
           actor.id,
           updated,
           current.status,
-          value.reason ?? null,
+          own ? null : (value.reason ?? null),
+          own ? (value.reason ?? null) : (value.tenantMessage ?? null),
         );
         return updated;
       });

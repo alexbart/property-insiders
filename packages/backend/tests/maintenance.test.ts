@@ -290,3 +290,157 @@ it('serializes idempotent retries and raced decisions, rolls back audit failures
   ).toBe(3);
   expect(await financialCounts()).toEqual(before);
 });
+
+it('returns only explicitly tenant-visible explanations, including after move-out', async () => {
+  const f = await fixture();
+  const saved = (await f.send().expect(201)).body;
+  const path = '/requests/' + saved.id;
+  const staff = (action: string) =>
+    app.post(admin + path + '/' + action).set('x-test-user', f.staff.id);
+  const history = (actor: string, root = tenancy, suffix = '') =>
+    app.get(root + path + '/history' + suffix).set('x-test-user', actor);
+  await staff('review')
+    .send({ expectedRevision: 0, reason: 'Internal investigative details' })
+    .expect(200);
+  await staff('reject')
+    .send({ expectedRevision: 1, reason: 'Internal only' })
+    .expect(400);
+  const decision = {
+    expectedRevision: 1,
+    reason: 'Restricted contractor details',
+    tenantMessage: 'This issue belongs to another service.',
+  };
+  const error = vi
+    .spyOn(auditService, 'logInTransaction')
+    .mockRejectedValueOnce(new Error('Audit unavailable'));
+  try {
+    await staff('reject').send(decision).expect(500);
+  } finally {
+    error.mockRestore();
+  }
+  expect(
+    await prisma.maintenanceRequest.findUnique({ where: { id: saved.id } }),
+  ).toMatchObject({ status: 'UNDER_REVIEW', revision: 1 });
+  expect(
+    await prisma.maintenanceRequestEvent.count({
+      where: { requestId: saved.id },
+    }),
+  ).toBe(2);
+  await staff('reject').send(decision).expect(200);
+
+  const result = (
+    await history(f.account.id, tenancy, '?limit=1&afterRevision=0').expect(200)
+  ).body;
+  expect(result).toMatchObject({
+    items: [{ revision: 1, status: 'UNDER_REVIEW', tenantMessage: null }],
+    nextRevision: 1,
+  });
+  expect(result.items[0]).not.toHaveProperty('reason');
+  const page = (
+    await history(f.account.id, tenancy, '?limit=1&afterRevision=1').expect(200)
+  ).body;
+  expect(page).toMatchObject({
+    items: [
+      {
+        revision: 2,
+        status: 'REJECTED',
+        tenantMessage: decision.tenantMessage,
+      },
+    ],
+    nextRevision: null,
+  });
+  expect(page.items[0]).not.toHaveProperty('reason');
+
+  const staffEvents = (await history(f.staff.id, admin).expect(200)).body.items;
+  expect(staffEvents[1]).toMatchObject({
+    reason: 'Internal investigative details',
+    actorId: f.staff.id,
+  });
+  expect(staffEvents[2]).toMatchObject({
+    reason: decision.reason,
+    tenantMessage: decision.tenantMessage,
+    actorId: f.staff.id,
+    requestCorrelationId: expect.any(String),
+  });
+  await prisma.lease.update({
+    where: { id: f.lease.id },
+    data: {
+      status: 'TERMINATED',
+      actualEndDate: day(-1),
+      terminatedAt: new Date(),
+    },
+  });
+  const former = (await history(f.account.id).expect(200)).body.items;
+  expect(former).toHaveLength(3);
+  expect(former.every((entry: object) => !Object.hasOwn(entry, 'reason'))).toBe(
+    true,
+  );
+  expect(former[2].tenantMessage).toBe(decision.tenantMessage);
+  await prisma.tenant.update({
+    where: { id: f.tenant.id },
+    data: { userId: null },
+  });
+  await prisma.tenant.update({
+    where: { id: f.tenant.id },
+    data: { userId: f.account.id },
+  });
+  await history(f.account.id).expect(404);
+});
+
+it('keeps legacy reasons and all approval and readiness explanations private', async () => {
+  const f = await fixture();
+  const saved = (await f.send().expect(201)).body;
+  const path = '/requests/' + saved.id;
+  const staff = (action: string) =>
+    app.post(admin + path + '/' + action).set('x-test-user', f.staff.id);
+  await staff('review')
+    .send({ expectedRevision: 0, tenantMessage: 'Publication is forbidden' })
+    .expect(400);
+  await staff('review')
+    .send({ expectedRevision: 0, reason: 'Staff classification' })
+    .expect(200);
+  await staff('approve')
+    .send({ expectedRevision: 1, reason: 'Staff approval' })
+    .expect(200);
+  await staff('ready')
+    .send({ expectedRevision: 2, reason: 'Staff work order preparation' })
+    .expect(200);
+  await prisma.maintenanceRequestEvent.create({
+    data: {
+      requestId: saved.id,
+      revision: 4,
+      actorId: f.staff.id,
+      requestCorrelationId: randomUUID(),
+      previousStatus: 'UNDER_REVIEW',
+      status: 'REJECTED',
+      reason: 'Legacy ambiguous reason',
+    },
+  });
+  const tenantEvents = (
+    await app
+      .get(tenancy + path + '/history')
+      .set('x-test-user', f.account.id)
+      .expect(200)
+  ).body.items;
+  expect(tenantEvents).toHaveLength(5);
+  expect(
+    tenantEvents.every(
+      (entry: { tenantMessage: string | null }) =>
+        !Object.hasOwn(entry, 'reason') && entry.tenantMessage === null,
+    ),
+  ).toBe(true);
+  const adminEvents = (
+    await app
+      .get(admin + path + '/history')
+      .set('x-test-user', f.staff.id)
+      .expect(200)
+  ).body.items;
+  expect(
+    adminEvents.slice(1).map((entry: { reason: string }) => entry.reason),
+  ).toEqual([
+    'Staff classification',
+    'Staff approval',
+    'Staff work order preparation',
+    'Legacy ambiguous reason',
+  ]);
+});

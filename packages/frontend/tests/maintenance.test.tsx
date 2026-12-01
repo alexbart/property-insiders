@@ -85,3 +85,40 @@ it('exposes the revision-controlled triage action only with permission', async (
     { expectedRevision: 0, category: 'PLUMBING', priority: 'URGENT' },
   );
 });
+
+it('sends a separate public rejection message and internal staff reason', async () => {
+  mocks.allowed = true;
+  const underReview = { ...item, status: 'UNDER_REVIEW', revision: 1 };
+  mocks.get.mockImplementation((path: string) =>
+    Promise.resolve({
+      data: path.endsWith('/history')
+        ? { items: [], nextRevision: null }
+        : path.endsWith('/requests')
+          ? { items: [underReview], nextCursor: null }
+          : underReview,
+    }),
+  );
+  mocks.post.mockResolvedValue({ data: underReview });
+  render(<MaintenancePage staff />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Water leak' }));
+  fireEvent.change(await screen.findByLabelText('Action'), {
+    target: { value: 'reject' },
+  });
+  fireEvent.change(screen.getByLabelText('Internal staff reason (optional)'), {
+    target: { value: 'Internal contractor note' },
+  });
+  fireEvent.change(
+    screen.getByLabelText(/Tenant-facing rejection explanation/),
+    { target: { value: 'The request was outside the service scope.' } },
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Apply action' }));
+  expect(await screen.findByText('Request updated.')).toBeInTheDocument();
+  expect(mocks.post).toHaveBeenCalledWith(
+    '/admin/maintenance/requests/case-1/reject',
+    {
+      expectedRevision: 1,
+      reason: 'Internal contractor note',
+      tenantMessage: 'The request was outside the service scope.',
+    },
+  );
+});

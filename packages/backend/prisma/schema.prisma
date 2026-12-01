@@ -1353,6 +1353,7 @@ model MaintenanceRequestEvent {
   previousStatus MaintenanceStatus?
   status MaintenanceStatus
   reason String?
+  tenantMessage String?
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   request MaintenanceRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
   actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)

@@ -177,7 +177,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/MaintenanceHistory'
+                $ref: '#/components/schemas/MaintenanceTenantHistory'
         '400':
           description: Invalid input
         '401':
@@ -409,7 +409,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/MaintenanceReasonDecision'
+              $ref: '#/components/schemas/MaintenanceRejection'
       responses:
         '200':
           description: Successful response
@@ -5840,7 +5840,7 @@ components:
           type: array
           items:
             type: object
-            required: [revision, previousStatus, status, reason, createdAt]
+            required: [revision, previousStatus, status, reason, tenantMessage, actorId, requestCorrelationId, createdAt]
             properties:
               revision: { type: integer }
               previousStatus:
@@ -5848,9 +5848,40 @@ components:
                 nullable: true
                 enum: [SUBMITTED, UNDER_REVIEW, APPROVED, REJECTED, CANCELLED, READY_FOR_WORK_ORDER, null]
               status: { $ref: '#/components/schemas/MaintenanceState' }
-              reason: { type: string, nullable: true }
+              reason: { type: string, nullable: true, description: Staff-only reason including any legacy reason }
+              tenantMessage: { type: string, nullable: true }
+              actorId: { type: string }
+              requestCorrelationId: { type: string }
               createdAt: { type: string, format: date-time }
         nextRevision: { type: integer, nullable: true }
+    MaintenanceTenantHistory:
+      type: object
+      required: [items, nextRevision]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [revision, previousStatus, status, tenantMessage, createdAt]
+            properties:
+              revision: { type: integer }
+              previousStatus:
+                type: string
+                nullable: true
+                enum: [SUBMITTED, UNDER_REVIEW, APPROVED, REJECTED, CANCELLED, READY_FOR_WORK_ORDER, null]
+              status: { $ref: '#/components/schemas/MaintenanceState' }
+              tenantMessage: { type: string, nullable: true }
+              createdAt: { type: string, format: date-time }
+        nextRevision: { type: integer, nullable: true }
+    MaintenanceRejection:
+      type: object
+      additionalProperties: false
+      required: [expectedRevision, tenantMessage]
+      properties:
+        expectedRevision: { type: integer, minimum: 0, maximum: 2147483646 }
+        tenantMessage: { type: string, minLength: 1, maxLength: 1000, description: Explanation visible to the tenant }
+        reason: { type: string, minLength: 1, maxLength: 1000, description: Internal staff explanation }
     LandlordActivity:
       type: object
       required: [label, property, startDate, endDate, mode, businessDate, recordedThrough, attributionRecordedThrough, generatedAt, amounts, currency]
