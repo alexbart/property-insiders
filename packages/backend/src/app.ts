@@ -1,3 +1,4 @@
+import { maintenanceRouter } from './modules/maintenance/maintenance-routes';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -81,6 +82,7 @@ export function createApp(): express.Application {
   api.use('/buildings/:buildingId/units', buildingUnitRouter);
 
   api.use(relatedLeaseRouter);
+  api.use(maintenanceRouter);
   api.use(portfolioRouter);
   api.use(arrearsRouter);
   api.use(reportingRouter);

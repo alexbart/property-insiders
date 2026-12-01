@@ -674,3 +674,13 @@ Store the 32-byte AES key in the deployment secret manager and an independently 
 Before activation, validate a restore in an isolated environment with production release disabled. Restore the database and recover the corresponding escrowed key through the approved custodians. Decrypt a sample, verify its stored SHA-256 against the original case and approval, and confirm audit access and release denial. Record the drill outcome without saving plaintext artifacts or key material to the drill log.
 
 This implementation uses one configured key and immutable encrypted artifacts. Replacing the key in place while retained artifacts still depend on it would make them unreadable. Rotation requires a separately reviewed key-versioning or re-encryption migration, a restore test with old and new keys, and continued escrow of keys required by retained artifacts or backups. Key loss blocks artifact access. Do not bypass the hash, encryption or independent review controls.
+
+## Maintenance requests (M007 Slice 1)
+
+Tenant routes use `/v1/api/tenant/maintenance`. An active account with the TENANT role and `maintenance:own` can list eligible tenancies, submit requests, view their own history, and cancel requests in SUBMITTED or UNDER_REVIEW while the original tenancy remains eligible. The server verifies the lease, recorded move-in, occupied unit, and Nairobi business date. The original tenancy and property attribution stay fixed. Former tenants can read requests submitted under their still-valid account binding. Unlinking or changing the authenticated identity invalidates that historical access, including after reattachment.
+
+Administrator routes use `/v1/api/admin/maintenance`. ADMIN and `maintenance:read` are required for the queue, detail, and history. ADMIN and `maintenance:triage` are required for review, classification, approval, rejection, and marking a request ready for a future work order. Rejections and cancellations require a reason. Internal review notes are staff-only.
+
+Submission requires an `Idempotency-Key` header. A matching retry returns the existing request. Changing the payload with the same key returns 409. Mutation requests require `expectedRevision`, and stale or invalid transitions return 409. Out-of-scope objects use the same 404 as missing objects. Request lists and timelines use bounded pagination. See the Maintenance operations in OpenAPI for the complete contract.
+
+Attachments, scoped manager assignments, and work-order execution are deferred. Maintenance actions do not post financial entries.

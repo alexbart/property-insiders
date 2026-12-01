@@ -21,6 +21,445 @@ tags:
   - name: Finance
     description: Permission-scoped rental receivables and ledger entries
 paths:
+  /tenant/maintenance/eligible-tenancies:
+    get:
+      operationId: listEligibleMaintenanceTenancies
+      tags: [Maintenance]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaintenanceTenancies'
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Maintenance access denied
+        '404':
+          description: Resource unavailable
+        '409':
+          description: Stale revision, conflicting submission, or unverifiable tenancy
+  /tenant/maintenance/requests:
+    get:
+      operationId: listTenantMaintenanceRequests
+      tags: [Maintenance]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 30 }
+        - name: cursor
+          in: query
+          schema: { type: string, format: uuid }
+        - name: propertyId
+          in: query
+          schema: { type: string, maxLength: 100 }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/MaintenanceState' }
+        - name: category
+          in: query
+          schema: { $ref: '#/components/schemas/MaintenanceCategory' }
+        - name: priority
+          in: query
+          schema: { $ref: '#/components/schemas/MaintenancePriority' }
+        - name: submittedFrom
+          in: query
+          schema: { type: string, format: date }
+        - name: submittedThrough
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaintenanceList'
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Maintenance access denied
+        '404':
+          description: Resource unavailable
+        '409':
+          description: Stale revision, conflicting submission, or unverifiable tenancy
+    post:
+      operationId: submitMaintenanceRequest
+      tags: [Maintenance]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 8, maxLength: 100 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaintenanceSubmission'
+      responses:
+        '201':
+          description: Request created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaintenanceItem'
+        '200':
+          description: Existing request returned for an identical retry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaintenanceItem'
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Maintenance access denied
+        '404':
+          description: Resource unavailable
+        '409':
+          description: Stale revision, conflicting submission, or unverifiable tenancy
+  /tenant/maintenance/requests/{id}:
+    get:
+      operationId: getTenantMaintenanceRequest
+      tags: [Maintenance]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaintenanceItem'
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Maintenance access denied
+        '404':
+          description: Resource unavailable
+        '409':
+          description: Stale revision, conflicting submission, or unverifiable tenancy
+  /tenant/maintenance/requests/{id}/history:
+    get:
+      operationId: getTenantMaintenanceHistory
+      tags: [Maintenance]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 30 }
+        - name: afterRevision
+          in: query
+          schema: { type: integer, minimum: 0 }
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaintenanceHistory'
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Maintenance access denied
+        '404':
+          description: Resource unavailable
+        '409':
+          description: Stale revision, conflicting submission, or unverifiable tenancy
+  /tenant/maintenance/requests/{id}/cancel:
+    post:
+      operationId: cancelMaintenanceRequest
+      tags: [Maintenance]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaintenanceReasonDecision'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaintenanceItem'
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Maintenance access denied
+        '404':
+          description: Resource unavailable
+        '409':
+          description: Stale revision, conflicting submission, or unverifiable tenancy
+  /admin/maintenance/requests:
+    get:
+      operationId: listAdminMaintenanceRequests
+      tags: [Maintenance]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 30 }
+        - name: cursor
+          in: query
+          schema: { type: string, format: uuid }
+        - name: propertyId
+          in: query
+          schema: { type: string, maxLength: 100 }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/MaintenanceState' }
+        - name: category
+          in: query
+          schema: { $ref: '#/components/schemas/MaintenanceCategory' }
+        - name: priority
+          in: query
+          schema: { $ref: '#/components/schemas/MaintenancePriority' }
+        - name: submittedFrom
+          in: query
+          schema: { type: string, format: date }
+        - name: submittedThrough
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaintenanceList'
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Maintenance access denied
+        '404':
+          description: Resource unavailable
+        '409':
+          description: Stale revision, conflicting submission, or unverifiable tenancy
+  /admin/maintenance/requests/{id}:
+    get:
+      operationId: getAdminMaintenanceRequest
+      tags: [Maintenance]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaintenanceItem'
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Maintenance access denied
+        '404':
+          description: Resource unavailable
+        '409':
+          description: Stale revision, conflicting submission, or unverifiable tenancy
+  /admin/maintenance/requests/{id}/history:
+    get:
+      operationId: getAdminMaintenanceHistory
+      tags: [Maintenance]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 30 }
+        - name: afterRevision
+          in: query
+          schema: { type: integer, minimum: 0 }
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaintenanceHistory'
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Maintenance access denied
+        '404':
+          description: Resource unavailable
+        '409':
+          description: Stale revision, conflicting submission, or unverifiable tenancy
+  /admin/maintenance/requests/{id}/review:
+    post:
+      operationId: reviewMaintenanceRequest
+      tags: [Maintenance]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaintenanceReview'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaintenanceItem'
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Maintenance access denied
+        '404':
+          description: Resource unavailable
+        '409':
+          description: Stale revision, conflicting submission, or unverifiable tenancy
+  /admin/maintenance/requests/{id}/approve:
+    post:
+      operationId: approveMaintenanceRequest
+      tags: [Maintenance]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaintenanceDecision'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaintenanceItem'
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Maintenance access denied
+        '404':
+          description: Resource unavailable
+        '409':
+          description: Stale revision, conflicting submission, or unverifiable tenancy
+  /admin/maintenance/requests/{id}/reject:
+    post:
+      operationId: rejectMaintenanceRequest
+      tags: [Maintenance]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaintenanceReasonDecision'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaintenanceItem'
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Maintenance access denied
+        '404':
+          description: Resource unavailable
+        '409':
+          description: Stale revision, conflicting submission, or unverifiable tenancy
+  /admin/maintenance/requests/{id}/ready:
+    post:
+      operationId: readyMaintenanceRequest
+      tags: [Maintenance]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaintenanceDecision'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaintenanceItem'
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Maintenance access denied
+        '404':
+          description: Resource unavailable
+        '409':
+          description: Stale revision, conflicting submission, or unverifiable tenancy
   /admin/former-owner-disclosures/{id}/recipient-verifications:
     post:
       summary: Record an independent recipient verification version
@@ -5313,6 +5752,105 @@ components:
       type: http
       scheme: bearer
   schemas:
+    MaintenanceState:
+      type: string
+      enum: [SUBMITTED, UNDER_REVIEW, APPROVED, REJECTED, CANCELLED, READY_FOR_WORK_ORDER]
+    MaintenanceCategory:
+      type: string
+      enum: [PLUMBING, ELECTRICAL, STRUCTURAL, SECURITY, OTHER]
+    MaintenancePriority:
+      type: string
+      enum: [LOW, NORMAL, HIGH, URGENT]
+    MaintenanceSubmission:
+      type: object
+      additionalProperties: false
+      required: [leaseId, title, description, category]
+      properties:
+        leaseId: { type: string, minLength: 1, maxLength: 100 }
+        title: { type: string, minLength: 3, maxLength: 150 }
+        description: { type: string, minLength: 5, maxLength: 4000 }
+        category: { $ref: '#/components/schemas/MaintenanceCategory' }
+    MaintenanceDecision:
+      type: object
+      additionalProperties: false
+      required: [expectedRevision]
+      properties:
+        expectedRevision: { type: integer, minimum: 0, maximum: 2147483646 }
+        reason: { type: string, minLength: 1, maxLength: 1000 }
+    MaintenanceReasonDecision:
+      type: object
+      additionalProperties: false
+      required: [expectedRevision, reason]
+      properties:
+        expectedRevision: { type: integer, minimum: 0, maximum: 2147483646 }
+        reason: { type: string, minLength: 1, maxLength: 1000 }
+    MaintenanceReview:
+      type: object
+      additionalProperties: false
+      required: [expectedRevision]
+      properties:
+        expectedRevision: { type: integer, minimum: 0, maximum: 2147483646 }
+        reason: { type: string, minLength: 1, maxLength: 1000 }
+        category: { $ref: '#/components/schemas/MaintenanceCategory' }
+        priority: { $ref: '#/components/schemas/MaintenancePriority' }
+    MaintenanceItem:
+      type: object
+      additionalProperties: false
+      required: [id, leaseId, propertyId, unitId, buildingId, title, description, category, priority, status, revision, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        leaseId: { type: string }
+        propertyId: { type: string }
+        unitId: { type: string }
+        buildingId: { type: string, nullable: true }
+        title: { type: string }
+        description: { type: string }
+        category: { $ref: '#/components/schemas/MaintenanceCategory' }
+        priority: { $ref: '#/components/schemas/MaintenancePriority' }
+        status: { $ref: '#/components/schemas/MaintenanceState' }
+        revision: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    MaintenanceList:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/MaintenanceItem' }
+        nextCursor: { type: string, format: uuid, nullable: true }
+    MaintenanceTenancies:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, reference, unitReference]
+            properties:
+              id: { type: string }
+              reference: { type: string }
+              unitReference: { type: string }
+    MaintenanceHistory:
+      type: object
+      required: [items, nextRevision]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [revision, previousStatus, status, reason, createdAt]
+            properties:
+              revision: { type: integer }
+              previousStatus:
+                type: string
+                nullable: true
+                enum: [SUBMITTED, UNDER_REVIEW, APPROVED, REJECTED, CANCELLED, READY_FOR_WORK_ORDER, null]
+              status: { $ref: '#/components/schemas/MaintenanceState' }
+              reason: { type: string, nullable: true }
+              createdAt: { type: string, format: date-time }
+        nextRevision: { type: integer, nullable: true }
     LandlordActivity:
       type: object
       required: [label, property, startDate, endDate, mode, businessDate, recordedThrough, attributionRecordedThrough, generatedAt, amounts, currency]

@@ -120,6 +120,9 @@ model AuditLog {
 }
 
 model User {
+  maintenanceIdentityRevision Int @default(0) @map("maintenance_identity_revision")
+  maintenanceRequests MaintenanceRequest[]
+  maintenanceEvents MaintenanceRequestEvent[]
   formerOwnerRecipientVerifications FormerOwnerRecipientVerification[]
   landlordDisclosureIdentities LandlordDisclosureIdentity[] @relation("DisclosureIdentitySubject")
   verifiedDisclosureIdentities LandlordDisclosureIdentity[] @relation("DisclosureIdentityVerifier")
@@ -270,6 +273,7 @@ model Landlord {
 }
 
 model Property {
+  maintenanceRequests MaintenanceRequest[]
   financialOwnershipRevision Int @default(0) @map("financial_ownership_revision")
   financialGrants LandlordFinancialGrant[]
 
@@ -368,6 +372,7 @@ model PropertyMedia {
 }
 
 model Building {
+  maintenanceRequests MaintenanceRequest[]
   id          String   @id @default(cuid())
   propertyId  String   @map("property_id")
   name        String
@@ -417,6 +422,8 @@ enum TenantDocumentType {
 }
 
 model Tenant {
+  maintenanceRequests MaintenanceRequest[]
+  maintenanceBindingRevision Int @default(0) @map("maintenance_binding_revision")
   financialEvidenceReviews FinancialEvidenceReview[]
   receipts Receipt[]
   suggestedPayments Payment[] @relation("SuggestedPaymentTenant")
@@ -495,6 +502,7 @@ model TenantReferenceCounter {
 }
 
 model Unit {
+  maintenanceRequests MaintenanceRequest[]
   leases          Lease[]
   id              String   @id @default(cuid())
   propertyId      String   @map("property_id")
@@ -562,6 +570,7 @@ enum LeaseDocumentType {
 }
 
 model Lease {
+  maintenanceRequests MaintenanceRequest[]
   suggestedPayments Payment[] @relation("SuggestedPaymentLease")
   id                 String @id @default(cuid())
   reference          String @unique
@@ -1274,4 +1283,80 @@ model FormerOwnerRecipientVerification {
   successor FormerOwnerRecipientVerification? @relation("FormerOwnerRecipientVersions")
   @@index([caseId,sequence],map:"former_owner_recipient_case_sequence_idx")
   @@map("former_owner_recipient_verifications")
+}
+
+enum MaintenanceStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  CANCELLED
+  READY_FOR_WORK_ORDER
+}
+
+enum MaintenanceCategory {
+  PLUMBING
+  ELECTRICAL
+  STRUCTURAL
+  SECURITY
+  OTHER
+}
+
+enum MaintenancePriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+model MaintenanceRequest {
+  id String @id @default(uuid())
+  tenantId String
+  leaseId String
+  unitId String
+  propertyId String
+  buildingId String?
+  submitterId String
+  bindingRevision Int
+  identityRevision Int
+  episode Json
+  submissionKey String
+  fingerprint String
+  title String
+  description String
+  category MaintenanceCategory
+  priority MaintenancePriority @default(NORMAL)
+  status MaintenanceStatus @default(SUBMITTED)
+  revision Int @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  lease Lease @relation(fields: [leaseId], references: [id], onDelete: Restrict)
+  unit Unit @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  building Building? @relation(fields: [buildingId], references: [id], onDelete: Restrict)
+  submitter User @relation(fields: [submitterId], references: [id], onDelete: Restrict)
+  events MaintenanceRequestEvent[]
+
+  @@unique([submitterId, submissionKey])
+  @@index([tenantId, submitterId, createdAt, id])
+  @@index([propertyId, status, createdAt, id])
+  @@index([createdAt, id])
+  @@map("maintenance_requests")
+}
+
+model MaintenanceRequestEvent {
+  requestId String
+  revision Int
+  actorId String
+  requestCorrelationId String
+  previousStatus MaintenanceStatus?
+  status MaintenanceStatus
+  reason String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  request MaintenanceRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@id([requestId, revision])
+  @@map("maintenance_request_events")
 }
