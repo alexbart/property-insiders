@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useEffect, useState, type FormEvent } from 'react';
 import { isAxiosError } from 'axios';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -369,6 +370,9 @@ export function MaintenancePage({ staff = false }: { staff?: boolean }) {
             <p>
               Property {item.propertyId} · Unit {item.unitId}
             </p>
+          )}
+          {staff && hasPermission('work-order:convert') && item.status === 'READY_FOR_WORK_ORDER' && (
+            <Link className="text-blue-700 underline" to={'/work-orders?requestId='+item.id+'&revision='+item.revision}>Create work order</Link>
           )}
           <h3 className="font-semibold">Status history</h3>
           <ol className="list-inside list-disc">

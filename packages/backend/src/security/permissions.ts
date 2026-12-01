@@ -149,6 +149,15 @@ export enum Permission {
   AUDIT_LIST = 'audit:list',
 
   // System
+  WORK_ORDER_READ = 'work-order:read',
+  WORK_ORDER_ASSIGN = 'work-order:assign',
+  WORK_ORDER_SCHEDULE = 'work-order:schedule',
+  WORK_ORDER_EXECUTE = 'work-order:execute',
+  WORK_ORDER_VERIFY = 'work-order:verify',
+  WORK_ORDER_CANCEL = 'work-order:cancel',
+  WORK_ORDER_ESTIMATE = 'work-order:estimate',
+  WORK_ORDER_CONVERT = 'work-order:convert',
+  WORK_ASSIGNMENT_ADMIN = 'work-assignment:admin',
   MAINTENANCE_READ = 'maintenance:read',
   MAINTENANCE_TRIAGE = 'maintenance:triage',
   MAINTENANCE_OWN = 'maintenance:own',
@@ -167,6 +176,14 @@ export enum RoleName {
 
 export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
   [RoleName.ADMIN]: [
+    Permission.WORK_ORDER_READ,
+    Permission.WORK_ORDER_ASSIGN,
+    Permission.WORK_ORDER_SCHEDULE,
+    Permission.WORK_ORDER_VERIFY,
+    Permission.WORK_ORDER_CANCEL,
+    Permission.WORK_ORDER_ESTIMATE,
+    Permission.WORK_ORDER_CONVERT,
+    Permission.WORK_ASSIGNMENT_ADMIN,
     Permission.MAINTENANCE_READ,
     Permission.MAINTENANCE_TRIAGE,
     Permission.FORMER_OWNER_VERIFY_RECIPIENT,
@@ -297,6 +314,13 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     Permission.SYSTEM_ADMIN,
   ],
   [RoleName.PROPERTY_MANAGER]: [
+    Permission.WORK_ORDER_READ,
+    Permission.WORK_ORDER_ASSIGN,
+    Permission.WORK_ORDER_SCHEDULE,
+    Permission.WORK_ORDER_EXECUTE,
+    Permission.WORK_ORDER_VERIFY,
+    Permission.WORK_ORDER_CANCEL,
+    Permission.WORK_ORDER_ESTIMATE,
     Permission.DASHBOARD_READ,
     Permission.USER_READ,
     Permission.USER_LIST,
@@ -364,6 +388,8 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     Permission.AUTH_ME,
   ],
   [RoleName.CARETAKER]: [
+    Permission.WORK_ORDER_READ,
+    Permission.WORK_ORDER_EXECUTE,
     Permission.USER_READ,
     Permission.AUTH_LOGIN,
     Permission.AUTH_LOGOUT,

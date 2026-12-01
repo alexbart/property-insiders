@@ -1,3 +1,4 @@
+import { OperationsAssignmentsPage, WorkOrdersPage } from '@/features/work-orders/WorkOrdersPage';
 import { MaintenancePage } from '@/features/maintenance/MaintenancePage';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from '@/features/auth/AuthContext';
@@ -217,6 +218,13 @@ export function App(): JSX.Element {
             <Route element={<PermissionRoute permission="maintenance:own" role="TENANT" />}>
               <Route path="/my-maintenance" element={<MaintenancePage key="tenant-maintenance" />} />
             </Route>
+            <Route element={<PermissionRoute permission="work-order:read" />}>
+              <Route path="/work-orders" element={<WorkOrdersPage />} />
+            </Route>
+            <Route element={<PermissionRoute permission="work-assignment:admin" role="ADMIN" />}>
+              <Route path="/operations-assignments" element={<OperationsAssignmentsPage />} />
+            </Route>
+
             {/* Vacancies & Viewings - requires vacancy:read */}
             <Route element={<PermissionRoute permission="vacancy:read" />}>
               <Route path="/vacancies" element={<ComingSoonPage

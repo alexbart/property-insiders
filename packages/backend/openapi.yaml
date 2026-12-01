@@ -21,6 +21,398 @@ tags:
   - name: Finance
     description: Permission-scoped rental receivables and ledger entries
 paths:
+  /admin/property-management-assignments:
+    get:
+      operationId: "listOperationsAssignments"
+      tags: ["Work Orders"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "limit"
+          in: "query"
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 100
+            default: 30
+        -
+          name: "cursor"
+          in: "query"
+          schema:
+            type: "string"
+            format: "uuid"
+        -
+          name: "propertyId"
+          in: "query"
+          schema:
+            type: "string"
+            minLength: 1
+            maxLength: 100
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpsAssignmentList"
+        "400":
+          description: "Invalid input"
+        "401":
+          description: "Authentication required"
+        "403":
+          description: "Permission denied"
+        "404":
+          description: "Resource unavailable"
+        "409":
+          description: "Conflicting or stale operation"
+    post:
+      operationId: "approveOperationsAssignment"
+      tags: ["Work Orders"]
+      security:
+        -
+          bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpsAssignmentApproval"
+      responses:
+        "201":
+          description: "Successful response"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpsAssignment"
+        "400":
+          description: "Invalid input"
+        "401":
+          description: "Authentication required"
+        "403":
+          description: "Permission denied"
+        "404":
+          description: "Resource unavailable"
+        "409":
+          description: "Conflicting or stale operation"
+  /admin/property-management-assignments/{id}/history:
+    get:
+      operationId: "getOperationsAssignmentHistory"
+      tags: ["Work Orders"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        -
+          name: "limit"
+          in: "query"
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 100
+            default: 30
+        -
+          name: "after"
+          in: "query"
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpsAssignmentHistory"
+        "400":
+          description: "Invalid input"
+        "401":
+          description: "Authentication required"
+        "403":
+          description: "Permission denied"
+        "404":
+          description: "Resource unavailable"
+        "409":
+          description: "Conflicting or stale operation"
+  /admin/property-management-assignments/{id}/revoke:
+    post:
+      operationId: "revokeOperationsAssignment"
+      tags: ["Work Orders"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpsAssignmentRevocation"
+      responses:
+        "204":
+          description: "Revoked"
+        "400":
+          description: "Invalid input"
+        "401":
+          description: "Authentication required"
+        "403":
+          description: "Permission denied"
+        "404":
+          description: "Resource unavailable"
+        "409":
+          description: "Conflicting or stale operation"
+  /operations/work-orders:
+    get:
+      operationId: "listWorkOrders"
+      tags: ["Work Orders"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "limit"
+          in: "query"
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 100
+            default: 30
+        -
+          name: "cursor"
+          in: "query"
+          schema:
+            type: "string"
+            format: "uuid"
+        -
+          name: "propertyId"
+          in: "query"
+          schema:
+            type: "string"
+            minLength: 1
+            maxLength: 100
+        -
+          name: "status"
+          in: "query"
+          schema:
+            type: "string"
+            enum: ["OPEN","SCHEDULED","IN_PROGRESS","COMPLETION_SUBMITTED","COMPLETED","CANCELLED"]
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpsWorkList"
+        "400":
+          description: "Invalid input"
+        "401":
+          description: "Authentication required"
+        "403":
+          description: "Permission denied"
+        "404":
+          description: "Resource unavailable"
+        "409":
+          description: "Conflicting or stale operation"
+  /operations/work-orders/convert:
+    post:
+      operationId: "convertMaintenanceToWorkOrder"
+      tags: ["Work Orders"]
+      security:
+        -
+          bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpsConvertWorkOrder"
+      responses:
+        "200":
+          description: "Exact conversion retry"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpsWorkOrder"
+        "201":
+          description: "Work order created"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpsWorkOrder"
+        "400":
+          description: "Invalid input"
+        "401":
+          description: "Authentication required"
+        "403":
+          description: "Permission denied"
+        "404":
+          description: "Resource unavailable"
+        "409":
+          description: "Conflicting or stale operation"
+  /operations/work-orders/{id}:
+    get:
+      operationId: "getWorkOrder"
+      tags: ["Work Orders"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpsWorkOrder"
+        "400":
+          description: "Invalid input"
+        "401":
+          description: "Authentication required"
+        "403":
+          description: "Permission denied"
+        "404":
+          description: "Resource unavailable"
+        "409":
+          description: "Conflicting or stale operation"
+  /operations/work-orders/{id}/assignees:
+    get:
+      operationId: "getWorkOrderAssignees"
+      tags: ["Work Orders"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpsWorkAssignees"
+        "400":
+          description: "Invalid input"
+        "401":
+          description: "Authentication required"
+        "403":
+          description: "Permission denied"
+        "404":
+          description: "Resource unavailable"
+        "409":
+          description: "Conflicting or stale operation"
+  /operations/work-orders/{id}/history:
+    get:
+      operationId: "getWorkOrderHistory"
+      tags: ["Work Orders"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        -
+          name: "limit"
+          in: "query"
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 100
+            default: 30
+        -
+          name: "afterRevision"
+          in: "query"
+          schema:
+            type: "integer"
+            minimum: 0
+            maximum: 2147483647
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpsWorkHistory"
+        "400":
+          description: "Invalid input"
+        "401":
+          description: "Authentication required"
+        "403":
+          description: "Permission denied"
+        "404":
+          description: "Resource unavailable"
+        "409":
+          description: "Conflicting or stale operation"
+  /operations/work-orders/{id}/actions:
+    post:
+      operationId: "applyWorkOrderAction"
+      tags: ["Work Orders"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpsWorkAction"
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpsWorkOrder"
+        "400":
+          description: "Invalid input"
+        "401":
+          description: "Authentication required"
+        "403":
+          description: "Permission denied"
+        "404":
+          description: "Resource unavailable"
+        "409":
+          description: "Conflicting or stale operation"
   /tenant/maintenance/eligible-tenancies:
     get:
       operationId: listEligibleMaintenanceTenancies
@@ -5752,6 +6144,428 @@ components:
       type: http
       scheme: bearer
   schemas:
+    OpsWorkAction:
+      oneOf:
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["action","expectedRevision","assignmentId"]
+          properties:
+            action:
+              type: "string"
+              enum: ["ASSIGN"]
+            expectedRevision:
+              type: "integer"
+              minimum: 0
+              maximum: 2147483646
+            assignmentId:
+              type: "string"
+              format: "uuid"
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["action","expectedRevision","start","end"]
+          properties:
+            action:
+              type: "string"
+              enum: ["SCHEDULE"]
+            expectedRevision:
+              type: "integer"
+              minimum: 0
+              maximum: 2147483646
+            start:
+              type: "string"
+              format: "date-time"
+            end:
+              type: "string"
+              format: "date-time"
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["action","expectedRevision"]
+          properties:
+            action:
+              type: "string"
+              enum: ["START"]
+            expectedRevision:
+              type: "integer"
+              minimum: 0
+              maximum: 2147483646
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["action","expectedRevision","evidence"]
+          properties:
+            action:
+              type: "string"
+              enum: ["SUBMIT_COMPLETION"]
+            expectedRevision:
+              type: "integer"
+              minimum: 0
+              maximum: 2147483646
+            evidence:
+              type: "string"
+              minLength: 1
+              maxLength: 1000
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["action","expectedRevision","reason"]
+          properties:
+            action:
+              type: "string"
+              enum: ["COMPLETE"]
+            expectedRevision:
+              type: "integer"
+              minimum: 0
+              maximum: 2147483646
+            reason:
+              type: "string"
+              minLength: 1
+              maxLength: 1000
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["action","expectedRevision","reason"]
+          properties:
+            action:
+              type: "string"
+              enum: ["REWORK"]
+            expectedRevision:
+              type: "integer"
+              minimum: 0
+              maximum: 2147483646
+            reason:
+              type: "string"
+              minLength: 1
+              maxLength: 1000
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["action","expectedRevision","reason"]
+          properties:
+            action:
+              type: "string"
+              enum: ["CANCEL"]
+            expectedRevision:
+              type: "integer"
+              minimum: 0
+              maximum: 2147483646
+            reason:
+              type: "string"
+              minLength: 1
+              maxLength: 1000
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["action","expectedRevision","estimateMinor"]
+          properties:
+            action:
+              type: "string"
+              enum: ["ESTIMATE"]
+            expectedRevision:
+              type: "integer"
+              minimum: 0
+              maximum: 2147483646
+            estimateMinor:
+              type: "string"
+              pattern: "^(0|[1-9][0-9]{0,14})$"
+    OpsConvertWorkOrder:
+      type: "object"
+      additionalProperties: false
+      required: ["requestId","expectedRevision","brief"]
+      properties:
+        requestId:
+          type: "string"
+          format: "uuid"
+        expectedRevision:
+          type: "integer"
+          minimum: 0
+          maximum: 2147483646
+        brief:
+          type: "string"
+          minLength: 5
+          maxLength: 1000
+    OpsWorkOrder:
+      type: "object"
+      additionalProperties: false
+      required: ["id","propertyId","unitId","buildingId","brief","status","revision","assignmentId","scheduledStart","scheduledEnd","createdAt","updatedAt","needsReassignment"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        propertyId:
+          type: "string"
+          minLength: 1
+          maxLength: 100
+        unitId:
+          type: "string"
+          minLength: 1
+          maxLength: 100
+        buildingId:
+          type: "string"
+          minLength: 1
+          maxLength: 100
+          nullable: true
+        brief:
+          type: "string"
+        status:
+          type: "string"
+          enum: ["OPEN","SCHEDULED","IN_PROGRESS","COMPLETION_SUBMITTED","COMPLETED","CANCELLED"]
+        revision:
+          type: "integer"
+        assignmentId:
+          type: "string"
+          format: "uuid"
+          nullable: true
+        scheduledStart:
+          type: "string"
+          format: "date-time"
+          nullable: true
+        scheduledEnd:
+          type: "string"
+          format: "date-time"
+          nullable: true
+        createdAt:
+          type: "string"
+          format: "date-time"
+        updatedAt:
+          type: "string"
+          format: "date-time"
+        needsReassignment:
+          type: "boolean"
+        estimateMinor:
+          type: "string"
+          pattern: "^(0|[1-9][0-9]{0,14})$"
+          nullable: true
+        allowedActions:
+          type: "array"
+          items:
+            type: "string"
+            enum: ["ASSIGN","SCHEDULE","START","SUBMIT_COMPLETION","COMPLETE","REWORK","CANCEL","ESTIMATE"]
+    OpsWorkEvent:
+      type: "object"
+      additionalProperties: false
+      required: ["revision","kind","previousStatus","status","createdAt"]
+      properties:
+        revision:
+          type: "integer"
+        kind:
+          type: "string"
+        previousStatus:
+          type: "string"
+          nullable: true
+        status:
+          type: "string"
+          enum: ["OPEN","SCHEDULED","IN_PROGRESS","COMPLETION_SUBMITTED","COMPLETED","CANCELLED"]
+        createdAt:
+          type: "string"
+          format: "date-time"
+        actorId:
+          type: "string"
+          minLength: 1
+          maxLength: 100
+        correlationId:
+          type: "string"
+        details:
+          type: "object"
+          additionalProperties: true
+    OpsWorkHistory:
+      type: "object"
+      additionalProperties: false
+      required: ["items","nextRevision"]
+      properties:
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/OpsWorkEvent"
+        nextRevision:
+          type: "integer"
+          nullable: true
+    OpsWorkList:
+      type: "object"
+      additionalProperties: false
+      required: ["items","nextCursor"]
+      properties:
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/OpsWorkOrder"
+        nextCursor:
+          type: "string"
+          format: "uuid"
+          nullable: true
+    OpsWorkAssignees:
+      type: "object"
+      additionalProperties: false
+      required: ["items"]
+      properties:
+        items:
+          type: "array"
+          items:
+            type: "object"
+            additionalProperties: false
+            required: ["id","staffRole","userId","name"]
+            properties:
+              id:
+                type: "string"
+                format: "uuid"
+              staffRole:
+                type: "string"
+                enum: ["PROPERTY_MANAGER","CARETAKER"]
+              userId:
+                type: "string"
+                minLength: 1
+                maxLength: 100
+              name:
+                type: "string"
+                nullable: true
+          maxItems: 100
+    OpsAssignmentApproval:
+      type: "object"
+      additionalProperties: false
+      required: ["userId","propertyId","staffRole","capabilities","startsAt","endsAt","evidenceReference"]
+      properties:
+        userId:
+          type: "string"
+          minLength: 1
+          maxLength: 100
+        propertyId:
+          type: "string"
+          minLength: 1
+          maxLength: 100
+        staffRole:
+          type: "string"
+          enum: ["PROPERTY_MANAGER","CARETAKER"]
+        capabilities:
+          type: "array"
+          items:
+            type: "string"
+            enum: ["READ","ASSIGN","SCHEDULE","EXECUTE","VERIFY","CANCEL","ESTIMATE"]
+          minItems: 1
+          maxItems: 7
+          uniqueItems: true
+        startsAt:
+          type: "string"
+          format: "date-time"
+        endsAt:
+          type: "string"
+          format: "date-time"
+        evidenceReference:
+          type: "string"
+          minLength: 1
+          maxLength: 1000
+        supersedesId:
+          type: "string"
+          format: "uuid"
+    OpsAssignment:
+      type: "object"
+      additionalProperties: false
+      required: ["id","userId","propertyId","identityRevision","staffRole","capabilities","startsAt","endsAt","approvedAt","approvedById","evidenceReference","revokedAt","supersedesId"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        userId:
+          type: "string"
+          minLength: 1
+          maxLength: 100
+        propertyId:
+          type: "string"
+          minLength: 1
+          maxLength: 100
+        identityRevision:
+          type: "integer"
+        staffRole:
+          type: "string"
+          enum: ["PROPERTY_MANAGER","CARETAKER"]
+        capabilities:
+          type: "array"
+          items:
+            type: "string"
+            enum: ["READ","ASSIGN","SCHEDULE","EXECUTE","VERIFY","CANCEL","ESTIMATE"]
+        startsAt:
+          type: "string"
+          format: "date-time"
+        endsAt:
+          type: "string"
+          format: "date-time"
+        approvedAt:
+          type: "string"
+          format: "date-time"
+        approvedById:
+          type: "string"
+          minLength: 1
+          maxLength: 100
+        evidenceReference:
+          type: "string"
+        revokedAt:
+          type: "string"
+          format: "date-time"
+          nullable: true
+        supersedesId:
+          type: "string"
+          format: "uuid"
+          nullable: true
+    OpsAssignmentList:
+      type: "object"
+      additionalProperties: false
+      required: ["items","nextCursor"]
+      properties:
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/OpsAssignment"
+        nextCursor:
+          type: "string"
+          format: "uuid"
+          nullable: true
+    OpsAssignmentHistory:
+      type: "object"
+      additionalProperties: false
+      required: ["items","nextCursor"]
+      properties:
+        items:
+          type: "array"
+          items:
+            type: "object"
+            additionalProperties: false
+            required: ["id","assignmentId","actorId","kind","reason","correlationId","createdAt"]
+            properties:
+              id:
+                type: "string"
+                format: "uuid"
+              assignmentId:
+                type: "string"
+                format: "uuid"
+              actorId:
+                type: "string"
+                minLength: 1
+                maxLength: 100
+              kind:
+                type: "string"
+                enum: ["APPROVED","SUPERSEDED","REVOKED"]
+              reason:
+                type: "string"
+                nullable: true
+              correlationId:
+                type: "string"
+              createdAt:
+                type: "string"
+                format: "date-time"
+        nextCursor:
+          type: "string"
+          format: "uuid"
+          nullable: true
+    OpsAssignmentRevocation:
+      type: "object"
+      additionalProperties: false
+      required: ["reason"]
+      properties:
+        reason:
+          type: "string"
+          minLength: 1
+          maxLength: 1000
     MaintenanceState:
       type: string
       enum: [SUBMITTED, UNDER_REVIEW, APPROVED, REJECTED, CANCELLED, READY_FOR_WORK_ORDER]
