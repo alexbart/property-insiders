@@ -39,7 +39,7 @@ const assignmentInput = z
     capabilities: z
       .array(cap)
       .min(1)
-      .max(9)
+      .max(14)
       .refine((items) => new Set(items).size === items.length),
     startsAt: instant,
     endsAt: instant,
@@ -62,7 +62,7 @@ const assignmentInput = z
       });
     if (
       input.staffRole === 'CARETAKER' &&
-      input.capabilities.some((item) => !['READ', 'EXECUTE'].includes(item))
+      input.capabilities.some((item) => !['READ', 'EXECUTE', 'INSPECTION_READ', 'INSPECTION_EXECUTE'].includes(item))
     )
       ctx.addIssue({
         code: 'custom',
@@ -134,6 +134,11 @@ export function effective(
   };
 }
 const caps = {
+  INSPECTION_READ: Permission.INSPECTION_READ,
+  INSPECTION_SCHEDULE: Permission.INSPECTION_SCHEDULE,
+  INSPECTION_EXECUTE: Permission.INSPECTION_EXECUTE,
+  INSPECTION_REVIEW: Permission.INSPECTION_REVIEW,
+  INSPECTION_REFER: Permission.INSPECTION_REFER,
   VENDOR_READ: Permission.VENDOR_READ,
   VENDOR_MANAGE: Permission.VENDOR_MANAGE,
   READ: Permission.WORK_ORDER_READ,
@@ -806,6 +811,7 @@ orders.post(
           );
         return { row: prior, created: false };
       }
+      if (!source.unitId) throw new ConflictError('Select a unit through a supported work-order workflow before conversion');
       await tx.$queryRaw`SELECT id FROM units WHERE id = ${source.unitId} FOR SHARE`;
       const unit = await tx.unit.findUnique({
         where: { id: source.unitId },

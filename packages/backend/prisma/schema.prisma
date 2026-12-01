@@ -120,6 +120,11 @@ model AuditLog {
 }
 
 model User {
+  inspectionTemplates InspectionTemplateVersion[]
+  inspectionFindings InspectionFindingRevision[]
+  inspectionEvents InspectionEvent[]
+  inspectionReferrals InspectionMaintenanceReferral[]
+  submittedInspections Inspection[] @relation("InspectionSubmitter")
   vendorEvents VendorEvent[]
   vendorEngagementEvents VendorEngagementEvent[]
   operationsAssignments PropertyManagementAssignment[] @relation("WorkAssignmentSubject")
@@ -280,6 +285,7 @@ model Landlord {
 }
 
 model Property {
+  inspections Inspection[]
   vendorApprovals VendorPropertyApproval[]
   operationsAssignments PropertyManagementAssignment[]
   workOrders WorkOrder[]
@@ -382,6 +388,7 @@ model PropertyMedia {
 }
 
 model Building {
+  inspections Inspection[]
   workOrders WorkOrder[]
   maintenanceRequests MaintenanceRequest[]
   id          String   @id @default(cuid())
@@ -513,6 +520,7 @@ model TenantReferenceCounter {
 }
 
 model Unit {
+  inspections Inspection[]
   workOrders WorkOrder[]
   maintenanceRequests MaintenanceRequest[]
   leases          Lease[]
@@ -1323,16 +1331,18 @@ enum MaintenancePriority {
 
 model MaintenanceRequest {
   workOrder WorkOrder?
+  origin MaintenanceOrigin @default(TENANT)
+  inspectionReferral InspectionMaintenanceReferral?
   id String @id @default(uuid())
-  tenantId String
-  leaseId String
-  unitId String
+  tenantId String?
+  leaseId String?
+  unitId String?
   propertyId String
   buildingId String?
   submitterId String
-  bindingRevision Int
-  identityRevision Int
-  episode Json
+  bindingRevision Int?
+  identityRevision Int?
+  episode Json?
   submissionKey String
   fingerprint String
   title String
@@ -1343,9 +1353,9 @@ model MaintenanceRequest {
   revision Int @default(0)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  lease Lease @relation(fields: [leaseId], references: [id], onDelete: Restrict)
-  unit Unit @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  lease Lease? @relation(fields: [leaseId], references: [id], onDelete: Restrict)
+  unit Unit? @relation(fields: [unitId], references: [id], onDelete: Restrict)
   property Property @relation(fields: [propertyId], references: [id], onDelete: Restrict)
   building Building? @relation(fields: [buildingId], references: [id], onDelete: Restrict)
   submitter User @relation(fields: [submitterId], references: [id], onDelete: Restrict)
@@ -1376,6 +1386,11 @@ model MaintenanceRequestEvent {
 }
 
 enum WorkCapability {
+  INSPECTION_READ
+  INSPECTION_SCHEDULE
+  INSPECTION_EXECUTE
+  INSPECTION_REVIEW
+  INSPECTION_REFER
   VENDOR_READ
   VENDOR_MANAGE
   READ
@@ -1399,6 +1414,7 @@ enum WorkOrderStatus {
   CANCELLED
 }
 model PropertyManagementAssignment {
+  inspections Inspection[]
   id String @id @default(uuid())
   userId String
   propertyId String
@@ -1583,4 +1599,102 @@ model VendorEngagementEvent {
   actor User @relation(fields:[actorId],references:[id],onDelete:Restrict)
   @@id([engagementId,revision])
   @@map("vendor_engagement_events")
+}
+
+enum MaintenanceOrigin {
+  TENANT
+  INSPECTION
+}
+enum InspectionStatus {
+  SCHEDULED
+  IN_PROGRESS
+  SUBMITTED
+  FINALISED
+  CANCELLED
+}
+model InspectionTemplateVersion {
+  id String @id @default(uuid())
+  templateKey String
+  version Int
+  title String
+  items Json
+  publisherId String
+  publishedAt DateTime @default(now()) @db.Timestamptz(3)
+  publisher User @relation(fields:[publisherId],references:[id],onDelete:Restrict)
+  inspections Inspection[]
+  @@unique([templateKey,version])
+  @@map("inspection_template_versions")
+}
+model Inspection {
+  id String @id @default(uuid())
+  templateVersionId String
+  propertyId String
+  buildingId String?
+  unitId String?
+  assignmentId String
+  replacesId String? @unique
+  startsAt DateTime @db.Timestamptz(3)
+  endsAt DateTime @db.Timestamptz(3)
+  status InspectionStatus @default(SCHEDULED)
+  revision Int @default(0)
+  submitterId String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  template InspectionTemplateVersion @relation(fields:[templateVersionId],references:[id],onDelete:Restrict)
+  property Property @relation(fields:[propertyId],references:[id],onDelete:Restrict)
+  building Building? @relation(fields:[buildingId],references:[id],onDelete:Restrict)
+  unit Unit? @relation(fields:[unitId],references:[id],onDelete:Restrict)
+  assignment PropertyManagementAssignment @relation(fields:[assignmentId],references:[id],onDelete:Restrict)
+  submitter User? @relation("InspectionSubmitter",fields:[submitterId],references:[id],onDelete:Restrict)
+  replaces Inspection? @relation("InspectionReplacement",fields:[replacesId],references:[id],onDelete:Restrict)
+  replacement Inspection? @relation("InspectionReplacement")
+  findings InspectionFindingRevision[]
+  events InspectionEvent[]
+  @@index([propertyId,createdAt,id])
+  @@index([assignmentId,createdAt,id])
+  @@map("inspections")
+}
+model InspectionFindingRevision {
+  id String @id @default(uuid())
+  inspectionId String
+  itemKey String
+  revision Int
+  condition String
+  severity String?
+  summary String
+  evidenceReference String?
+  actorId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  inspection Inspection @relation(fields:[inspectionId],references:[id],onDelete:Restrict)
+  actor User @relation(fields:[actorId],references:[id],onDelete:Restrict)
+  referral InspectionMaintenanceReferral?
+  @@unique([inspectionId,revision])
+  @@index([inspectionId,itemKey,revision])
+  @@map("inspection_finding_revisions")
+}
+model InspectionEvent {
+  inspectionId String
+  revision Int
+  actorId String
+  kind String
+  previousStatus InspectionStatus?
+  status InspectionStatus
+  details Json
+  correlationId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  inspection Inspection @relation(fields:[inspectionId],references:[id],onDelete:Restrict)
+  actor User @relation(fields:[actorId],references:[id],onDelete:Restrict)
+  @@id([inspectionId,revision])
+  @@map("inspection_events")
+}
+model InspectionMaintenanceReferral {
+  id String @id @default(uuid())
+  findingId String @unique
+  requestId String @unique
+  actorId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  finding InspectionFindingRevision @relation(fields:[findingId],references:[id],onDelete:Restrict)
+  request MaintenanceRequest @relation(fields:[requestId],references:[id],onDelete:Restrict)
+  actor User @relation(fields:[actorId],references:[id],onDelete:Restrict)
+  @@map("inspection_maintenance_referrals")
 }
