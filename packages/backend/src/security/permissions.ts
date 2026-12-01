@@ -149,6 +149,9 @@ export enum Permission {
   AUDIT_LIST = 'audit:list',
 
   // System
+  MAINTENANCE_READ = 'maintenance:read',
+  MAINTENANCE_TRIAGE = 'maintenance:triage',
+  MAINTENANCE_OWN = 'maintenance:own',
   SYSTEM_ADMIN = 'system:admin',
 }
 
@@ -164,6 +167,8 @@ export enum RoleName {
 
 export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
   [RoleName.ADMIN]: [
+    Permission.MAINTENANCE_READ,
+    Permission.MAINTENANCE_TRIAGE,
     Permission.FORMER_OWNER_VERIFY_RECIPIENT,
     Permission.FORMER_OWNER_PREPARE,
     Permission.FORMER_OWNER_APPROVE,
@@ -345,6 +350,7 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     Permission.AUTH_ME,
   ],
   [RoleName.TENANT]: [
+    Permission.MAINTENANCE_OWN,
     Permission.RECEIPT_READ,
     Permission.FINANCIAL_LEDGER_READ,
     Permission.FINANCIAL_SUMMARY_READ,

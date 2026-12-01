@@ -40,6 +40,7 @@ interface NavigationItem {
   href: string;
   icon: LucideIcon;
   permission?: string;
+  role?: string;
 }
 
 const navigationSections: NavigationSection[] = [
@@ -57,7 +58,8 @@ const navigationSections: NavigationSection[] = [
       { name: 'Tenants', href: '/tenants', icon: User, permission: 'tenant:read' },
       { name: 'Leases', href: '/leases', icon: FileText, permission: 'lease:read' },
       { name: 'Finance', href: '/finance', icon: DollarSign, permission: 'finance:read' },
-      { name: 'Maintenance', href: '/maintenance', icon: Wrench, permission: 'maintenance:read' },
+      { name: 'Maintenance', href: '/maintenance', icon: Wrench, permission: 'maintenance:read', role: 'ADMIN' },
+      { name: 'My Maintenance', href: '/my-maintenance', icon: Wrench, permission: 'maintenance:own', role: 'TENANT' },
       { name: 'Vacancies & Viewings', href: '/vacancies', icon: Eye, permission: 'vacancy:read' },
       { name: 'Property Listings', href: '/listings', icon: Home, permission: 'listing:read' },
     ],
@@ -75,11 +77,11 @@ const navigationSections: NavigationSection[] = [
 
 export function Sidebar({ isOpen, onClose, onToggleCollapse, collapsed = false }: SidebarProps): JSX.Element {
   const location = useLocation();
-  const { user, hasPermission, logout, loading } = useAuth();
+  const { user, hasPermission, hasRole, logout, loading } = useAuth();
 
   const filteredSections = navigationSections.map(section => ({
     ...section,
-    items: section.items.filter(item => !item.permission || hasPermission(item.permission)),
+    items: section.items.filter(item => (!item.permission || hasPermission(item.permission)) && (!item.role || hasRole(item.role))),
   })).filter(section => section.items.length > 0);
 
   return (

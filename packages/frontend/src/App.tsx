@@ -1,3 +1,4 @@
+import { MaintenancePage } from '@/features/maintenance/MaintenancePage';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from '@/features/auth/AuthContext';
 import { ProtectedRoute, PublicOnlyRoute, PermissionRoute } from '@/components/auth/ProtectedRoute';
@@ -19,7 +20,7 @@ import { ComingSoonPage } from '@/pages/ComingSoonPage';
 import { LeasesPage } from '@/features/leases/LeasesPage';
 import { LeaseDetailPage } from '@/features/leases/LeaseDetailPage';
 import { LeaseCreatePage, LeaseEditPage, LeaseRenewalPage } from '@/features/leases/LeaseForm';
-import { Wrench, Eye, Home, ClipboardList, Settings } from 'lucide-react';
+import { Eye, Home, ClipboardList, Settings } from 'lucide-react';
 import { FinancialLedgerPage } from '@/features/finance/FinancialLedgerPage';
 import { ReceiptsPage } from '@/features/finance/ReceiptsPage';
 import { FinancialEvidencePage } from '@/features/finance/FinancialEvidencePage';
@@ -210,16 +211,12 @@ export function App(): JSX.Element {
               <Route path="/finance/billing/runs/:id" element={<BillingRunDetailPage />} />
             </Route>
 
-            {/* Maintenance - requires maintenance:read */}
-            <Route element={<PermissionRoute permission="maintenance:read" />}>
-              <Route path="/maintenance" element={<ComingSoonPage
-                title="Maintenance"
-                description="Maintenance requests and work orders. Submit, track, and manage maintenance tasks across properties."
-                icon={<Wrench className="w-8 h-8" />}
-                permission="maintenance:read"
-              />} />
+            <Route element={<PermissionRoute permission="maintenance:read" role="ADMIN" />}>
+              <Route path="/maintenance" element={<MaintenancePage key="staff-maintenance" staff />} />
             </Route>
-
+            <Route element={<PermissionRoute permission="maintenance:own" role="TENANT" />}>
+              <Route path="/my-maintenance" element={<MaintenancePage key="tenant-maintenance" />} />
+            </Route>
             {/* Vacancies & Viewings - requires vacancy:read */}
             <Route element={<PermissionRoute permission="vacancy:read" />}>
               <Route path="/vacancies" element={<ComingSoonPage
