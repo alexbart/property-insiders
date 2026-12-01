@@ -21,6 +21,350 @@ tags:
   - name: Finance
     description: Permission-scoped rental receivables and ledger entries
 paths:
+  /admin/inspection-templates:
+    post:
+      operationId: "publishInspectionTemplate"
+      tags: ["Inspections"]
+      security:
+        -
+          bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"#/components/schemas/OpsInspectionTemplateInput"}
+      responses:
+        "201":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/OpsInspectionTemplate"}
+        "400": {"description":"Invalid input"}
+        "401": {"description":"Authentication required"}
+        "403": {"description":"Permission denied"}
+        "404": {"description":"Resource unavailable"}
+        "409": {"description":"Stale revision or conflicting operation"}
+  /operations/inspections/templates:
+    get:
+      operationId: "listInspectionTemplates"
+      tags: ["Inspections"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "limit"
+          in: "query"
+          required: false
+          schema: {"type":"integer","minimum":1,"maximum":100,"default":30}
+        -
+          name: "cursor"
+          in: "query"
+          required: false
+          schema: {"type":"string","format":"uuid"}
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/OpsInspectionTemplates"}
+        "400": {"description":"Invalid input"}
+        "401": {"description":"Authentication required"}
+        "403": {"description":"Permission denied"}
+        "404": {"description":"Resource unavailable"}
+        "409": {"description":"Stale revision or conflicting operation"}
+  /operations/inspections:
+    get:
+      operationId: "listInspections"
+      tags: ["Inspections"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "limit"
+          in: "query"
+          required: false
+          schema: {"type":"integer","minimum":1,"maximum":100,"default":30}
+        -
+          name: "cursor"
+          in: "query"
+          required: false
+          schema: {"type":"string","format":"uuid"}
+        -
+          name: "propertyId"
+          in: "query"
+          required: false
+          schema: {"type":"string","minLength":1,"maxLength":100}
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/OpsInspectionList"}
+        "400": {"description":"Invalid input"}
+        "401": {"description":"Authentication required"}
+        "403": {"description":"Permission denied"}
+        "404": {"description":"Resource unavailable"}
+        "409": {"description":"Stale revision or conflicting operation"}
+    post:
+      operationId: "scheduleInspection"
+      tags: ["Inspections"]
+      security:
+        -
+          bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"#/components/schemas/OpsInspectionBooking"}
+      responses:
+        "201":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/OpsInspectionCard"}
+        "400": {"description":"Invalid input"}
+        "401": {"description":"Authentication required"}
+        "403": {"description":"Permission denied"}
+        "404": {"description":"Resource unavailable"}
+        "409": {"description":"Stale revision or conflicting operation"}
+  /operations/inspections/eligible-inspectors:
+    get:
+      operationId: listEligibleInspectors
+      tags: [Inspections]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: propertyId
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 100 }
+        - name: startsAt
+          in: query
+          required: true
+          schema: { type: string, format: date-time }
+        - name: endsAt
+          in: query
+          required: true
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Up to 50 eligible inspector assignments
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 50
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, name, staffRole]
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string, nullable: true }
+                        staffRole: { type: string, enum: [PROPERTY_MANAGER, CARETAKER] }
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '404':
+          description: Resource unavailable
+        '409':
+          description: Invalid schedule
+  /operations/inspections/{id}:
+    get:
+      operationId: "getInspection"
+      tags: ["Inspections"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema: {"type":"string","format":"uuid"}
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/OpsInspectionDetail"}
+        "400": {"description":"Invalid input"}
+        "401": {"description":"Authentication required"}
+        "403": {"description":"Permission denied"}
+        "404": {"description":"Resource unavailable"}
+        "409": {"description":"Stale revision or conflicting operation"}
+  /operations/inspections/{id}/history:
+    get:
+      operationId: "getInspectionHistory"
+      tags: ["Inspections"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema: {"type":"string","format":"uuid"}
+        -
+          name: "limit"
+          in: "query"
+          required: false
+          schema: {"type":"integer","minimum":1,"maximum":100,"default":30}
+        -
+          name: "afterRevision"
+          in: "query"
+          required: false
+          schema: {"type":"integer","minimum":0,"maximum":2147483647}
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/OpsInspectionHistory"}
+        "400": {"description":"Invalid input"}
+        "401": {"description":"Authentication required"}
+        "403": {"description":"Permission denied"}
+        "404": {"description":"Resource unavailable"}
+        "409": {"description":"Stale revision or conflicting operation"}
+  /operations/inspections/{id}/findings:
+    get:
+      operationId: "getInspectionFindings"
+      tags: ["Inspections"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema: {"type":"string","format":"uuid"}
+        -
+          name: "limit"
+          in: "query"
+          required: false
+          schema: {"type":"integer","minimum":1,"maximum":100,"default":30}
+        -
+          name: "afterRevision"
+          in: "query"
+          required: false
+          schema: {"type":"integer","minimum":0,"maximum":2147483647}
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/OpsInspectionFindings"}
+        "400": {"description":"Invalid input"}
+        "401": {"description":"Authentication required"}
+        "403": {"description":"Permission denied"}
+        "404": {"description":"Resource unavailable"}
+        "409": {"description":"Stale revision or conflicting operation"}
+  /operations/inspections/{id}/findings/{itemKey}:
+    post:
+      operationId: "recordInspectionFinding"
+      tags: ["Inspections"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema: {"type":"string","format":"uuid"}
+        -
+          name: "itemKey"
+          in: "path"
+          required: true
+          schema: {"type":"string","pattern":"^[a-zA-Z0-9_-]{1,64}$"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"#/components/schemas/OpsInspectionFindingInput"}
+      responses:
+        "201":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/OpsInspectionFindingSaved"}
+        "400": {"description":"Invalid input"}
+        "401": {"description":"Authentication required"}
+        "403": {"description":"Permission denied"}
+        "404": {"description":"Resource unavailable"}
+        "409": {"description":"Stale revision or conflicting operation"}
+  /operations/inspections/{id}/actions:
+    post:
+      operationId: "applyInspectionAction"
+      tags: ["Inspections"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema: {"type":"string","format":"uuid"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"#/components/schemas/OpsInspectionAction"}
+      responses:
+        "200":
+          description: "Successful response"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/OpsInspectionCard"}
+        "400": {"description":"Invalid input"}
+        "401": {"description":"Authentication required"}
+        "403": {"description":"Permission denied"}
+        "404": {"description":"Resource unavailable"}
+        "409": {"description":"Stale revision or conflicting operation"}
+  /operations/inspections/{id}/referrals:
+    post:
+      operationId: "referInspectionFinding"
+      tags: ["Inspections"]
+      security:
+        -
+          bearerAuth: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema: {"type":"string","format":"uuid"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"#/components/schemas/OpsInspectionReferral"}
+      responses:
+        "200":
+          description: "Identical retry"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/OpsInspectionReferralSaved"}
+        "201":
+          description: "Referral and request created"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/OpsInspectionReferralSaved"}
+        "400": {"description":"Invalid input"}
+        "401": {"description":"Authentication required"}
+        "403": {"description":"Permission denied"}
+        "404": {"description":"Resource unavailable"}
+        "409": {"description":"Stale revision or conflicting operation"}
   /admin/vendors:
     get:
       operationId: "listVendors"
@@ -6591,6 +6935,319 @@ components:
       type: http
       scheme: bearer
   schemas:
+    OpsInspectionTemplateInput:
+      type: "object"
+      additionalProperties: false
+      required: ["templateKey","version","title","items"]
+      properties:
+        templateKey: {"type":"string","pattern":"^[a-zA-Z0-9_-]{1,64}$"}
+        version: {"type":"integer","minimum":1,"maximum":2147483647}
+        title: {"type":"string","minLength":2,"maxLength":150}
+        items:
+          type: "array"
+          items:
+            type: "object"
+            additionalProperties: false
+            required: ["key","label","required"]
+            properties:
+              key: {"type":"string","pattern":"^[a-zA-Z0-9_-]{1,64}$"}
+              label: {"type":"string","minLength":1,"maxLength":200}
+              required: {"type":"boolean"}
+          minItems: 1
+          maxItems: 50
+    OpsInspectionTemplate:
+      type: "object"
+      additionalProperties: false
+      required: ["id","templateKey","version","title","items","publishedAt"]
+      properties:
+        id: {"type":"string","format":"uuid"}
+        templateKey: {"type":"string","pattern":"^[a-zA-Z0-9_-]{1,64}$"}
+        version: {"type":"integer","minimum":1,"maximum":2147483647}
+        title: {"type":"string","minLength":2,"maxLength":150}
+        items:
+          type: "array"
+          items:
+            type: "object"
+            additionalProperties: false
+            required: ["key","label","required"]
+            properties:
+              key: {"type":"string","pattern":"^[a-zA-Z0-9_-]{1,64}$"}
+              label: {"type":"string","minLength":1,"maxLength":200}
+              required: {"type":"boolean"}
+          minItems: 1
+          maxItems: 50
+        publishedAt: {"type":"string","format":"date-time"}
+        publisherId: {"type":"string","minLength":1,"maxLength":100}
+    OpsInspectionTemplates:
+      type: "object"
+      additionalProperties: false
+      required: ["items","nextCursor"]
+      properties:
+        items:
+          type: "array"
+          items: {"$ref":"#/components/schemas/OpsInspectionTemplate"}
+        nextCursor: {"type":"string","format":"uuid","nullable":true}
+    OpsInspectionBooking:
+      type: "object"
+      additionalProperties: false
+      required: ["propertyId","target","templateVersionId","assignmentId","startsAt","endsAt"]
+      properties:
+        propertyId: {"type":"string","minLength":1,"maxLength":100}
+        target:
+          type: "object"
+          additionalProperties: false
+          required: ["type","id"]
+          properties:
+            type:
+              type: "string"
+              enum: ["PROPERTY","BUILDING","UNIT"]
+            id: {"type":"string","minLength":1,"maxLength":100}
+        templateVersionId: {"type":"string","format":"uuid"}
+        assignmentId: {"type":"string","format":"uuid"}
+        replacesId: {"type":"string","format":"uuid"}
+        startsAt: {"type":"string","format":"date-time"}
+        endsAt: {"type":"string","format":"date-time"}
+    OpsInspectionCard:
+      type: "object"
+      additionalProperties: false
+      required: ["id","propertyId","unitId","buildingId","assignmentId","templateVersionId","replacesId","startsAt","endsAt","status","revision","createdAt","updatedAt","template"]
+      properties:
+        id: {"type":"string","format":"uuid"}
+        propertyId: {"type":"string","minLength":1,"maxLength":100}
+        unitId: {"type":"string","minLength":1,"maxLength":100,"nullable":true}
+        buildingId: {"type":"string","minLength":1,"maxLength":100,"nullable":true}
+        assignmentId: {"type":"string","format":"uuid"}
+        templateVersionId: {"type":"string","format":"uuid"}
+        replacesId: {"type":"string","format":"uuid","nullable":true}
+        startsAt: {"type":"string","format":"date-time"}
+        endsAt: {"type":"string","format":"date-time"}
+        status:
+          type: "string"
+          enum: ["SCHEDULED","IN_PROGRESS","SUBMITTED","FINALISED","CANCELLED"]
+        revision: {"type":"integer"}
+        createdAt: {"type":"string","format":"date-time"}
+        updatedAt: {"type":"string","format":"date-time"}
+        template:
+          type: "object"
+          additionalProperties: false
+          required: ["title","templateKey","version"]
+          properties:
+            title: {"type":"string","minLength":2,"maxLength":150}
+            templateKey: {"type":"string","pattern":"^[a-zA-Z0-9_-]{1,64}$"}
+            version: {"type":"integer","minimum":1,"maximum":2147483647}
+    OpsInspectionList:
+      type: "object"
+      additionalProperties: false
+      required: ["items","nextCursor"]
+      properties:
+        items:
+          type: "array"
+          items: {"$ref":"#/components/schemas/OpsInspectionCard"}
+        nextCursor: {"type":"string","format":"uuid","nullable":true}
+    OpsInspectionDetail:
+      type: "object"
+      additionalProperties: false
+      required: ["id","propertyId","unitId","buildingId","assignmentId","templateVersionId","replacesId","startsAt","endsAt","status","revision","createdAt","updatedAt","template","allowedActions","findings"]
+      properties:
+        id: {"type":"string","format":"uuid"}
+        propertyId: {"type":"string","minLength":1,"maxLength":100}
+        unitId: {"type":"string","minLength":1,"maxLength":100,"nullable":true}
+        buildingId: {"type":"string","minLength":1,"maxLength":100,"nullable":true}
+        assignmentId: {"type":"string","format":"uuid"}
+        templateVersionId: {"type":"string","format":"uuid"}
+        replacesId: {"type":"string","format":"uuid","nullable":true}
+        startsAt: {"type":"string","format":"date-time"}
+        endsAt: {"type":"string","format":"date-time"}
+        status:
+          type: "string"
+          enum: ["SCHEDULED","IN_PROGRESS","SUBMITTED","FINALISED","CANCELLED"]
+        revision: {"type":"integer"}
+        createdAt: {"type":"string","format":"date-time"}
+        updatedAt: {"type":"string","format":"date-time"}
+        template:
+          type: "object"
+          additionalProperties: false
+          required: ["title","templateKey","version","items"]
+          properties:
+            title: {"type":"string","minLength":2,"maxLength":150}
+            templateKey: {"type":"string","pattern":"^[a-zA-Z0-9_-]{1,64}$"}
+            version: {"type":"integer","minimum":1,"maximum":2147483647}
+            items:
+              type: "array"
+              items:
+                type: "object"
+                additionalProperties: false
+                required: ["key","label","required"]
+                properties:
+                  key: {"type":"string","pattern":"^[a-zA-Z0-9_-]{1,64}$"}
+                  label: {"type":"string","minLength":1,"maxLength":200}
+                  required: {"type":"boolean"}
+              minItems: 1
+              maxItems: 50
+        allowedActions:
+          type: "array"
+          items:
+            type: "string"
+            enum: ["RESCHEDULE","START","FINDING","SUBMIT","REWORK","FINALISE","CANCEL","REFER"]
+        findings:
+          type: "array"
+          items: {"$ref":"#/components/schemas/OpsInspectionFinding"}
+    OpsInspectionAction:
+      oneOf:
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["action","expectedRevision","assignmentId","startsAt","endsAt"]
+          properties:
+            action:
+              type: "string"
+              enum: ["RESCHEDULE"]
+            expectedRevision: {"type":"integer","minimum":0,"maximum":2147483646}
+            assignmentId: {"type":"string","format":"uuid"}
+            startsAt: {"type":"string","format":"date-time"}
+            endsAt: {"type":"string","format":"date-time"}
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["action","expectedRevision"]
+          properties:
+            action:
+              type: "string"
+              enum: ["START"]
+            expectedRevision: {"type":"integer","minimum":0,"maximum":2147483646}
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["action","expectedRevision"]
+          properties:
+            action:
+              type: "string"
+              enum: ["SUBMIT"]
+            expectedRevision: {"type":"integer","minimum":0,"maximum":2147483646}
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["action","expectedRevision","reason"]
+          properties:
+            action:
+              type: "string"
+              enum: ["REWORK"]
+            expectedRevision: {"type":"integer","minimum":0,"maximum":2147483646}
+            reason: {"type":"string","minLength":1,"maxLength":1000}
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["action","expectedRevision"]
+          properties:
+            action:
+              type: "string"
+              enum: ["FINALISE"]
+            expectedRevision: {"type":"integer","minimum":0,"maximum":2147483646}
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["action","expectedRevision","reason"]
+          properties:
+            action:
+              type: "string"
+              enum: ["CANCEL"]
+            expectedRevision: {"type":"integer","minimum":0,"maximum":2147483646}
+            reason: {"type":"string","minLength":1,"maxLength":1000}
+    OpsInspectionFindingInput:
+      type: "object"
+      additionalProperties: false
+      required: ["expectedRevision","finding"]
+      properties:
+        expectedRevision: {"type":"integer","minimum":0,"maximum":2147483646}
+        finding:
+          type: "object"
+          additionalProperties: false
+          required: ["condition"]
+          properties:
+            condition:
+              type: "string"
+              enum: ["SATISFACTORY","DEFECT","NOT_APPLICABLE"]
+            severity:
+              type: "string"
+              enum: ["LOW","MEDIUM","HIGH","URGENT"]
+            summary: {"type":"string","maxLength":1000}
+            evidenceReference: {"type":"string","pattern":"^[a-zA-Z0-9][a-zA-Z0-9_:/.-]{0,199}$"}
+    OpsInspectionFinding:
+      type: "object"
+      additionalProperties: false
+      required: ["id","itemKey","revision","condition","severity","summary","createdAt"]
+      properties:
+        id: {"type":"string","format":"uuid"}
+        itemKey: {"type":"string","pattern":"^[a-zA-Z0-9_-]{1,64}$"}
+        revision: {"type":"integer"}
+        condition:
+          type: "string"
+          enum: ["SATISFACTORY","DEFECT","NOT_APPLICABLE"]
+        severity:
+          type: "string"
+          enum: ["LOW","MEDIUM","HIGH","URGENT"]
+          nullable: true
+        summary: {"type":"string","maxLength":1000}
+        createdAt: {"type":"string","format":"date-time"}
+        actorId: {"type":"string","minLength":1,"maxLength":100}
+        evidenceReference: {"type":"string","nullable":true}
+    OpsInspectionFindingSaved:
+      type: "object"
+      additionalProperties: false
+      required: ["finding","inspectionRevision"]
+      properties:
+        finding: {"$ref":"#/components/schemas/OpsInspectionFinding"}
+        inspectionRevision: {"type":"integer"}
+    OpsInspectionFindings:
+      type: "object"
+      additionalProperties: false
+      required: ["items","nextRevision"]
+      properties:
+        items:
+          type: "array"
+          items: {"$ref":"#/components/schemas/OpsInspectionFinding"}
+        nextRevision: {"type":"integer","nullable":true}
+    OpsInspectionEvent:
+      type: "object"
+      additionalProperties: false
+      required: ["revision","kind","previousStatus","status","createdAt"]
+      properties:
+        revision: {"type":"integer"}
+        kind: {"type":"string"}
+        previousStatus: {"type":"string","nullable":true}
+        status:
+          type: "string"
+          enum: ["SCHEDULED","IN_PROGRESS","SUBMITTED","FINALISED","CANCELLED"]
+        createdAt: {"type":"string","format":"date-time"}
+        actorId: {"type":"string","minLength":1,"maxLength":100}
+        correlationId: {"type":"string"}
+        details: {"type":"object","additionalProperties":true}
+    OpsInspectionHistory:
+      type: "object"
+      additionalProperties: false
+      required: ["items","nextRevision"]
+      properties:
+        items:
+          type: "array"
+          items: {"$ref":"#/components/schemas/OpsInspectionEvent"}
+        nextRevision: {"type":"integer","nullable":true}
+    OpsInspectionReferral:
+      type: "object"
+      additionalProperties: false
+      required: ["expectedRevision","findingId","title","description","category"]
+      properties:
+        expectedRevision: {"type":"integer","minimum":0,"maximum":2147483646}
+        findingId: {"type":"string","format":"uuid"}
+        title: {"type":"string","minLength":3,"maxLength":150}
+        description: {"type":"string","minLength":5,"maxLength":4000}
+        category: {"$ref":"#/components/schemas/MaintenanceCategory"}
+    OpsInspectionReferralSaved:
+      type: "object"
+      additionalProperties: false
+      required: ["referralId","requestId"]
+      properties:
+        referralId: {"type":"string","format":"uuid"}
+        requestId: {"type":"string","format":"uuid"}
     OpsVendorProfile:
       type: "object"
       additionalProperties: false
@@ -7271,9 +7928,9 @@ components:
           type: "array"
           items:
             type: "string"
-            enum: ["READ","ASSIGN","SCHEDULE","EXECUTE","VERIFY","CANCEL","ESTIMATE","VENDOR_READ","VENDOR_MANAGE"]
+            enum: ["READ","ASSIGN","SCHEDULE","EXECUTE","VERIFY","CANCEL","ESTIMATE","VENDOR_READ","VENDOR_MANAGE","INSPECTION_READ","INSPECTION_SCHEDULE","INSPECTION_EXECUTE","INSPECTION_REVIEW","INSPECTION_REFER"]
           minItems: 1
-          maxItems: 9
+          maxItems: 14
           uniqueItems: true
         startsAt:
           type: "string"
@@ -7313,7 +7970,7 @@ components:
           type: "array"
           items:
             type: "string"
-            enum: ["READ","ASSIGN","SCHEDULE","EXECUTE","VERIFY","CANCEL","ESTIMATE","VENDOR_READ","VENDOR_MANAGE"]
+            enum: ["READ","ASSIGN","SCHEDULE","EXECUTE","VERIFY","CANCEL","ESTIMATE","VENDOR_READ","VENDOR_MANAGE","INSPECTION_READ","INSPECTION_SCHEDULE","INSPECTION_EXECUTE","INSPECTION_REVIEW","INSPECTION_REFER"]
         startsAt:
           type: "string"
           format: "date-time"
@@ -7440,12 +8097,13 @@ components:
     MaintenanceItem:
       type: object
       additionalProperties: false
-      required: [id, leaseId, propertyId, unitId, buildingId, title, description, category, priority, status, revision, createdAt, updatedAt]
+      required: [id, origin, leaseId, propertyId, unitId, buildingId, title, description, category, priority, status, revision, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
-        leaseId: { type: string }
+        origin: { type: string, enum: [TENANT, INSPECTION] }
+        leaseId: { type: string, nullable: true }
         propertyId: { type: string }
-        unitId: { type: string }
+        unitId: { type: string, nullable: true }
         buildingId: { type: string, nullable: true }
         title: { type: string }
         description: { type: string }

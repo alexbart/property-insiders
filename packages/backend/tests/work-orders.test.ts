@@ -1425,3 +1425,367 @@ it('serializes planning and work-order closure regardless of which mutation lock
     ]),
   ).toEqual(before);
 });
+
+const inspections = '/v1/api/operations/inspections';
+const inspectionTemplates = '/v1/api/admin/inspection-templates';
+async function inspectionFixture(
+  inspectorRole: 'CARETAKER' | 'PROPERTY_MANAGER' = 'CARETAKER',
+  targetType: 'UNIT' | 'PROPERTY' = 'UNIT',
+) {
+  const f = await fixture();
+  const inspector = inspectorRole === 'CARETAKER' ? f.caretaker : f.manager;
+  const caps =
+    inspectorRole === 'CARETAKER'
+      ? ['READ', 'INSPECTION_READ', 'INSPECTION_EXECUTE']
+      : ['READ', 'INSPECTION_READ', 'INSPECTION_EXECUTE', 'INSPECTION_REVIEW'];
+  const grant = (await f.approve(inspector.id, inspectorRole, caps).expect(201))
+    .body;
+  const templatePayload = {
+    templateKey: randomUUID(),
+    version: 1,
+    title: 'Move-out condition',
+    items: [{ key: 'valve', label: 'Valve', required: true }],
+  };
+  const template = (
+    await postAs(inspectionTemplates, f.staff.id, templatePayload).expect(201)
+  ).body;
+  const booking = {
+    propertyId: f.property.id,
+    target: {
+      type: targetType,
+      id: targetType === 'UNIT' ? f.unit.id : f.property.id,
+    },
+    templateVersionId: template.id,
+    assignmentId: grant.id,
+    startsAt: timestamp(1),
+    endsAt: timestamp(20),
+  };
+  const scheduled = (await postAs(inspections, f.staff.id, booking).expect(201))
+    .body;
+  const path = inspections + '/' + scheduled.id;
+  const execute = (payload: object, actor = inspector.id) =>
+    postAs(path + '/actions', actor, payload);
+  const finding = (expectedRevision: number, summary: string) =>
+    postAs(path + '/findings/valve', inspector.id, {
+      expectedRevision,
+      finding: {
+        condition: 'DEFECT',
+        severity: 'HIGH',
+        summary,
+        evidenceReference: 'vault:protected-proof',
+      },
+    });
+  return {
+    ...f,
+    inspector,
+    grant,
+    scheduled,
+    path,
+    execute,
+    finding,
+    booking,
+    templatePayload,
+    template,
+  };
+}
+it('pins checklist versions, enforces required findings and independent review, and preserves rework history', async () => {
+  const f = await inspectionFixture('PROPERTY_MANAGER');
+  const outsider = await fixture();
+  await getAs(f.path, outsider.manager.id).expect(404);
+  await getAs(f.path, f.resident.id).expect(403);
+  await postAs(inspectionTemplates, f.manager.id, {
+    ...f.templatePayload,
+    version: 2,
+  }).expect(403);
+  await postAs(inspectionTemplates, f.staff.id, {
+    ...f.templatePayload,
+    version: 2,
+    items: [{ key: 'other', label: 'Different checklist', required: true }],
+  }).expect(201);
+  await expect(
+    prisma.inspectionTemplateVersion.update({
+      where: { id: f.template.id },
+      data: { title: 'Changed' },
+    }),
+  ).rejects.toThrow();
+  await f.execute({ action: 'START', expectedRevision: 0 }).expect(200);
+  await f.execute({ action: 'SUBMIT', expectedRevision: 1 }).expect(409);
+  const first = (await f.finding(1, 'Original defect').expect(201)).body
+    .finding;
+  await f.execute({ action: 'SUBMIT', expectedRevision: 2 }).expect(200);
+  await f.execute({ action: 'FINALISE', expectedRevision: 3 }).expect(403);
+  await f
+    .execute(
+      {
+        action: 'REWORK',
+        expectedRevision: 3,
+        reason: 'Verify the isolation valve',
+      },
+      f.staff.id,
+    )
+    .expect(200);
+  const latest = (await f.finding(4, 'Updated defect').expect(201)).body
+    .finding;
+  await f.execute({ action: 'SUBMIT', expectedRevision: 5 }).expect(200);
+  await f
+    .execute({ action: 'FINALISE', expectedRevision: 6 }, f.staff.id)
+    .expect(200);
+  await f
+    .execute(
+      { action: 'CANCEL', expectedRevision: 7, reason: 'Already finalised' },
+      f.staff.id,
+    )
+    .expect(409);
+  const detail = (await getAs(f.path, f.manager.id).expect(200)).body;
+  expect(detail.template.version).toBe(1);
+  expect(detail.findings).toMatchObject([
+    { id: latest.id, summary: 'Updated defect' },
+  ]);
+  const staff = (await getAs(f.path + '/findings', f.staff.id).expect(200)).body
+    .items;
+  expect(staff).toMatchObject([
+    { id: first.id, evidenceReference: 'vault:protected-proof' },
+    { id: latest.id, evidenceReference: 'vault:protected-proof' },
+  ]);
+  const manager = (await getAs(f.path + '/findings', f.manager.id).expect(200))
+    .body.items;
+  expect(
+    manager.every((row: object) => !Object.hasOwn(row, 'evidenceReference')),
+  ).toBe(true);
+  await expect(
+    prisma.inspectionFindingRevision.delete({ where: { id: first.id } }),
+  ).rejects.toThrow();
+});
+
+it('links exactly one finalised defect to staff-origin maintenance atomically without tenant or ledger effects', async () => {
+  const f = await inspectionFixture('CARETAKER', 'PROPERTY');
+  const before = await Promise.all([
+    prisma.lease.count(),
+    prisma.workOrder.count(),
+    prisma.workOrderVendorEngagement.count(),
+    prisma.rentCharge.count(),
+    prisma.payment.count(),
+    prisma.financialAdjustment.count(),
+    prisma.penaltyEntry.count(),
+  ]);
+  const originalStatus = (
+    await prisma.unit.findUniqueOrThrow({ where: { id: f.unit.id } })
+  ).status;
+  await f.execute({ action: 'START', expectedRevision: 0 }).expect(200);
+  const finding = (
+    await f.finding(1, 'Private inspector observation').expect(201)
+  ).body.finding;
+  const referral = {
+    expectedRevision: 4,
+    findingId: finding.id,
+    title: 'Inspect the valve',
+    description: 'Approved operational summary',
+    category: 'PLUMBING',
+  };
+  await postAs(f.path + '/referrals', f.staff.id, {
+    ...referral,
+    expectedRevision: 2,
+  }).expect(409);
+  await f.execute({ action: 'SUBMIT', expectedRevision: 2 }).expect(200);
+  await f
+    .execute({ action: 'FINALISE', expectedRevision: 3 }, f.staff.id)
+    .expect(200);
+  const fail = vi
+    .spyOn(auditService, 'logInTransaction')
+    .mockRejectedValueOnce(new Error('Audit unavailable'));
+  try {
+    await postAs(f.path + '/referrals', f.staff.id, referral).expect(500);
+  } finally {
+    fail.mockRestore();
+  }
+  expect(
+    await prisma.inspectionMaintenanceReferral.count({
+      where: { findingId: finding.id },
+    }),
+  ).toBe(0);
+  const replies = await Promise.all([
+    postAs(f.path + '/referrals', f.staff.id, referral),
+    postAs(f.path + '/referrals', f.staff.id, referral),
+  ]);
+  expect(replies.map((reply) => reply.status).sort()).toEqual([200, 201]);
+  expect(replies[0]?.body.requestId).toBe(replies[1]?.body.requestId);
+  const requestId = replies[0]?.body.requestId as string;
+  await postAs(f.path + '/referrals', f.staff.id, {
+    ...referral,
+    title: 'Different referral',
+  }).expect(409);
+  const stored = await prisma.maintenanceRequest.findUniqueOrThrow({
+    where: { id: requestId },
+  });
+  expect(stored).toMatchObject({
+    origin: 'INSPECTION',
+    tenantId: null,
+    leaseId: null,
+    unitId: null,
+    submitterId: f.staff.id,
+    description: 'Approved operational summary',
+    status: 'SUBMITTED',
+  });
+  expect(JSON.stringify(stored)).not.toMatch(
+    /Private inspector observation|vault:protected/,
+  );
+  const root = '/v1/api/tenant/maintenance/requests';
+  await getAs(root + '/' + requestId, f.resident.id).expect(404);
+  await getAs(root + '/' + requestId + '/history', f.resident.id).expect(404);
+  await getAs(root + '?cursor=' + requestId, f.resident.id).expect(404);
+  await getAs(root, f.resident.id)
+    .expect(200)
+    .expect((reply) => {
+      expect(
+        reply.body.items.some((item: { id: string }) => item.id === requestId),
+      ).toBe(false);
+    });
+  await getAs(
+    '/v1/api/admin/maintenance/requests/' + requestId,
+    f.staff.id,
+  ).expect(200);
+  await postAs(
+    '/v1/api/admin/maintenance/requests/' + requestId + '/review',
+    f.staff.id,
+    { expectedRevision: 0 },
+  ).expect(200);
+  await postAs(
+    '/v1/api/admin/maintenance/requests/' + requestId + '/approve',
+    f.staff.id,
+    { expectedRevision: 1 },
+  ).expect(200);
+  await postAs(
+    '/v1/api/admin/maintenance/requests/' + requestId + '/ready',
+    f.staff.id,
+    { expectedRevision: 2 },
+  ).expect(200);
+  await postAs(orders + '/convert', f.staff.id, {
+    requestId,
+    expectedRevision: 3,
+    brief: 'Check property condition',
+  }).expect(409);
+  await expect(
+    prisma.maintenanceRequest.create({
+      data: {
+        origin: 'INSPECTION',
+        propertyId: f.property.id,
+        submitterId: f.staff.id,
+        submissionKey: randomUUID(),
+        fingerprint: randomUUID(),
+        title: 'Bypass attempt',
+        description: 'Missing referral',
+        category: 'OTHER',
+      },
+    }),
+  ).rejects.toThrow();
+  expect(
+    (await prisma.unit.findUniqueOrThrow({ where: { id: f.unit.id } })).status,
+  ).toBe(originalStatus);
+  expect(
+    await Promise.all([
+      prisma.lease.count(),
+      prisma.workOrder.count(),
+      prisma.workOrderVendorEngagement.count(),
+      prisma.rentCharge.count(),
+      prisma.payment.count(),
+      prisma.financialAdjustment.count(),
+      prisma.penaltyEntry.count(),
+    ]),
+  ).toEqual(before);
+});
+
+it('blocks a moved target and serializes inspection start against assignment revocation', async () => {
+  const f = await inspectionFixture();
+  const other = await fixture();
+  await prisma.unit.update({
+    where: { id: f.unit.id },
+    data: { propertyId: other.property.id },
+  });
+  await f.execute({ action: 'START', expectedRevision: 0 }).expect(409);
+  await prisma.unit.update({
+    where: { id: f.unit.id },
+    data: { propertyId: f.property.id },
+  });
+  const result = await duringVendorRevocation(
+    () =>
+      postAs(assignments + '/' + f.grant.id + '/revoke', f.staff.id, {
+        reason: 'Assignment revoked',
+      }),
+    'WORK_ASSIGNMENT_REVOKED',
+    () => f.execute({ action: 'START', expectedRevision: 0 }),
+    'SELECT id FROM property_management_assignments%',
+  );
+  expect(result).toBe(404);
+  expect(
+    await prisma.inspection.findUniqueOrThrow({
+      where: { id: f.scheduled.id },
+    }),
+  ).toMatchObject({ status: 'SCHEDULED', revision: 0 });
+  await getAs(f.path, f.inspector.id).expect(404);
+});
+
+it('allows normal unit work-order conversion for an inspection-origin request without inventing a tenancy', async () => {
+  const f = await inspectionFixture();
+  const query = {
+    propertyId: f.property.id,
+    startsAt: f.booking.startsAt,
+    endsAt: f.booking.endsAt,
+  };
+  const choices = (
+    await getAs(inspections + '/eligible-inspectors', f.staff.id)
+      .query(query)
+      .expect(200)
+  ).body.items;
+  expect(choices).toMatchObject([{ id: f.grant.id, staffRole: 'CARETAKER' }]);
+  await getAs(inspections + '/eligible-inspectors', f.inspector.id)
+    .query(query)
+    .expect(404);
+  await f.execute({ action: 'START', expectedRevision: 0 }).expect(200);
+  const defect = (await f.finding(1, 'Valve defective').expect(201)).body
+    .finding;
+  await f.execute({ action: 'SUBMIT', expectedRevision: 2 }).expect(200);
+  await f
+    .execute({ action: 'FINALISE', expectedRevision: 3 }, f.staff.id)
+    .expect(200);
+  const result = (
+    await postAs(f.path + '/referrals', f.staff.id, {
+      expectedRevision: 4,
+      findingId: defect.id,
+      title: 'Check the valve',
+      description: 'Inspect the isolation valve',
+      category: 'PLUMBING',
+    }).expect(201)
+  ).body;
+  const staffPath = '/v1/api/admin/maintenance/requests/' + result.requestId;
+  await postAs(staffPath + '/review', f.staff.id, {
+    expectedRevision: 0,
+  }).expect(200);
+  await postAs(staffPath + '/approve', f.staff.id, {
+    expectedRevision: 1,
+  }).expect(200);
+  await postAs(staffPath + '/ready', f.staff.id, {
+    expectedRevision: 2,
+  }).expect(200);
+  const order = (
+    await postAs(orders + '/convert', f.staff.id, {
+      requestId: result.requestId,
+      expectedRevision: 3,
+      brief: 'Service the isolation valve',
+    }).expect(201)
+  ).body;
+  expect(order).toMatchObject({
+    unitId: f.unit.id,
+    propertyId: f.property.id,
+    status: 'OPEN',
+  });
+  await expect(
+    prisma.maintenanceRequest.findUniqueOrThrow({
+      where: { id: result.requestId },
+    }),
+  ).resolves.toMatchObject({
+    origin: 'INSPECTION',
+    unitId: f.unit.id,
+    tenantId: null,
+    leaseId: null,
+  });
+});

@@ -23,7 +23,8 @@ const statuses = [
 ];
 type Item = {
   id: string;
-  leaseId: string;
+  leaseId: string | null;
+  origin?: 'TENANT' | 'INSPECTION';
   title: string;
   description: string;
   status: string;
@@ -31,7 +32,7 @@ type Item = {
   category: string;
   priority: string;
   propertyId: string;
-  unitId: string;
+  unitId: string | null;
 };
 type Event = {
   revision: number;
@@ -368,10 +369,12 @@ export function MaintenancePage({ staff = false }: { staff?: boolean }) {
           </p>
           {staff && (
             <p>
-              Property {item.propertyId} · Unit {item.unitId}
+              Property {item.propertyId}
+              {item.unitId && ' · Unit ' + item.unitId}
+              {item.origin === 'INSPECTION' && ' · Inspection referral'}
             </p>
           )}
-          {staff && hasPermission('work-order:convert') && item.status === 'READY_FOR_WORK_ORDER' && (
+          {staff && hasPermission('work-order:convert') && item.status === 'READY_FOR_WORK_ORDER' && item.unitId && (
             <Link className="text-blue-700 underline" to={'/work-orders?requestId='+item.id+'&revision='+item.revision}>Create work order</Link>
           )}
           <h3 className="font-semibold">Status history</h3>

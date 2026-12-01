@@ -1,3 +1,4 @@
+import { InspectionsPage } from '@/features/inspections/InspectionsPage';
 import { VendorRegistryPage } from '@/features/vendors/VendorPages';
 import { OperationsAssignmentsPage, WorkOrdersPage } from '@/features/work-orders/WorkOrdersPage';
 import { MaintenancePage } from '@/features/maintenance/MaintenancePage';
@@ -228,6 +229,10 @@ export function App(): JSX.Element {
 
             <Route element={<PermissionRoute permission="vendor:admin" role="ADMIN" />}>
               <Route path="/vendors" element={<VendorRegistryPage />} />
+            </Route>
+
+            <Route element={<PermissionRoute permission="inspection:read" />}>
+              <Route path="/inspections" element={<InspectionsPage />} />
             </Route>
 
             {/* Vacancies & Viewings - requires vacancy:read */}

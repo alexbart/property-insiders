@@ -105,6 +105,7 @@ function identityScope(
   user: { id: string; maintenanceIdentityRevision: number },
 ) {
   return {
+    origin: 'TENANT' as const,
     tenantId: tenant.id,
     submitterId: user.id,
     bindingRevision: tenant.maintenanceBindingRevision,
@@ -188,6 +189,7 @@ async function audit(
 }
 
 const selection = {
+  origin: true,
   id: true,
   leaseId: true,
   propertyId: true,
@@ -550,7 +552,7 @@ for (const action of [
           });
           if (original) {
             await tx.$queryRaw`SELECT id FROM leases WHERE id = ${original.leaseId} FOR UPDATE`;
-            await tx.$queryRaw`SELECT id FROM units WHERE id = ${original.unitId} FOR UPDATE`;
+            if (original.unitId) await tx.$queryRaw`SELECT id FROM units WHERE id = ${original.unitId} FOR UPDATE`;
           }
         }
         const binding = own ? await tenantBinding(tx, actor.id, true) : null;
@@ -562,6 +564,7 @@ for (const action of [
         if (
           binding &&
           (binding.status !== 'ACTIVE' ||
+            !current.leaseId ||
             !(await eligible(
               tx,
               await tx.lease.findUniqueOrThrow({

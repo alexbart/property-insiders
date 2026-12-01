@@ -17,6 +17,11 @@ const caps = [
   'VERIFY',
   'CANCEL',
   'ESTIMATE',
+  'INSPECTION_READ',
+  'INSPECTION_SCHEDULE',
+  'INSPECTION_EXECUTE',
+  'INSPECTION_REVIEW',
+  'INSPECTION_REFER',
   'VENDOR_READ',
   'VENDOR_MANAGE',
 ];
@@ -625,7 +630,7 @@ export function OperationsAssignmentsPage() {
         </label>
         <fieldset key={role}>
           <legend>Operational capabilities</legend>
-          {(role === 'CARETAKER' ? ['READ', 'EXECUTE'] : caps).map((cap) => (
+          {(role === 'CARETAKER' ? ['READ', 'EXECUTE', 'INSPECTION_READ', 'INSPECTION_EXECUTE'] : caps).map((cap) => (
             <label className="block" key={cap}>
               <input
                 type="checkbox"

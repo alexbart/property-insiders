@@ -149,6 +149,12 @@ export enum Permission {
   AUDIT_LIST = 'audit:list',
 
   // System
+  INSPECTION_READ = 'inspection:read',
+  INSPECTION_SCHEDULE = 'inspection:schedule',
+  INSPECTION_EXECUTE = 'inspection:execute',
+  INSPECTION_REVIEW = 'inspection:review',
+  INSPECTION_REFER = 'inspection:refer',
+  INSPECTION_TEMPLATE = 'inspection:template',
   VENDOR_ADMIN = 'vendor:admin',
   VENDOR_READ = 'vendor:read',
   VENDOR_MANAGE = 'vendor:manage',
@@ -180,6 +186,12 @@ export enum RoleName {
 
 export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
   [RoleName.ADMIN]: [
+    Permission.INSPECTION_READ,
+    Permission.INSPECTION_SCHEDULE,
+    Permission.INSPECTION_EXECUTE,
+    Permission.INSPECTION_REVIEW,
+    Permission.INSPECTION_REFER,
+    Permission.INSPECTION_TEMPLATE,
     Permission.VENDOR_ADMIN,
     Permission.VENDOR_READ,
     Permission.VENDOR_MANAGE,
@@ -321,6 +333,11 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     Permission.SYSTEM_ADMIN,
   ],
   [RoleName.PROPERTY_MANAGER]: [
+    Permission.INSPECTION_READ,
+    Permission.INSPECTION_SCHEDULE,
+    Permission.INSPECTION_EXECUTE,
+    Permission.INSPECTION_REVIEW,
+    Permission.INSPECTION_REFER,
     Permission.VENDOR_READ,
     Permission.VENDOR_MANAGE,
     Permission.WORK_ORDER_READ,
@@ -397,6 +414,8 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     Permission.AUTH_ME,
   ],
   [RoleName.CARETAKER]: [
+    Permission.INSPECTION_READ,
+    Permission.INSPECTION_EXECUTE,
     Permission.VENDOR_COORDINATE,
     Permission.WORK_ORDER_READ,
     Permission.WORK_ORDER_EXECUTE,
