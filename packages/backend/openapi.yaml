@@ -859,7 +859,7 @@ paths:
         "404":
           description: "Resource unavailable"
         "409":
-          description: "Conflicting or stale operation"
+          description: "Conflicting or stale operation, including an open vendor engagement during completion or cancellation"
   /tenant/maintenance/eligible-tenancies:
     get:
       operationId: listEligibleMaintenanceTenancies

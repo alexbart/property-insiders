@@ -1150,7 +1150,7 @@ async function duringVendorRevocation(
     }
     expect(blocked).toBe(true);
     release();
-    expect([200, 204]).toContain((await revocation).status);
+    expect([200, 201, 204]).toContain((await revocation).status);
     return (await candidate).status;
   } finally {
     release();
@@ -1226,4 +1226,202 @@ it('serializes staff assignment revocation with planning', async () => {
       where: { workOrderId: f.order.id },
     }),
   ).toBe(0);
+});
+
+it.each(['PLANNED', 'DISPATCHED', 'OUTCOME_RECORDED'] as const)(
+  'denies independent work-order completion while the vendor engagement is %s',
+  async (status) => {
+    const f = await vendorFixture();
+    const engagement = (await f.engage().expect(201)).body;
+    let revision = 0;
+    if (status !== 'PLANNED') {
+      await f
+        .change(engagement.id, {
+          action: 'DISPATCH',
+          expectedRevision: revision++,
+        })
+        .expect(200);
+    }
+    if (status === 'OUTCOME_RECORDED') {
+      await f
+        .change(engagement.id, {
+          action: 'RECORD_OUTCOME',
+          expectedRevision: revision++,
+          outcome: 'Valve test reported',
+        })
+        .expect(200);
+    }
+    await action(f.order.id, f.caretaker.id, {
+      action: 'START',
+      expectedRevision: 2,
+    }).expect(200);
+    await action(f.order.id, f.caretaker.id, {
+      action: 'SUBMIT_COMPLETION',
+      expectedRevision: 3,
+      evidence: 'Staff pressure test',
+    }).expect(200);
+    const completion = {
+      action: 'COMPLETE',
+      expectedRevision: 4,
+      reason: 'Independently verified work',
+    };
+    await action(f.order.id, f.staff.id, completion)
+      .expect(409)
+      .expect((result) =>
+        expect(result.body.error.message).toMatch(/open vendor engagement/i),
+      );
+    expect(
+      await prisma.workOrder.findUnique({ where: { id: f.order.id } }),
+    ).toMatchObject({
+      status: 'COMPLETION_SUBMITTED',
+      revision: 4,
+    });
+    expect(
+      await prisma.workOrderVendorEngagement.findUnique({
+        where: { id: engagement.id },
+      }),
+    ).toMatchObject({ status, revision });
+    expect(
+      await prisma.workOrderEvent.count({ where: { workOrderId: f.order.id } }),
+    ).toBe(5);
+    if (status !== 'OUTCOME_RECORDED') return;
+
+    const fail = vi
+      .spyOn(auditService, 'logInTransaction')
+      .mockRejectedValueOnce(new Error('Audit unavailable'));
+    try {
+      await f
+        .change(engagement.id, { action: 'CLOSE', expectedRevision: revision })
+        .expect(500);
+    } finally {
+      fail.mockRestore();
+    }
+    expect(
+      await prisma.vendorEngagementEvent.count({
+        where: { engagementId: engagement.id },
+      }),
+    ).toBe(3);
+    await action(f.order.id, f.staff.id, completion).expect(409);
+    await f
+      .change(engagement.id, { action: 'CLOSE', expectedRevision: revision })
+      .expect(200);
+    await action(f.order.id, f.staff.id, completion).expect(200);
+    await f
+      .engage(f.staff.id, { ...f.plan, expectedWorkRevision: 5 })
+      .expect(409);
+    await f
+      .change(engagement.id, { action: 'DISPATCH', expectedRevision: 3 })
+      .expect(409);
+    expect(
+      await prisma.workOrderVendorEngagement.findUnique({
+        where: { id: engagement.id },
+      }),
+    ).toMatchObject({ status: 'CLOSED', revision: 3 });
+    await expect(
+      prisma.workOrderEvent.delete({
+        where: {
+          workOrderId_revision: { workOrderId: f.order.id, revision: 4 },
+        },
+      }),
+    ).rejects.toThrow();
+    await expect(
+      prisma.vendorEngagementEvent.delete({
+        where: {
+          engagementId_revision: { engagementId: engagement.id, revision: 3 },
+        },
+      }),
+    ).rejects.toThrow();
+  },
+);
+
+it('requires explicit interruption before cancelling a work order with dispatched vendor work', async () => {
+  const f = await vendorFixture();
+  const engagement = (await f.engage().expect(201)).body;
+  await f
+    .change(engagement.id, { action: 'DISPATCH', expectedRevision: 0 })
+    .expect(200);
+  const cancellation = {
+    action: 'CANCEL',
+    expectedRevision: 2,
+    reason: 'Cancelled by operations',
+  };
+  await action(f.order.id, f.staff.id, cancellation).expect(409);
+  await f
+    .change(engagement.id, {
+      action: 'INTERRUPT',
+      expectedRevision: 1,
+      reason: 'Vendor acknowledged stop',
+    })
+    .expect(200);
+  await action(f.order.id, f.staff.id, cancellation).expect(200);
+  await f
+    .engage(f.staff.id, { ...f.plan, expectedWorkRevision: 3 })
+    .expect(409);
+  expect(
+    await prisma.workOrderVendorEngagement.findUnique({
+      where: { id: engagement.id },
+    }),
+  ).toMatchObject({ status: 'INTERRUPTED', revision: 2 });
+});
+
+it('serializes planning and work-order closure regardless of which mutation locks first', async () => {
+  const planner = await vendorFixture();
+  const cancellation = {
+    action: 'CANCEL',
+    expectedRevision: 2,
+    reason: 'Cancelled by operations',
+  };
+  const before = await Promise.all([
+    prisma.rentCharge.count(),
+    prisma.payment.count(),
+    prisma.paymentAllocation.count(),
+    prisma.financialAdjustment.count(),
+    prisma.penaltyEntry.count(),
+    prisma.reversal.count(),
+  ]);
+  const blockedCancellation = await duringVendorRevocation(
+    () => planner.engage(),
+    'VENDOR_PLANNED',
+    () => action(planner.order.id, planner.staff.id, cancellation),
+    'SELECT id FROM work_orders%',
+  );
+  expect(blockedCancellation).toBe(409);
+  const engagement = await prisma.workOrderVendorEngagement.findFirstOrThrow({
+    where: { workOrderId: planner.order.id },
+  });
+  await planner
+    .change(engagement.id, {
+      action: 'CANCEL',
+      expectedRevision: 0,
+      reason: 'Access plan withdrawn',
+    })
+    .expect(200);
+  await action(planner.order.id, planner.staff.id, cancellation).expect(200);
+  const closer = await vendorFixture();
+  const blockedPlanning = await duringVendorRevocation(
+    () => action(closer.order.id, closer.staff.id, cancellation),
+    'WORK_ORDER_CANCEL',
+    () =>
+      closer.engage(closer.staff.id, {
+        ...closer.plan,
+        expectedWorkRevision: 3,
+      }),
+    'SELECT id FROM work_orders%',
+  );
+  expect(blockedPlanning).toBe(409);
+  expect(
+    await prisma.workOrderVendorEngagement.count({
+      where: { workOrderId: closer.order.id },
+    }),
+  ).toBe(0);
+  expect(
+    await Promise.all([
+      prisma.rentCharge.count(),
+      prisma.payment.count(),
+      prisma.paymentAllocation.count(),
+      prisma.financialAdjustment.count(),
+      prisma.penaltyEntry.count(),
+      prisma.reversal.count(),
+    ]),
+  ).toEqual(before);
 });

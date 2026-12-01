@@ -24,9 +24,12 @@ import {
   effective,
   isAdmin,
   lockAssignment,
+  lockWorkOrder,
+  openVendorEngagementStatuses,
   orderScope,
   principal,
   validAssignment,
+  workOrderMutation,
 } from '../work-orders/work-order-router';
 
 type Tx = Prisma.TransactionClient;
@@ -151,7 +154,6 @@ const changeEngagement = z.discriminatedUnion('action', [
     })
     .strict(),
 ]);
-const openStatuses = ['PLANNED', 'DISPATCHED', 'OUTCOME_RECORDED'] as const;
 const unavailable = () => new NotFoundError('Vendor resource');
 const checkRevision = (current: number, expected: number) => {
   if (current !== expected)
@@ -630,7 +632,7 @@ async function workAccess(
   let order = await tx.workOrder.findFirst({ where, select });
   if (!order) throw unavailable();
   if (lock) {
-    await tx.$queryRaw`SELECT id FROM work_orders WHERE id = ${orderId} FOR UPDATE`;
+    await lockWorkOrder(tx, orderId);
     order = await tx.workOrder.findFirst({
       where: { ...orderScope(actor, new Date()), id: orderId },
       select,
@@ -760,7 +762,7 @@ function approvalValid(
 function engagementView(row: Engagement, coordination: boolean) {
   const { approval, ...item } = row;
   const requiresReview =
-    (openStatuses as readonly string[]).includes(row.status) &&
+    (openVendorEngagementStatuses as readonly string[]).includes(row.status) &&
     !approvalValid(approval, row, new Date());
   return coordination
     ? {
@@ -787,7 +789,9 @@ operations.get(
         );
         const where = {
           workOrderId: order.id,
-          ...(coordination ? { status: { in: [...openStatuses] } } : {}),
+          ...(coordination
+            ? { status: { in: [...openVendorEngagementStatuses] } }
+            : {}),
         };
         if (
           q.cursor &&
@@ -934,7 +938,7 @@ operations.post(
   '/',
   asyncHandler(async (req, res) => {
     const value = engagementInput.parse(req.body);
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await workOrderMutation(async (tx) => {
       const { actor, order, authority } = await workAccess(
         tx,
         req,
@@ -968,7 +972,10 @@ operations.post(
         );
       if (
         await tx.workOrderVendorEngagement.findFirst({
-          where: { workOrderId: order.id, status: { in: [...openStatuses] } },
+          where: {
+            workOrderId: order.id,
+            status: { in: [...openVendorEngagementStatuses] },
+          },
           select: { id: true },
         })
       )
@@ -1004,7 +1011,7 @@ operations.post(
     const engagementId = uuid.parse(req.params['id']);
     const value = changeEngagement.parse(req.body);
     res.json(
-      await prisma.$transaction(async (tx) => {
+      await workOrderMutation(async (tx) => {
         const { actor, order, authority, worker } = await workAccess(
           tx,
           req,
@@ -1016,7 +1023,11 @@ operations.post(
         });
         if (!row) throw unavailable();
         checkRevision(row.revision, value.expectedRevision);
-        if (!(openStatuses as readonly string[]).includes(row.status))
+        if (
+          !(openVendorEngagementStatuses as readonly string[]).includes(
+            row.status,
+          )
+        )
           throw new ConflictError('Engagement is closed');
         const approval = await lockEligible(
           tx,
