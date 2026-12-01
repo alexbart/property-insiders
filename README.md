@@ -146,6 +146,15 @@ Recipient verification hardening landed at merge commit `d34cd1b8eb2e6a2bab67242
 
 Production financial disclosure remains on hold. See the [M006 production release-readiness checklist](docs/milestones/006-financial-disclosure-production-readiness.md).
 
+## M007 — Property Operations & Maintenance
+
+**Development and post-merge verification complete.** All five slices are accepted and merged: maintenance requests, work orders, vendors and contractors, property inspections, and the property-scoped operational dashboard.
+
+The dashboard landed at merge commit `91830a6f38c9eae4876200748ebb79bdd405b4a3`. [PR #45](https://github.com/alexbart/property-insiders/pull/45) · [Main CI](https://github.com/alexbart/property-insiders/actions/runs/46720847690) · [Production workflow](https://github.com/alexbart/property-insiders/actions/runs/46720847825) · [Primary Vercel](https://vercel.com/alexbart695gmailcoms-projects/property-insiders/7n4HamZWPcKCF28ieDRkUCxBUj8G) · [Secondary Vercel](https://vercel.com/alexbart695gmailcoms-projects/property-insiders-c4ld/5Lh3jF3M6XE9RWXdmwvPYH1dYrcK)
+
+The M006 production restrictions remain in place. Former-owner disclosures, landlord financial reporting, property-manager financial access, automatic deletion, and production penalty posting remain disabled.
+
+
 ## Contributing
 
 1. Create a feature branch from `main`
