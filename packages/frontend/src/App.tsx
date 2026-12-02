@@ -24,7 +24,8 @@ import { ComingSoonPage } from '@/pages/ComingSoonPage';
 import { LeasesPage } from '@/features/leases/LeasesPage';
 import { LeaseDetailPage } from '@/features/leases/LeaseDetailPage';
 import { LeaseCreatePage, LeaseEditPage, LeaseRenewalPage } from '@/features/leases/LeaseForm';
-import { Eye, Home, ClipboardList, Settings } from 'lucide-react';
+import { AuditLogsPage } from '@/features/audit/AuditLogsPage';
+import { Eye, Home, Settings } from 'lucide-react';
 import { FinancialLedgerPage } from '@/features/finance/FinancialLedgerPage';
 import { ReceiptsPage } from '@/features/finance/ReceiptsPage';
 import { FinancialEvidencePage } from '@/features/finance/FinancialEvidencePage';
@@ -270,12 +271,7 @@ export function App(): JSX.Element {
 
             {/* Audit Logs - requires audit:read */}
             <Route element={<PermissionRoute permission="audit:read" />}>
-              <Route path="/audit-logs" element={<ComingSoonPage
-                title="Audit Logs"
-                description="System audit trail and compliance. View detailed logs of all system activities and changes."
-                icon={<ClipboardList className="w-8 h-8" />}
-                permission="audit:read"
-              />} />
+              <Route path="/audit-logs" element={<AuditLogsPage />} />
             </Route>
           </Route>
 

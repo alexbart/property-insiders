@@ -4953,6 +4953,46 @@ paths:
       responses:
         '200': { description: Successful operation }
         '400': { description: Invalid request }
+  /audit-logs:
+    get:
+      summary: List administrator audit event metadata
+      description: Requires the ADMIN role and audit read and list permissions. Returns no before or after values or stored metadata.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+        - { in: query, name: cursor, schema: { type: string } }
+        - { in: query, name: action, schema: { type: string, maxLength: 100 } }
+        - { in: query, name: entity, schema: { type: string, maxLength: 100 } }
+        - { in: query, name: requestId, schema: { type: string, maxLength: 128 } }
+      responses:
+        '200':
+          description: Audit event page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rows, nextCursor]
+                properties:
+                  nextCursor: { type: string, nullable: true }
+                  rows:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, createdAt, action, entity, entityId, actorType, userId, requestId]
+                      properties:
+                        id: { type: string }
+                        createdAt: { type: string, format: date-time }
+                        action: { type: string }
+                        entity: { type: string }
+                        entityId: { type: string, nullable: true }
+                        actorType: { type: string, enum: [USER, SYSTEM, ANONYMOUS] }
+                        userId: { type: string, nullable: true }
+                        requestId: { type: string }
+        '400': { description: Invalid query }
+        '401': { description: Authentication required }
+        '403': { description: Administrator audit access required }
+        '404': { description: Cursor outside the requested filter }
+
   /landlords:
     get:
       operationId: listLandlords

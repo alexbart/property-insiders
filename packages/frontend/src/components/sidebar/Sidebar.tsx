@@ -75,7 +75,7 @@ const navigationSections: NavigationSection[] = [
     items: [
       { name: 'User Management', href: '/users', icon: Users, permission: 'user:read' },
       { name: 'Roles & Permissions', href: '/roles', icon: Shield, permission: 'role:read' },
-      { name: 'Audit Logs', href: '/audit-logs', icon: ClipboardList, permission: 'audit:read' },
+      { name: 'Audit Logs', href: '/audit-logs', icon: ClipboardList, permission: 'audit:list' },
       { name: 'Settings', href: '/settings', icon: Settings, permission: 'system:admin' },
     ],
   },
