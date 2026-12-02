@@ -1,6 +1,7 @@
 import type { AxiosInstance, AxiosError, AxiosRequestConfig, InternalAxiosRequestConfig } from 'axios';
 import axios from 'axios';
 import { env } from './env';
+import { getLocalUatToken, localUatOrigin, uatPasswordEnabled } from '@/lib/uat-password';
 import { supabase } from '@/lib/supabase/client';
 
 export interface ApiErrorResponse {
@@ -56,7 +57,9 @@ class ApiClient {
         }
 
         // Add Supabase access token for authenticated requests
-        const token = await this.getAccessToken();
+        const token = uatPasswordEnabled
+          ? getLocalUatToken(localUatOrigin(new URL(config.url ?? '', config.baseURL).href))
+          : await this.getAccessToken();
         if (token) {
           config.headers.Authorization = `Bearer ${token}`;
         }
