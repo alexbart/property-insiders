@@ -83,8 +83,8 @@ export class PropertyService {
     };
   }
 
-  async getPropertyById(propertyId: string): Promise<PropertyWithRelations> {
-    const property = await this.client.property.findUnique({
+  async getPropertyById(propertyId: string, client: Prisma.TransactionClient = this.client): Promise<PropertyWithRelations> {
+    const property = await client.property.findUnique({
       where: { id: propertyId },
       include: {
         media: { orderBy: { sortOrder: 'asc' } },
@@ -186,7 +186,7 @@ export class PropertyService {
         metadata: { createdBy: actorId },
       });
 
-      return this.getPropertyById(property.id);
+      return this.getPropertyById(property.id, tx);
     });
   }
 
@@ -288,7 +288,7 @@ export class PropertyService {
         metadata: { updatedBy: actorId },
       });
 
-      return this.getPropertyById(property.id);
+      return this.getPropertyById(property.id, tx);
     });
   }
 
@@ -326,7 +326,7 @@ export class PropertyService {
         metadata: { updatedBy: actorId },
       });
 
-      return this.getPropertyById(property.id);
+      return this.getPropertyById(property.id, tx);
     });
   }
 
