@@ -99,8 +99,8 @@ export class UserService {
     };
   }
 
-  async getUserById(userId: string): Promise<UserWithRoles> {
-    const user = await this.client.user.findUnique({
+  async getUserById(userId: string, client: Prisma.TransactionClient = this.client): Promise<UserWithRoles> {
+    const user = await client.user.findUnique({
       where: { id: userId },
       include: {
         userRoles: {
@@ -193,7 +193,7 @@ export class UserService {
         metadata: { createdBy: actorId },
       });
 
-      return this.getUserById(user.id);
+      return this.getUserById(user.id, tx);
     });
   }
 
@@ -403,7 +403,7 @@ export class UserService {
         metadata: { updatedBy: actorId, rolesAdded: rolesToAdd, rolesRemoved: rolesToRemove },
       });
 
-      return this.getUserById(userId);
+      return this.getUserById(userId, tx);
     });
   }
 
