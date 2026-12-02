@@ -58,8 +58,8 @@ export class BuildingService {
     };
   }
 
-  async getBuildingById(buildingId: string): Promise<BuildingWithRelations> {
-    const building = await this.client.building.findUnique({
+  async getBuildingById(buildingId: string, client: Prisma.TransactionClient = this.client): Promise<BuildingWithRelations> {
+    const building = await client.building.findUnique({
       where: { id: buildingId },
       include: {
         units: {
@@ -138,7 +138,7 @@ export class BuildingService {
         metadata: { createdBy: actorId },
       });
 
-      return this.getBuildingById(building.id);
+      return this.getBuildingById(building.id, tx);
     });
   }
 
@@ -218,7 +218,7 @@ export class BuildingService {
         metadata: { updatedBy: actorId },
       });
 
-      return this.getBuildingById(building.id);
+      return this.getBuildingById(building.id, tx);
     });
   }
 
@@ -266,7 +266,7 @@ export class BuildingService {
         metadata: { updatedBy: actorId },
       });
 
-      return this.getBuildingById(building.id);
+      return this.getBuildingById(building.id, tx);
     });
   }
 

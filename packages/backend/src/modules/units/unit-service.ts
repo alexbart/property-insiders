@@ -73,8 +73,8 @@ export class UnitService {
     return this.listUnits(building.propertyId, { ...params, buildingId });
   }
 
-  async getUnitById(unitId: string): Promise<UnitWithRelations> {
-    const unit = await this.client.unit.findUnique({
+  async getUnitById(unitId: string, client: Prisma.TransactionClient = this.client): Promise<UnitWithRelations> {
+    const unit = await client.unit.findUnique({
       where: { id: unitId },
       include: {
         building: {
@@ -178,7 +178,7 @@ export class UnitService {
         metadata: { createdBy: actorId },
       });
 
-      return this.getUnitById(unit.id);
+      return this.getUnitById(unit.id, tx);
     });
   }
 
@@ -287,7 +287,7 @@ export class UnitService {
         metadata: { updatedBy: actorId },
       });
 
-      return this.getUnitById(unit.id);
+      return this.getUnitById(unit.id, tx);
     });
   }
 
@@ -339,7 +339,7 @@ export class UnitService {
         metadata: { updatedBy: actorId },
       });
 
-      return this.getUnitById(unit.id);
+      return this.getUnitById(unit.id, tx);
     });
   }
 
