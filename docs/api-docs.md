@@ -743,3 +743,9 @@ Before release, a second READ COMMITTED transaction locks the current user and r
 ### PostgreSQL query-plan evidence
 
 Captured EXPLAIN ANALYZE with buffers on all 16 property-filtered overview queries on isolated PostgreSQL with synthetic populated data. The source tables contained 83 maintenance requests, 52 work orders, 13 vendor engagements, 4 inspections, and 4 finding revisions. Individual query execution times ranged from 0.322 to 2.077 ms. PostgreSQL used existing maintenance, user, role, and vendor indexes where selected, with sequential scans on the smaller relations. This fixture does not establish production latency. The implementation keeps counts in PostgreSQL, returns bounded pages, and adds no indexes or migration.
+
+## Administrator-managed landlord sign-in
+
+Create or invite the landlord in Supabase Auth and confirm their email. On the landlord detail page, enter the Auth user UUID to activate the application profile. The API requires a confirmed identity matching the landlord email and refuses to take over an existing application account. Configure the server-only Supabase service-role key for identity verification.
+
+Revoke sign-in when access ends. This blocks authentication to the application and invalidates existing landlord financial grants while preserving the landlord and account history. Supabase credentials and sessions remain managed separately by the administrator. Before restoring access, verify the returning landlord and review and revoke old sessions through the identity provider where applicable. Restore sign-in through the landlord detail page after those checks. Financial grants stay invalidated, and financial feature flags retain their existing settings.

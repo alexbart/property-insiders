@@ -1,3 +1,4 @@
+import { LandlordSignIn } from './LandlordSignIn';
 import { PortfolioPanel } from '@/features/portfolio/PortfolioPanel';
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
@@ -13,7 +14,7 @@ import { getLandlord, updateLandlordStatus, type Landlord } from './api';
 
 export function LandlordDetailPage(): JSX.Element {
   const { id } = useParams<{ id: string }>();
-  const { hasPermission } = useAuth();
+  const { hasPermission, hasRole } = useAuth();
   const [landlord, setLandlord] = useState<Landlord | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -295,6 +296,7 @@ export function LandlordDetailPage(): JSX.Element {
         variant={newStatus === 'ACTIVE' ? 'primary' : 'danger'}
         loading={updatingStatus}
       />
+      {hasRole('ADMIN') && <LandlordSignIn id={landlord.id} linked={Boolean(landlord.userId)} onChange={fetchLandlord} />}
       <PortfolioPanel kind="ownership-projections" landlordId={landlord.id} heading="Owned properties and gross projections" />
     </div>
   );

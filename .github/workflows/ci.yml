@@ -110,8 +110,20 @@ jobs:
         run: pnpm --filter backend db:generate
       - name: Replay migrations on isolated PostgreSQL
         run: pnpm --filter backend db:migrate:deploy
-      - name: Run tests
-        run: pnpm test
+      - name: Run frontend and backend tests
+        run: |
+          pnpm --filter frontend test
+          pnpm --filter backend exec vitest run --exclude tests/landlord-reporting.test.ts
+      # Disclosure completeness inspects potentially relevant obligations across properties.
+      # Run these append-only fixtures in a separate database from the billing tests.
+      - name: Run landlord reporting tests on isolated PostgreSQL
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/property_insiders_reporting_ci
+          PGPASSWORD: postgres
+        run: |
+          createdb -h 127.0.0.1 -U postgres property_insiders_reporting_ci
+          pnpm --filter backend db:migrate:deploy
+          pnpm --filter backend exec vitest run tests/landlord-reporting.test.ts
 
   ci-success:
     name: CI Success
