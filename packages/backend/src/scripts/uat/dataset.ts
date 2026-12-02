@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { PrismaClient, type Prisma } from '@prisma/client';
+import type { PrismaClient, Prisma } from '@prisma/client';
 import { nairobiDate } from '../../lib/yearly-reference';
 import { clearDataset, DATABASE, DATASET, fingerprint, lockTarget } from './guard';
 
