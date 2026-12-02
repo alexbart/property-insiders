@@ -5019,6 +5019,50 @@ paths:
         '403': { description: Insufficient permissions }
         '400': { description: Invalid request }
         '404': { description: Resource not found }
+  /landlords/{id}/sign-in:
+    post:
+      summary: Provision, revoke, or restore application sign-in for a landlord
+      description: Administrator only. Provisioning links a confirmed Supabase Auth identity matching the landlord email. Revocation blocks application authentication and invalidates existing financial grants. This endpoint grants no financial reporting access.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [action, authUserId]
+                  properties:
+                    action: { type: string, enum: [PROVISION] }
+                    authUserId: { type: string, format: uuid }
+                - type: object
+                  additionalProperties: false
+                  required: [action]
+                  properties:
+                    action: { type: string, enum: [REVOKE, RESTORE] }
+      responses:
+        '200':
+          description: Application sign-in status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [ACTIVE, INACTIVE] }
+        '400': { description: Invalid request }
+        '401': { description: Authentication required }
+        '403': { description: Administrator role required }
+        '404': { description: Landlord not found }
+        '409': { description: Ineligible account or conflicting identity }
+        '503': { description: Account verification unavailable }
+
   /landlords/{id}/status:
     patch:
       operationId: updateLandlordStatus
