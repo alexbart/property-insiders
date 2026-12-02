@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 
@@ -31,11 +32,22 @@ const infrastructure = [
   'landlord_disclosure_revision', 'former_owner_disclosure_policies', 'tenant_reference_counters',
 ];
 
-export async function lockTarget(tx: Prisma.TransactionClient, database: string): Promise<string[]> {
+export function approvedServerAddresses(bridgeAddress?: string): string[] {
+  if (bridgeAddress === undefined) return ['127.0.0.1', '::1'];
+  const [first, second] = bridgeAddress.split('.').map(Number);
+  const isPrivate = first === 10 || (first === 172 && second !== undefined && second >= 16 && second <= 31)
+    || (first === 192 && second === 168);
+  if (isIP(bridgeAddress) !== 4 || !isPrivate) {
+    throw new Error('Expected an exact private IPv4 address for the UAT Docker bridge');
+  }
+  return [bridgeAddress];
+}
+
+export async function lockTarget(tx: Prisma.TransactionClient, database: string, addresses: string[]): Promise<string[]> {
   const [identity] = await tx.$queryRaw<Array<{ name: string; address: string }>>`
     SELECT current_database() AS name, host(inet_server_addr()) AS address
   `;
-  if (identity?.name !== database || !['127.0.0.1', '::1'].includes(identity.address)) {
+  if (identity?.name !== database || !addresses.includes(identity.address)) {
     throw new Error('Connected database identity failed UAT verification');
   }
   await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(804001)`;
@@ -52,12 +64,21 @@ export async function lockTarget(tx: Prisma.TransactionClient, database: string)
     throw new Error('Apply the application migrations before using the UAT dataset');
   }
   const tables = names.filter((name) => !infrastructure.includes(name) && name !== 'uat_dataset');
-  await tx.$executeRaw(Prisma.sql`LOCK TABLE ${Prisma.join(tables.map(table))} IN ACCESS EXCLUSIVE MODE`);
+  await tx.$executeRaw(Prisma.sql`LOCK TABLE ${tableList(tables)} IN ACCESS EXCLUSIVE MODE`);
   return tables;
 }
 
 function table(name: string): Prisma.Sql {
-  return Prisma.raw('public."' + name.replaceAll('"', '""') + '"');
+  return Prisma.raw(qualifiedName(name));
+}
+
+function qualifiedName(name: string): string {
+  return 'public."' + name.replaceAll('"', '""') + '"';
+}
+
+function tableList(names: string[]): Prisma.Sql {
+  // Names come from the live public-schema catalogue and are escaped as identifiers.
+  return Prisma.raw(names.map(qualifiedName).join(', '));
 }
 
 export async function fingerprint(tx: Prisma.TransactionClient, tables: string[]): Promise<{ hash: string; count: number }> {
@@ -78,5 +99,5 @@ export async function fingerprint(tx: Prisma.TransactionClient, tables: string[]
 
 export async function clearDataset(tx: Prisma.TransactionClient, tables: string[]): Promise<void> {
   // RESTRICT makes dependencies outside the verified inventory a hard stop.
-  await tx.$executeRaw(Prisma.sql`TRUNCATE ${Prisma.join(tables.map(table))} RESTRICT`);
+  await tx.$executeRaw(Prisma.sql`TRUNCATE ${tableList(tables)} RESTRICT`);
 }

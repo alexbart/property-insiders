@@ -9,7 +9,7 @@ async function main(): Promise<void> {
   const url = approvedUrl(process.env['UAT_DATABASE_URL'], process.env['UAT_MODE'], process.env['NODE_ENV']);
   const prisma = new PrismaClient({ datasourceUrl: url });
   try {
-    console.info(await applyDataset(prisma, action));
+    console.info(await applyDataset(prisma, action, undefined, process.env['UAT_DOCKER_SERVER_IP']));
   } finally {
     await prisma.$disconnect();
   }
