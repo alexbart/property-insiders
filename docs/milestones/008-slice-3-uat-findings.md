@@ -1,6 +1,9 @@
 # M008 Slice 3 — Property and tenant lifecycle UAT
 
-Baseline `761040c5e24021331746d0c3a842e84c3c329560`. Initial run `S3-74616c6f5` returned HTTP 404 when creating a property, building or unit. The writes rolled back. The detail read used the shared Prisma client while its write transaction was still open.
+
+**Status: complete.** UAT-001 through UAT-003 were corrected and independently accepted through the merge of PR #56. Post-merge CI, the production workflow and both Vercel production deployments passed on `ab361e39c667ce5cf648fed3224ea4f65bdaf124`. [PR #56](https://github.com/alexbart/property-insiders/pull/56) · [CI](https://github.com/alexbart/property-insiders/actions/runs/46880588704) · [Production workflow](https://github.com/alexbart/property-insiders/actions/runs/46880588598) · [Primary Vercel](https://vercel.com/alexbart695gmailcoms-projects/property-insiders/GAZArJ9GZfghi8d8T2Enh9xNiMyX) · [Secondary Vercel](https://vercel.com/alexbart695gmailcoms-projects/property-insiders-c4ld/12C6vzQzVFWqzPgN4VxfFh3dWEx1)
+
+Baseline 761040c5e24021331746d0c3a842e84c3c329560. Initial run `S3-74616c6f5` returned HTTP 404 when creating a property, building or unit. The writes rolled back. The detail read used the shared Prisma client while its write transaction was still open.
 
 | Defect | Correction and regression |
 | --- | --- |
