@@ -125,6 +125,16 @@ jobs:
           pnpm --filter backend db:migrate:deploy
           pnpm --filter backend exec vitest run tests/landlord-reporting.test.ts
 
+      - name: Verify UAT seed and reset against disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/property_insiders_uat_fixture
+          UAT_FIXTURE_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/property_insiders_uat_fixture
+          PGPASSWORD: postgres
+        run: |
+          createdb -h 127.0.0.1 -U postgres property_insiders_uat_fixture
+          pnpm --filter backend db:migrate:deploy
+          pnpm --filter backend exec vitest run tests/uat-dataset.test.ts
+
   ci-success:
     name: CI Success
     runs-on: ubuntu-latest

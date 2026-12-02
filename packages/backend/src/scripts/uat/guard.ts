@@ -1,0 +1,82 @@
+import { createHash } from 'node:crypto';
+import { Prisma } from '@prisma/client';
+
+export const DATASET = 'kenya-portfolio-v1';
+export const DATABASE = 'property_insiders_uat';
+
+export function approvedUrl(raw: string | undefined, mode: string | undefined, nodeEnv: string | undefined): string {
+  if (mode !== 'true' || nodeEnv === 'production' || !raw) throw new Error('An explicit non-production UAT target is required');
+  let target: URL;
+  try {
+    target = new URL(raw);
+  } catch {
+    throw new Error('Invalid UAT database URL');
+  }
+  if (
+    !['postgresql:', 'postgres:'].includes(target.protocol)
+    || !['localhost', '127.0.0.1', '[::1]'].includes(target.hostname)
+    || target.pathname !== '/' + DATABASE
+    || [...target.searchParams].some(([key, value]) => key !== 'schema' || value !== 'public')
+    || target.hash
+  ) throw new Error('UAT requires the dedicated local database and public schema');
+  return target.toString();
+}
+
+export function requireConfirmation(action: 'seed' | 'reset', args: string[]): void {
+  if (args.length !== 1 || args[0] !== action + ':' + DATASET) throw new Error('Provide the exact dataset confirmation');
+}
+
+const infrastructure = [
+  '_prisma_migrations', 'roles', 'permissions', 'role_permissions',
+  'landlord_disclosure_revision', 'former_owner_disclosure_policies', 'tenant_reference_counters',
+];
+
+export async function lockTarget(tx: Prisma.TransactionClient, database: string): Promise<string[]> {
+  const [identity] = await tx.$queryRaw<Array<{ name: string; address: string }>>`
+    SELECT current_database() AS name, host(inet_server_addr()) AS address
+  `;
+  if (identity?.name !== database || !['127.0.0.1', '::1'].includes(identity.address)) {
+    throw new Error('Connected database identity failed UAT verification');
+  }
+  await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(804001)`;
+  const schemas = await tx.$queryRaw<Array<{ schema: string }>>`
+    SELECT nspname AS schema FROM pg_namespace
+    WHERE nspname NOT IN ('public', 'information_schema') AND nspname !~ '^pg_'
+  `;
+  if (schemas.length) throw new Error('UAT database contains another schema');
+  const rows = await tx.$queryRaw<Array<{ name: string }>>`
+    SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename
+  `;
+  const names = rows.map(({ name }) => name);
+  if (!['_prisma_migrations', 'properties', 'leases', 'vendors', 'AuditLog'].every((name) => names.includes(name))) {
+    throw new Error('Apply the application migrations before using the UAT dataset');
+  }
+  const tables = names.filter((name) => !infrastructure.includes(name) && name !== 'uat_dataset');
+  await tx.$executeRaw(Prisma.sql`LOCK TABLE ${Prisma.join(tables.map(table))} IN ACCESS EXCLUSIVE MODE`);
+  return tables;
+}
+
+function table(name: string): Prisma.Sql {
+  return Prisma.raw('public."' + name.replaceAll('"', '""') + '"');
+}
+
+export async function fingerprint(tx: Prisma.TransactionClient, tables: string[]): Promise<{ hash: string; count: number }> {
+  const sha = createHash('sha256');
+  let count = 0;
+  for (const name of tables) {
+    const [result] = await tx.$queryRaw<Array<{ count: number; digest: string }>>(Prisma.sql`
+      SELECT count(*)::int AS count,
+        coalesce(md5(string_agg(md5(row_to_json(t)::text), '' ORDER BY md5(row_to_json(t)::text))), '') AS digest
+      FROM ${table(name)} t
+    `);
+    if (!result) throw new Error('Could not verify the dataset inventory');
+    count += result.count;
+    sha.update(JSON.stringify([name, result.count, result.digest]));
+  }
+  return { hash: sha.digest('hex'), count };
+}
+
+export async function clearDataset(tx: Prisma.TransactionClient, tables: string[]): Promise<void> {
+  // RESTRICT makes dependencies outside the verified inventory a hard stop.
+  await tx.$executeRaw(Prisma.sql`TRUNCATE ${Prisma.join(tables.map(table))} RESTRICT`);
+}

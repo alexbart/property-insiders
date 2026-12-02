@@ -16,6 +16,8 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
+    "db:seed:uat": "tsx src/scripts/uat-dataset.ts seed",
+    "db:reset:uat": "tsx src/scripts/uat-dataset.ts reset",
     "db:studio": "prisma studio",
     "db:push": "prisma db push",
     "auth:provision": "tsx src/scripts/provision-account.ts"
