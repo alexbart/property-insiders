@@ -20,6 +20,7 @@
     "db:reset:uat": "tsx src/scripts/uat-dataset.ts reset",
     "db:studio": "prisma studio",
     "db:push": "prisma db push",
+    "auth:provision:uat": "tsx src/scripts/provision-uat-admin.ts",
     "auth:provision": "tsx src/scripts/provision-account.ts"
   },
   "dependencies": {
