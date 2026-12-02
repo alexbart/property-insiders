@@ -4,6 +4,8 @@ import { AppError, UnauthorizedError } from './error-handler';
 import { logger } from './logger';
 import { prisma } from '@lib/prisma';
 
+import { localUatUser, uatPasswordMode } from '../modules/auth/uat-password';
+
 /// <reference path="../types/express.d.ts" />
 
 let supabaseClient: SupabaseClient | null = null;
@@ -43,6 +45,13 @@ export async function authenticate(
     }
 
     const token = authHeader.substring(7);
+
+    if (uatPasswordMode()) {
+      stage = 'application_profile';
+      req.user = await localUatUser(req, token);
+      next();
+      return;
+    }
 
     stage = 'supabase_configuration';
     const supabase = getSupabaseClient();

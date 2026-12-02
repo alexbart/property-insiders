@@ -4,6 +4,8 @@ import { env } from './config/env';
 import { logger } from './middleware/logger';
 import { disconnectPrisma } from './lib/prisma';
 
+import { uatPasswordMode } from './modules/auth/uat-password';
+
 let server: ReturnType<typeof app.listen> | null = null;
 
 async function start(): Promise<void> {
@@ -11,7 +13,7 @@ async function start(): Promise<void> {
     logger.info('Starting Property Insiders API server...');
     logger.info({ env: env.NODE_ENV, port: env.PORT }, 'Configuration loaded');
 
-    server = app.listen(env.PORT, () => {
+    server = app.listen({ port: env.PORT, ...(uatPasswordMode() ? { host: '127.0.0.1' } : {}) }, () => {
       logger.info({ port: env.PORT, env: env.NODE_ENV }, `Server listening on port ${env.PORT}`);
     });
 

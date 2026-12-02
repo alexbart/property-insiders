@@ -1,13 +1,14 @@
+import { uatPasswordEnabled } from '@/lib/uat-password';
 import { createClient, type SupabaseClient, type User, type Session } from '@supabase/supabase-js';
 
 const supabaseUrl = import.meta.env['VITE_SUPABASE_URL'] as string | undefined;
 const supabaseAnonKey = import.meta.env['VITE_SUPABASE_ANON_KEY'] as string | undefined;
 
-if (!supabaseUrl || !supabaseAnonKey) {
+if (!uatPasswordEnabled && (!supabaseUrl || !supabaseAnonKey)) {
   console.warn('Supabase configuration missing. Auth features will not work.');
 }
 
-export const supabase: SupabaseClient | null = supabaseUrl && supabaseAnonKey
+export const supabase: SupabaseClient | null = !uatPasswordEnabled && supabaseUrl && supabaseAnonKey
   ? createClient(supabaseUrl, supabaseAnonKey, {
       auth: {
         autoRefreshToken: true,

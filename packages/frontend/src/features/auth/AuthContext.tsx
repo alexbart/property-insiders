@@ -1,4 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
+import { apiClient } from '@/lib/api';
+import { env } from '@/lib/api/env';
+import { clearLocalUatToken, localUatOrigin, setLocalUatToken, uatPasswordEnabled } from '@/lib/uat-password';
 import type { AuthMeResponse } from './types';
 import { fetchCurrentUser, logout as apiLogout, updateProfile as apiUpdateProfile } from './api';
 import { supabase, onAuthStateChange, signInWithPassword, signOut as supabaseSignOut } from '@/lib/supabase/client';
@@ -42,6 +45,20 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
       setLoading(true);
       setError(null);
       
+      if (uatPasswordEnabled) {
+        const origin = localUatOrigin(env.VITE_API_URL);
+        const { data } = await apiClient.post<{ accessToken: string }>('/auth/login', { email, password });
+        setLocalUatToken(data.accessToken, origin);
+        try {
+          setUser(await fetchCurrentUser());
+        } catch (err) {
+          clearLocalUatToken();
+          setUser(null);
+          throw err;
+        }
+        return;
+      }
+
       // Sign in with Supabase
       const { error: signInError } = await signInWithPassword(email, password);
       
@@ -71,6 +88,11 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
       setLoading(true);
       // Record the logout while the access token is still available.
       await apiLogout().catch(() => undefined);
+      if (uatPasswordEnabled) {
+        clearLocalUatToken();
+        setUser(null);
+        return;
+      }
       const { error: signOutError } = await supabaseSignOut();
       if (signOutError) throw signOutError;
       setUser(null);
@@ -85,6 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
     try {
       setLoading(true);
       setError(null);
+      if (uatPasswordEnabled) throw new Error('Local UAT credentials are managed by the seed operator');
       const updatedUser = await apiUpdateProfile(data);
       setUser(updatedUser);
     } catch (err) {
@@ -96,6 +119,10 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
   }, []);
 
   useEffect(() => {
+    if (uatPasswordEnabled) {
+      setLoading(false);
+      return;
+    }
     // Initial session check
     let mounted = true;
     
