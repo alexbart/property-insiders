@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { PrismaClient, Prisma } from '@prisma/client';
 import { nairobiDate } from '../../lib/yearly-reference';
-import { clearDataset, DATABASE, DATASET, fingerprint, lockTarget } from './guard';
+import { approvedServerAddresses, clearDataset, DATABASE, DATASET, fingerprint, lockTarget } from './guard';
 
 type Marker = { dataset: string; digest: string; anchor: string };
 const locations = [
@@ -78,9 +78,9 @@ async function populate(tx: Prisma.TransactionClient, anchor: Date): Promise<voi
   } });
 }
 
-export async function applyDataset(client: PrismaClient, action: 'seed' | 'reset', database = DATABASE): Promise<string> {
+export async function applyDataset(client: PrismaClient, action: 'seed' | 'reset', database = DATABASE, bridgeAddress?: string): Promise<string> {
   return client.$transaction(async (tx) => {
-    const tables = await lockTarget(tx, database);
+    const tables = await lockTarget(tx, database, approvedServerAddresses(bridgeAddress));
     await tx.$executeRaw`
       CREATE TABLE IF NOT EXISTS public.uat_dataset (
         singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),

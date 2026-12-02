@@ -15,7 +15,7 @@ Set the backend application database and the UAT CLI connection to the dedicated
 
 Set the frontend's VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to that same test provider. Point VITE_API_URL to the local backend. Any service-role credential belongs in the local backend environment.
 
-The seed CLI reads `UAT_DATABASE_URL` explicitly and requires `UAT_MODE=true`. Set the URL to the dedicated database on loopback, with `schema=public` if specified. The command refuses production mode, remote endpoints, alternative databases and unexpected URL options. It verifies the live database name and address before acquiring locks or making changes. The ordinary application `DATABASE_URL` is separate from the seed target.
+The seed CLI reads `UAT_DATABASE_URL` explicitly and requires `UAT_MODE=true`. Set the URL to the dedicated database on loopback, with `schema=public` if specified. The command refuses production mode, remote endpoints, alternative databases and unexpected URL options. It verifies the live database name and address before acquiring locks or making changes. The ordinary application `DATABASE_URL` is separate from the seed target. For a local Docker PostgreSQL instance with a loopback-published port, set `UAT_DOCKER_SERVER_IP` to the exact container IPv4 address reported by your local Docker engine. The URL must still use loopback and the connected database name and server address must both match. Native PostgreSQL requires no Docker setting.
 
 After approval, run the following commands from the repository root with the appropriate environment already loaded.
 
