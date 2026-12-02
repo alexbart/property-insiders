@@ -113,7 +113,7 @@ jobs:
       - name: Run frontend and backend tests
         run: |
           pnpm --filter frontend test
-          pnpm --filter backend test --exclude tests/landlord-reporting.test.ts
+          pnpm --filter backend exec vitest run --exclude tests/landlord-reporting.test.ts
       # Disclosure completeness inspects potentially relevant obligations across properties.
       # Run these append-only fixtures in a separate database from the billing tests.
       - name: Run landlord reporting tests on isolated PostgreSQL
@@ -123,7 +123,7 @@ jobs:
         run: |
           createdb -h 127.0.0.1 -U postgres property_insiders_reporting_ci
           pnpm --filter backend db:migrate:deploy
-          pnpm --filter backend test tests/landlord-reporting.test.ts
+          pnpm --filter backend exec vitest run tests/landlord-reporting.test.ts
 
   ci-success:
     name: CI Success
