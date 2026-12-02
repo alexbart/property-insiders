@@ -86,8 +86,8 @@ export class LandlordService {
     };
   }
 
-  async getLandlordById(landlordId: string): Promise<LandlordWithRelations> {
-    const landlord = await this.client.landlord.findUnique({
+  async getLandlordById(landlordId: string, client: Prisma.TransactionClient = this.client): Promise<LandlordWithRelations> {
+    const landlord = await client.landlord.findUnique({
       where: { id: landlordId },
       include: {
         user: {
@@ -208,7 +208,7 @@ export class LandlordService {
         metadata: { createdBy: actorId },
       });
 
-      return this.getLandlordById(landlord.id);
+      return this.getLandlordById(landlord.id, tx);
     });
   }
 
@@ -325,7 +325,7 @@ export class LandlordService {
         metadata: { updatedBy: actorId },
       });
 
-      return this.getLandlordById(landlord.id);
+      return this.getLandlordById(landlord.id, tx);
     });
   }
 
@@ -363,7 +363,7 @@ export class LandlordService {
         metadata: { updatedBy: actorId },
       });
 
-      return this.getLandlordById(landlord.id);
+      return this.getLandlordById(landlord.id, tx);
     });
   }
 }

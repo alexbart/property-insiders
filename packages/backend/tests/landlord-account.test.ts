@@ -55,3 +55,29 @@ it('requires an admin and a verified matching identity, then revokes and restore
     vi.unstubAllEnvs();
   }
 });
+it('returns the newly created landlord and commits its audit with the record', async () => {
+  vi.stubEnv('SUPABASE_URL', 'https://example.test');
+  vi.stubEnv('SUPABASE_ANON_KEY', 'test-anon');
+  try {
+    const admin = await account('ADMIN');
+    const tag = randomUUID();
+    const email = tag + '@example.test';
+    const { authorizationService } = await import('../src/security/authorization-service');
+    await authorizationService.seedRolesAndPermissions();
+    provider.getUser.mockResolvedValue({ data: { user: { id: admin.supabaseId, email: admin.email } }, error: null });
+    const response = await request(createApp())
+      .post('/v1/api/landlords')
+      .set('Authorization', 'Bearer ' + admin.supabaseId)
+      .send({ type: 'INDIVIDUAL', name: 'Creation regression', email, identification: tag })
+      .expect(201);
+    expect(response.body).toMatchObject({ email, createdBy: admin.id, status: 'ACTIVE' });
+
+    const saved = await prisma.landlord.findUniqueOrThrow({ where: { email } });
+    expect(response.body.id).toBe(saved.id);
+    expect(await prisma.auditLog.count({
+      where: { entityId: saved.id, action: 'LANDLORD_CREATED', userId: admin.id },
+    })).toBe(1);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
