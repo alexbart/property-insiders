@@ -42,14 +42,14 @@ it.skipIf(!live)('authenticates the seeded administrator and invalidates a deact
   await api.get('/v1/api/users').set('Authorization', access).expect(200);
 
   const email = 'uat-test-tenant@example.test';
-  const tenantPassword = password + '-tenant-only';
+  const tenantPassword = 'Uat9Pass';
   const fixture = (await api.post('/v1/api/users').set('Authorization', access)
     .send({ email, roles: ['TENANT'] }).expect(201)).body;
   expect(fixture.status).toBe('PENDING');
   const activation = '/v1/api/users/' + String(fixture.id) + '/uat-password';
   await login(email, tenantPassword).expect(401);
   await api.post(activation).send({ password: tenantPassword }).expect(401);
-  await api.post(activation).set('Authorization', access).send({ password: 'short' }).expect(400);
+  await api.post(activation).set('Authorization', access).send({ password: tenantPassword.slice(0, -1) }).expect(400);
   await api.post(activation).set('Authorization', access).send({ password: tenantPassword }).expect(204);
   const audit = await prisma.auditLog.findFirstOrThrow({ where: { entityId: String(fixture.id), action: 'UAT_PASSWORD_ACTIVATED' } });
   expect(audit).toMatchObject({ oldValues: { status: 'PENDING' }, newValues: { status: 'ACTIVE' } });

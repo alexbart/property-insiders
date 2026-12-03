@@ -495,12 +495,12 @@ function UatPasswordModal({ user, onClose, onActivated }: {
     <Modal isOpen onClose={() => { if (!saving) onClose(); }} title="Set UAT password">
       <form onSubmit={submit} className="space-y-4">
         <p>Set a local UAT password for {user.email} and activate their account.</p>
-        <Input label="UAT password" type="password" autoComplete="new-password" minLength={20} maxLength={128}
+        <Input label="UAT password" type="password" autoComplete="new-password" minLength={8} helperText="Use at least 8 characters." maxLength={128}
           required value={password} onChange={(event) => setPassword(event.target.value)} />
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         <div className="flex justify-end gap-3">
           <Button type="button" variant="outline" disabled={saving} onClick={onClose}>Cancel</Button>
-          <Button type="submit" loading={saving} disabled={saving || password.length < 20}>Set password and activate</Button>
+          <Button type="submit" loading={saving} disabled={saving || password.length < 8}>Set password and activate</Button>
         </div>
       </form>
     </Modal>

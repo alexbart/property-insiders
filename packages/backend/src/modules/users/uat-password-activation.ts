@@ -6,7 +6,7 @@ import { auditService } from '@modules/audit/audit.service';
 import { ActorType } from '@modules/audit/audit.types';
 import { hashUatPassword, verifyLocalUat } from '@modules/auth/uat-password';
 
-const bodySchema = z.object({ password: z.string().min(20).max(128) }).strict();
+const bodySchema = z.object({ password: z.string().min(8).max(128) }).strict();
 
 export async function activateUatPassword(req: Request, res: Response): Promise<void> {
   const id = z.string().cuid().parse(req.params['id']);

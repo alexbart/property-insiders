@@ -5565,7 +5565,7 @@ paths:
               additionalProperties: false
               required: [password]
               properties:
-                password: { type: string, format: password, minLength: 20, maxLength: 128, writeOnly: true }
+                password: { type: string, format: password, minLength: 8, maxLength: 128, writeOnly: true }
       responses:
         '204': { description: Password installed and user activated }
         '400': { description: Invalid request }

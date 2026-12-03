@@ -29,6 +29,6 @@ From the repository root, run `pnpm dev:uat`. It loads the two `.env.uat.local` 
 Provisioning adds two local Auth tables and an administrator audit event. The base portfolio stays in place. The seed reset refuses the modified dataset after account setup.
 ### Activate a pending local test user
 
-In User Management, use Add User to select roles from the assignable catalogue. The profile begins as Pending. In the local UAT password mode, use Set UAT password on that pending profile and enter a unique password of at least 20 characters. The action installs a salted hash and activates the profile in one transaction. The UAT_PASSWORD_ACTIVATED audit event records the administrator and status transition.
+In User Management, use Add User to select roles from the assignable catalogue. The profile begins as Pending. In the local UAT password mode, use Set UAT password on that pending profile and enter a unique password of at least 8 characters. The action installs a salted hash and activates the profile in one transaction. The UAT_PASSWORD_ACTIVATED audit event records the administrator and status transition.
 
 When operating in production, use the Supabase invitation and identity verification workflow. Keep test credentials out of production and have users set their own production password through the provider.
