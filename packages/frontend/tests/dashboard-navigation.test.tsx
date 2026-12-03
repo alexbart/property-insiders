@@ -46,5 +46,8 @@ it('searches only the tenant navigation and opens a matching page from the keybo
   expect(document.documentElement.dataset['appTheme']).toBe('dark');
   expect(localStorage.getItem('property-insiders-theme')).toBe('dark');
   expect(screen.getByRole('link', { name: '+254 723 030 033' })).toHaveAttribute('href', 'tel:+254723030033');
+  expect(screen.getByRole('link', { name: 'Facebook' })).toHaveAttribute(
+    'href', 'https://www.facebook.com/p/Property-Insiders-Commercial-Agency-Ltd-100063897944108/',
+  );
   expect(screen.getByText('Building Value, Securing Your Future.')).toBeVisible();
 });

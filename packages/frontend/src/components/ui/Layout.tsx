@@ -89,7 +89,12 @@ export function AppLayout({ children, className }: AppLayoutProps): JSX.Element 
                   <Phone className="h-4 w-4 text-teal-700" aria-hidden="true" />+254 723 030 033
                 </a>
               </li>
-              <li className="inline-flex items-center gap-1.5"><BookOpen className="h-4 w-4 text-teal-700" aria-hidden="true" />Facebook</li>
+              <li>
+                <a href="https://www.facebook.com/p/Property-Insiders-Commercial-Agency-Ltd-100063897944108/"
+                  className="inline-flex items-center gap-1.5 hover:underline">
+                  <BookOpen className="h-4 w-4 text-teal-700" aria-hidden="true" />Facebook
+                </a>
+              </li>
             </ul>
             <p className="mt-5 border-t border-slate-200 pt-4 text-xs text-slate-600">
               © {new Date().getFullYear()} Property Insiders Commercial Agency Ltd.
