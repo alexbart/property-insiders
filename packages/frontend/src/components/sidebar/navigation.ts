@@ -3,6 +3,7 @@ import { KenyaShillingIcon } from './KenyaShillingIcon';
 import type { LucideIcon } from 'lucide-react';
 import {
   LayoutDashboard,
+  BookOpen,
   Building2,
   Users,
   User,
@@ -34,6 +35,7 @@ const navigationSections: NavigationSection[] = [
     label: 'Overview',
     items: [
       { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+      { name: 'Help', href: '/help', icon: BookOpen },
     ],
   },
   {
@@ -58,7 +60,7 @@ const navigationSections: NavigationSection[] = [
   {
     label: 'Administration',
     items: [
-      { name: 'User Management', href: '/users', icon: Users, permission: 'user:read' },
+      { name: 'User Management', href: '/users', icon: Users, permission: 'user:list' },
       { name: 'Roles & Permissions', href: '/roles', icon: Shield, permission: 'role:read' },
       { name: 'Audit Logs', href: '/audit-logs', icon: ClipboardList, permission: 'audit:list' },
       { name: 'Settings', href: '/settings', icon: Settings, permission: 'system:admin', role: 'ADMIN' },

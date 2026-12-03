@@ -16,6 +16,7 @@ import { UserDetailPage } from '@/features/users/UserDetailPage';
 import { UserEditPage } from '@/features/users/UserEditPage';
 import { RolesPage } from '@/features/roles/RolesPage';
 import { RoleDetailPage } from '@/features/roles/RoleDetailPage';
+import { HelpPage } from '@/features/help/HelpPage';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
 import { PortfolioPage } from '@/features/portfolio/PortfolioPage';
 import { ForbiddenPage } from '@/pages/ForbiddenPage';
@@ -89,6 +90,7 @@ export function App(): JSX.Element {
           {/* Protected routes - no specific permission required beyond authentication */}
           <Route element={<ProtectedRoute />}>
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/help" element={<HelpPage />} />
             <Route path="/portfolio" element={<PortfolioPage />} />
             <Route path="/portfolio/:reportType" element={<PortfolioPage />} />
             <Route path="/profile" element={<ProfilePage />} />

@@ -15,7 +15,10 @@ export function DashboardPage(): JSX.Element {
   const { hasPermission } = useAuth();
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
+        <Link className="rounded-lg border bg-white px-4 py-2 text-sm font-medium text-primary-700 focus-ring" to="/help">Help</Link>
+      </div>
       {hasPermission('dashboard:read') ? (
         <PortfolioDashboard />
       ) : (
