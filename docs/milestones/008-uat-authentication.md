@@ -27,3 +27,8 @@ Set `UAT_PASSWORD_AUTH=true` in the untracked backend `.env.uat.local` and `VITE
 From the repository root, run `pnpm dev:uat`. It loads the two `.env.uat.local` files, verifies the existing dataset, and starts both apps on loopback. The backend port comes from `PORT`, and the frontend port comes from `CORS_ORIGIN`. Set `VITE_API_URL` to the local backend port. Open the URL printed by Vite and use Ctrl+C to stop both processes. Sign in as `admin@property-insiders.com` with the UAT-only password. The browser keeps the token in memory. Reloading requires sign-in again. Tokens expire after one hour and are revoked on logout or account status changes. Password recovery and profile credential editing are unavailable in this mode.
 
 Provisioning adds two local Auth tables and an administrator audit event. The base portfolio stays in place. The seed reset refuses the modified dataset after account setup.
+### Activate a pending local test user
+
+In User Management, use Add User to select roles from the assignable catalogue. The profile begins as Pending. In the local UAT password mode, use Set UAT password on that pending profile and enter a unique password of at least 8 characters. The action installs a salted hash and activates the profile in one transaction. The UAT_PASSWORD_ACTIVATED audit event records the administrator and status transition.
+
+When operating in production, use the Supabase invitation and identity verification workflow. Keep test credentials out of production and have users set their own production password through the provider.

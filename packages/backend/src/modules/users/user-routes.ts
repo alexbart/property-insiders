@@ -1,11 +1,21 @@
 import { Router } from 'express';
 import { asyncHandler } from '@middleware/async-handler';
 import { authenticate } from '@middleware/authenticate';
-import { authorizePermission } from '@middleware/authorize';
+import { authorizeAdmin, authorizePermission } from '@middleware/authorize';
 import { Permission } from '@security/permissions';
 import { userController } from './user-controller';
 
+import { NotFoundError } from '@middleware/error-handler';
+import { uatPasswordMode } from '@modules/auth/uat-password';
+import { activateUatPassword } from './uat-password-activation';
+
 const router = Router();
+
+router.post('/:id/uat-password', asyncHandler(async (_req, _res, next) => {
+  if (!uatPasswordMode()) throw new NotFoundError('Route');
+  next();
+}), asyncHandler(authenticate), asyncHandler(authorizeAdmin()),
+  asyncHandler(authorizePermission(Permission.USER_ACTIVATE)), asyncHandler(activateUatPassword));
 
 router.get('/', asyncHandler(authenticate), asyncHandler(authorizePermission(Permission.USER_LIST)), asyncHandler(userController.listUsers.bind(userController)));
 router.post('/', asyncHandler(authenticate), asyncHandler(authorizePermission(Permission.USER_CREATE)), asyncHandler(userController.createUser.bind(userController)));

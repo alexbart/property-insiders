@@ -1,4 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
+import { apiClient } from '@/lib/api';
+import { uatPasswordEnabled } from '@/lib/uat-password';
+import { listRoles } from '@/features/roles/api';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -7,26 +10,29 @@ import { Badge } from '@/components/ui/Badge';
 import { Modal, ConfirmModal } from '@/components/ui/Modal';
 import { SkeletonTable } from '@/components/ui/LoadingStates';
 import { Search, Plus, ChevronLeft, ChevronRight, Edit, UserX, Shield, Mail, Phone, CheckCircle, AlertCircle } from 'lucide-react';
-import type { User, UserListParams, UserListResponse } from './types';
-import { listUsers, updateUserStatus, assignRoles } from './api';
+import type { CreateUserRequest, User, UserListParams, UserListResponse } from './types';
+import { createUser, listUsers, updateUserStatus, assignRoles } from './api';
 
 export function UsersPage(): JSX.Element {
-  const { hasPermission } = useAuth();
+  const { hasPermission, hasRole } = useAuth();
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
-  const [filters, setFilters] = useState<UserListParams>({ page: 1, limit: 10 });
+  const [, setFilters] = useState<UserListParams>({ page: 1, limit: 10 });
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ACTIVE' | 'INACTIVE' | 'PENDING' | ''>('');
   const [roleFilter, setRoleFilter] = useState<string>('');
+  const [passwordUser, setPasswordUser] = useState<User | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showRolesModal, setShowRolesModal] = useState(false);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmModal, setConfirmModal] = useState<{ open: boolean; user: User; action: 'activate' | 'deactivate' } | null>(null);
+  const [listedUserRoles, setListedUserRoles] = useState<string[]>([]);
   const [availableRoles, setAvailableRoles] = useState<string[]>([]);
+  const [roleOptionsError, setRoleOptionsError] = useState('');
 
   const canCreate = hasPermission('user:create');
   const canUpdate = hasPermission('user:update');
@@ -59,7 +65,7 @@ export function UsersPage(): JSX.Element {
       
       // Extract unique roles from users for filter dropdown
       const roles = Array.from(new Set(response.users.flatMap(u => u.roles))).sort();
-      setAvailableRoles(roles);
+      setListedUserRoles(roles);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to fetch users');
     } finally {
@@ -70,6 +76,17 @@ export function UsersPage(): JSX.Element {
   useEffect(() => {
     fetchUsers();
   }, [fetchUsers]);
+
+  useEffect(() => {
+    if (!canCreate && !canAssignRoles) return;
+    let active = true;
+    void listRoles({ limit: 100 }).then(({ roles }) => {
+      if (active) setAvailableRoles(roles.filter((role) => role.isSystem).map((role) => role.name).sort());
+    }).catch(() => {
+      if (active) setRoleOptionsError('Could not load assignable roles.');
+    });
+    return () => { active = false; };
+  }, [canCreate, canAssignRoles]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -82,14 +99,16 @@ export function UsersPage(): JSX.Element {
     setFilters(prev => ({ ...prev, page: 1 }));
   };
 
-  const handleCreateUser = async () => {
+  const handleCreateUser = async (data: CreateUserRequest) => {
+    setSaving(true);
     try {
-      setSaving(true);
-      await listUsers({ ...filters, page: 1 });
+      await createUser(data);
       setShowCreateModal(false);
-      fetchUsers();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create user');
+      if (pagination.page === 1) {
+        await fetchUsers();
+      } else {
+        setPagination((current) => ({ ...current, page: 1 }));
+      }
     } finally {
       setSaving(false);
     }
@@ -216,7 +235,7 @@ export function UsersPage(): JSX.Element {
             className="w-full sm:w-48 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-sm"
           >
             <option value="">All Roles</option>
-            {availableRoles.map(role => (
+            {listedUserRoles.map(role => (
               <option key={role} value={role}>{role}</option>
             ))}
           </select>
@@ -337,6 +356,11 @@ export function UsersPage(): JSX.Element {
                               <Shield className="w-4 h-4" />
                             </button>
                           )}
+                          {uatPasswordEnabled && hasRole('ADMIN') && canActivate && user.status === 'PENDING' && (
+                            <Button type="button" onClick={() => setPasswordUser(user)}>
+                              Set UAT password
+                            </Button>
+                          )}
                           {(canActivate || canDeactivate) && user.status !== 'PENDING' && (
                             <button
                               onClick={() => setConfirmModal({ open: true, user, action: user.status === 'ACTIVE' ? 'deactivate' : 'activate' })}
@@ -390,11 +414,20 @@ export function UsersPage(): JSX.Element {
         )}
       </Card>
 
+      {passwordUser && (
+        <UatPasswordModal
+          user={passwordUser}
+          onClose={() => setPasswordUser(null)}
+          onActivated={() => { setPasswordUser(null); void fetchUsers(); }}
+        />
+      )}
+
       {/* Create User Modal */}
       <CreateUserModal
         isOpen={showCreateModal}
         onClose={() => setShowCreateModal(false)}
         onSubmit={handleCreateUser}
+        roleOptionsError={roleOptionsError}
         loading={saving}
         availableRoles={availableRoles}
       />
@@ -435,24 +468,65 @@ export function UsersPage(): JSX.Element {
   );
 }
 
+function UatPasswordModal({ user, onClose, onActivated }: {
+  user: User;
+  onClose: () => void;
+  onActivated: () => void;
+}): JSX.Element {
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  async function submit(event: React.FormEvent): Promise<void> {
+    event.preventDefault();
+    setError('');
+    setSaving(true);
+    try {
+      await apiClient.post('/users/' + user.id + '/uat-password', { password });
+      onActivated();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not set the UAT password');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal isOpen onClose={() => { if (!saving) onClose(); }} title="Set UAT password">
+      <form onSubmit={submit} className="space-y-4">
+        <p>Set a local UAT password for {user.email} and activate their account.</p>
+        <Input label="UAT password" type="password" autoComplete="new-password" minLength={8} helperText="Use at least 8 characters." maxLength={128}
+          required value={password} onChange={(event) => setPassword(event.target.value)} />
+        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        <div className="flex justify-end gap-3">
+          <Button type="button" variant="outline" disabled={saving} onClick={onClose}>Cancel</Button>
+          <Button type="submit" loading={saving} disabled={saving || password.length < 8}>Set password and activate</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 // Create User Modal Component
 interface CreateUserModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: () => Promise<void>;
+  onSubmit: (data: CreateUserRequest) => Promise<void>;
   loading: boolean;
   availableRoles: string[];
+  roleOptionsError: string;
 }
 
-function CreateUserModal({ isOpen, onClose, onSubmit, loading, availableRoles }: CreateUserModalProps): JSX.Element {
+function CreateUserModal({ isOpen, onClose, onSubmit, loading, availableRoles, roleOptionsError }: CreateUserModalProps): JSX.Element {
   const [formData, setFormData] = useState<{ email: string; fullName: string; phone: string; roles: string[] }>({ email: '', fullName: '', phone: '', roles: [] });
+  const [submitError, setSubmitError] = useState('');
   const [errors, setErrors] = useState<{ email?: string; fullName?: string }>({});
 
   const validate = () => {
     const newErrors: { email?: string; fullName?: string } = {};
-    if (!formData.email) newErrors.email = 'Email is required';
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) newErrors.email = 'Invalid email format';
-    if (!formData.fullName) newErrors.fullName = 'Full name is required';
+    if (!formData.email.trim()) newErrors.email = 'Email is required';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) newErrors.email = 'Invalid email format';
+    if (!formData.fullName.trim()) newErrors.fullName = 'Full name is required';
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -460,12 +534,24 @@ function CreateUserModal({ isOpen, onClose, onSubmit, loading, availableRoles }:
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validate()) return;
-    await onSubmit();
+    setSubmitError('');
+    try {
+      await onSubmit({
+        email: formData.email.trim(),
+        fullName: formData.fullName.trim(),
+        ...(formData.phone.trim() ? { phone: formData.phone.trim() } : {}),
+        roles: formData.roles,
+      });
+      setFormData({ email: '', fullName: '', phone: '', roles: [] });
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Failed to create user');
+    }
   };
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Add New User" size="lg">
       <form onSubmit={handleSubmit} className="space-y-4">
+        {submitError && <p role="alert" className="text-sm text-red-700">{submitError}</p>}
         <Input
           label="Email"
           type="email"
@@ -492,6 +578,8 @@ function CreateUserModal({ isOpen, onClose, onSubmit, loading, availableRoles }:
         />
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Roles</label>
+          {roleOptionsError && <p role="alert" className="text-sm text-red-700">{roleOptionsError}</p>}
+          {!roleOptionsError && !availableRoles.length && <p role="status">Loading assignable roles…</p>}
           <div className="space-y-2">
             {availableRoles.map(role => (
               <label key={role} className="flex items-center gap-2">

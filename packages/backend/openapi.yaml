@@ -5549,6 +5549,31 @@ paths:
         '403': { description: Insufficient permissions }
         '400': { description: Invalid request }
         '404': { description: Resource not found }
+  /users/{id}/uat-password:
+    post:
+      summary: Activate a pending user with a local UAT password
+      description: Local UAT password mode only. Requires an administrator with user activation permission.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password]
+              properties:
+                password: { type: string, format: password, minLength: 8, maxLength: 128, writeOnly: true }
+      responses:
+        '204': { description: Password installed and user activated }
+        '400': { description: Invalid request }
+        '401': { description: Authentication required }
+        '403': { description: Administrator activation permission required }
+        '404': { description: Local UAT password mode unavailable }
+        '409': { description: User is ineligible for UAT activation }
+
   /users/{id}/roles:
     put:
       operationId: assignRoles
