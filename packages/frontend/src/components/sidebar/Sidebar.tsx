@@ -1,202 +1,87 @@
-import { LandlordActivityLink } from '@/features/finance/LandlordActivityPage';
-import { NavLink, useLocation } from 'react-router-dom';
+import { NavLink } from 'react-router-dom';
 import { twMerge } from 'tailwind-merge';
-import { useAuth } from '@/features/auth/AuthContext';
-import {
-  LayoutDashboard,
-  Building2,
-  Users,
-  User,
-  FileText,
-  DollarSign,
-  Wrench,
-  Eye,
-  Home,
-  Shield,
-  ClipboardList,
-  Settings,
-  LogOut,
-  ChevronLeft,
-  ChevronRight,
-  User as UserIcon,
-} from 'lucide-react';
-import { Button } from '@/components/ui/Button';
-import type { LucideIcon } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { Dialog } from '@headlessui/react';
+import { LandlordActivityLink } from '@/features/finance/LandlordActivityPage';
+import { useNavigationSections } from './navigation';
 
 interface SidebarProps {
   isOpen: boolean;
   onClose: () => void;
-  onToggleCollapse?: () => void;
-  collapsed?: boolean;
+  onToggleCollapse: () => void;
+  collapsed: boolean;
 }
 
-interface NavigationSection {
-  label: string;
-  items: NavigationItem[];
-}
+export function Sidebar({ isOpen, onClose, onToggleCollapse, collapsed }: SidebarProps): JSX.Element {
+  const sections = useNavigationSections();
 
-interface NavigationItem {
-  name: string;
-  href: string;
-  icon: LucideIcon;
-  permission?: string;
-  role?: string;
-  roles?: string[];
-}
-
-const navigationSections: NavigationSection[] = [
-  {
-    label: 'Overview',
-    items: [
-      { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-    ],
-  },
-  {
-    label: 'Property Management',
-    items: [
-      { name: 'Property Portfolio', href: '/properties', icon: Building2, permission: 'property:read' },
-      { name: 'Landlords', href: '/landlords', icon: Users, permission: 'landlord:read' },
-      { name: 'Tenants', href: '/tenants', icon: User, permission: 'tenant:read' },
-      { name: 'Leases', href: '/leases', icon: FileText, permission: 'lease:read' },
-      { name: 'Finance', href: '/finance', icon: DollarSign, permission: 'finance:read' },
-      { name: 'Maintenance', href: '/maintenance', icon: Wrench, permission: 'maintenance:read', role: 'ADMIN' },
-      { name: 'Operational Dashboard', href: '/operational-dashboard', icon: ClipboardList, permission: 'operations:dashboard', roles: ['ADMIN', 'PROPERTY_MANAGER', 'CARETAKER'] },
-      { name: 'Inspections', href: '/inspections', icon: ClipboardList, permission: 'inspection:read', roles: ['ADMIN', 'PROPERTY_MANAGER', 'CARETAKER'] },
-      { name: 'Vendors', href: '/vendors', icon: Wrench, permission: 'vendor:admin', role: 'ADMIN' },
-      { name: 'Work Orders', href: '/work-orders', icon: Wrench, permission: 'work-order:read', roles: ['ADMIN', 'PROPERTY_MANAGER', 'CARETAKER'] },
-      { name: 'Operations Assignments', href: '/operations-assignments', icon: ClipboardList, permission: 'work-assignment:admin', role: 'ADMIN' },
-      { name: 'My Maintenance', href: '/my-maintenance', icon: Wrench, permission: 'maintenance:own', role: 'TENANT' },
-      { name: 'Vacancies & Viewings', href: '/vacancies', icon: Eye, permission: 'vacancy:read' },
-      { name: 'Property Listings', href: '/listings', icon: Home, permission: 'listing:read' },
-    ],
-  },
-  {
-    label: 'Administration',
-    items: [
-      { name: 'User Management', href: '/users', icon: Users, permission: 'user:read' },
-      { name: 'Roles & Permissions', href: '/roles', icon: Shield, permission: 'role:read' },
-      { name: 'Audit Logs', href: '/audit-logs', icon: ClipboardList, permission: 'audit:list' },
-      { name: 'Settings', href: '/settings', icon: Settings, permission: 'system:admin' },
-    ],
-  },
-];
-
-export function Sidebar({ isOpen, onClose, onToggleCollapse, collapsed = false }: SidebarProps): JSX.Element {
-  const location = useLocation();
-  const { user, hasPermission, hasRole, logout, loading } = useAuth();
-
-  const filteredSections = navigationSections.map(section => ({
-    ...section,
-    items: section.items.filter(item => (!item.permission || hasPermission(item.permission)) && (!item.role || hasRole(item.role)) && (!item.roles || item.roles.some(hasRole))),
-  })).filter(section => section.items.length > 0);
+  function links(compact: boolean) {
+    return (
+      <nav className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3" aria-label="Main navigation">
+        {sections.map((section) => (
+          <div key={section.label}>
+            {!compact && <h2 className="px-2 pb-1 text-xs font-medium text-slate-400">{section.label}</h2>}
+            <ul className="space-y-0.5">
+              {section.items.map((item) => (
+                <li key={item.href}>
+                  <NavLink
+                    to={item.href}
+                    onClick={onClose}
+                    aria-label={item.name}
+                    title={compact ? item.name : undefined}
+                    className={({ isActive }) => twMerge(
+                      'flex min-h-9 items-center gap-2.5 rounded-lg px-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-300',
+                      compact && 'justify-center',
+                      isActive ? 'bg-teal-300/15 font-medium text-teal-200' : 'text-slate-300 hover:bg-white/10 hover:text-white',
+                    )}
+                  >
+                    <item.icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {!compact && <span>{item.name}</span>}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+        <LandlordActivityLink />
+      </nav>
+    );
+  }
 
   return (
     <>
-      {/* Mobile overlay */}
-      {isOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-gray-900/50 lg:hidden"
-          onClick={onClose}
-          aria-hidden="true"
-        />
-      )}
-
-      {/* Sidebar */}
-      <aside
-        className={twMerge(
-          'fixed lg:sticky top-16 z-50 h-[calc(100vh-4rem)] bg-white border-r border-gray-200 transition-all duration-300 ease-in-out',
-          collapsed ? 'w-20' : 'w-64',
-          isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
-          'flex flex-col'
-        )}
-        aria-label="Main navigation"
-      >
-        {/* Collapse toggle (desktop only) */}
-        <div className="hidden lg:flex items-center justify-center h-12 border-b border-gray-200">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="w-8 h-8 p-0"
-            onClick={onToggleCollapse}
-            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          >
-            {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-          </Button>
+      <aside className={twMerge(
+        'sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-slate-800 bg-slate-950 text-white lg:flex',
+        collapsed ? 'w-[68px]' : 'w-56',
+      )} aria-label="Desktop sidebar">
+        <div className="flex h-16 shrink-0 items-center gap-2.5 border-b border-white/10 px-4">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-teal-300 text-xs font-bold text-slate-950" aria-hidden="true">PI</span>
+          {!collapsed && <span className="text-sm font-semibold">Property Insiders</span>}
         </div>
-
-        {/* Navigation */}
-        <nav className="flex-1 py-4 overflow-y-auto" aria-label="Main">
-          <LandlordActivityLink />
-          {filteredSections.map((section) => (
-            <div key={section.label} className="px-3">
-              {!collapsed && (
-                <h3 className="px-3 py-2 text-xs font-semibold text-gray-400 uppercase tracking-wider">
-                  {section.label}
-                </h3>
-              )}
-              <ul className="space-y-1" role="list">
-                {section.items.map((item) => {
-                  const isActive = location.pathname === item.href || 
-                    (item.href !== '/' && location.pathname.startsWith(item.href));
-                  
-                  return (
-                    <li key={item.name}>
-                      <NavLink
-                        to={item.href}
-                        onClick={onClose}
-                        className={({ isActive: active }) => twMerge(
-                          'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
-                          'focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
-                          collapsed
-                            ? 'justify-center'
-                            : 'justify-start',
-                          active
-                            ? 'bg-primary-50 text-primary-700'
-                            : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                        )}
-                        aria-current={isActive ? 'page' : undefined}
-                        title={collapsed ? item.name : undefined}
-                      >
-                        <item.icon className={twMerge('w-5 h-5 flex-shrink-0', isActive ? 'text-primary-600' : 'text-gray-400')} aria-hidden="true" />
-                        {!collapsed && <span>{item.name}</span>}
-                      </NavLink>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-        </nav>
-
-        {/* User section & logout */}
-        <div className="border-t border-gray-200 p-4">
-          {!collapsed && user && (
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-full bg-primary-100 flex items-center justify-center flex-shrink-0">
-                <UserIcon className="w-5 h-5 text-primary-600" aria-hidden="true" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-gray-900 truncate">{user.email}</p>
-                <p className="text-xs text-gray-500 truncate">
-                  {user.roles.length > 0 ? user.roles.join(', ') : 'No roles'}
-                </p>
-              </div>
-            </div>
-          )}
-
-          <Button
-            variant={collapsed ? 'ghost' : 'outline'}
-            className="w-full"
-            size="sm"
-            onClick={async () => { await logout(); onClose(); }}
-            disabled={loading}
-            aria-label={collapsed ? 'Logout' : undefined}
-          >
-            <LogOut className="w-4 h-4 mr-2" aria-hidden="true" />
-            {!collapsed && <span>Logout</span>}
-          </Button>
+        {links(collapsed)}
+        <div className="border-t border-white/10 p-3">
+          <button type="button" onClick={onToggleCollapse}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className={twMerge('flex min-h-9 w-full items-center gap-2 rounded-lg px-2 text-sm text-slate-300 hover:bg-white/10 hover:text-white', collapsed && 'justify-center')}>
+            {collapsed ? <ChevronRight className="h-4 w-4" aria-hidden="true" /> : <>
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              <span>Collapse</span>
+            </>}
+          </button>
         </div>
       </aside>
+      <Dialog open={isOpen} onClose={onClose} className="relative z-50 lg:hidden">
+        <div className="fixed inset-0 bg-slate-950/60" aria-hidden="true" />
+        <Dialog.Panel className="fixed inset-y-0 left-0 flex w-64 max-w-[85vw] flex-col bg-slate-950 text-white">
+          <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-4">
+            <Dialog.Title className="text-sm font-semibold">Property Insiders</Dialog.Title>
+            <button type="button" onClick={onClose} className="rounded p-2 hover:bg-white/10" aria-label="Close navigation">
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
+          {isOpen && links(false)}
+        </Dialog.Panel>
+      </Dialog>
     </>
   );
 }

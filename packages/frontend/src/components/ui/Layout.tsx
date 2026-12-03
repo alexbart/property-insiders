@@ -3,7 +3,7 @@ import { twMerge } from 'tailwind-merge';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Sidebar } from '@/components/sidebar/Sidebar';
 import { Header } from '@/components/sidebar/Header';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 interface AppLayoutProps {
   children: ReactNode;
@@ -14,6 +14,15 @@ export function AppLayout({ children, className }: AppLayoutProps): JSX.Element 
   const { isAuthenticated, loading } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 1024px)');
+    function closeMobileNavigation(event: MediaQueryListEvent) {
+      if (event.matches) setSidebarOpen(false);
+    }
+    desktop.addEventListener('change', closeMobileNavigation);
+    return () => desktop.removeEventListener('change', closeMobileNavigation);
+  }, []);
 
   if (loading) {
     return (
@@ -29,7 +38,7 @@ export function AppLayout({ children, className }: AppLayoutProps): JSX.Element 
 
   const handleMenuClick = () => setSidebarOpen(true);
   const handleSidebarClose = () => setSidebarOpen(false);
-  const handleToggleSidebarCollapse = () => setSidebarCollapsed(!sidebarCollapsed);
+  const handleToggleSidebarCollapse = () => setSidebarCollapsed((value) => !value);
 
   return (
     <div className={twMerge('min-h-screen bg-gray-50 flex', className)}>
@@ -39,11 +48,9 @@ export function AppLayout({ children, className }: AppLayoutProps): JSX.Element 
         onToggleCollapse={handleToggleSidebarCollapse}
         collapsed={sidebarCollapsed}
       />
-      <div className="flex-1 flex flex-col min-w-0 lg:ml-64">
+      <div className="flex-1 flex flex-col min-w-0">
         <Header
           onMenuClick={handleMenuClick}
-          sidebarCollapsed={sidebarCollapsed}
-          onToggleSidebarCollapse={handleToggleSidebarCollapse}
         />
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
           {children}
