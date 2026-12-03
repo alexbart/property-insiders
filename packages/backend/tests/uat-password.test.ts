@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
@@ -12,9 +11,11 @@ it('requires explicitly enabled development outside Vercel and hashes with a uni
   vi.stubEnv('UAT_MODE', 'true');
   vi.stubEnv('UAT_PASSWORD_AUTH', 'true');
   expect(uatPasswordMode()).toBe(false);
+  await request(createApp()).post('/v1/api/users/test-user/uat-password').expect(404);
   vi.stubEnv('NODE_ENV', 'development');
   vi.stubEnv('VERCEL', '1');
   expect(uatPasswordMode()).toBe(false);
+  await request(createApp()).post('/v1/api/users/test-user/uat-password').expect(404);
   vi.stubEnv('VERCEL', '');
   expect(uatPasswordMode()).toBe(true);
   const first = await hashUatPassword('synthetic integration password');
@@ -40,22 +41,30 @@ it.skipIf(!live)('authenticates the seeded administrator and invalidates a deact
   expect(profile.body.roles).toContain('ADMIN');
   await api.get('/v1/api/users').set('Authorization', access).expect(200);
 
-  const role = await prisma.role.findUniqueOrThrow({ where: { name: 'TENANT' } });
-  const fixture = await prisma.user.create({ data: {
-    email: 'uat-test-tenant@example.test', supabaseId: 'uat-test-' + randomUUID(), status: 'ACTIVE',
-    userRoles: { create: { roleId: role.id } },
-  } });
-  const { salt, hash } = await hashUatPassword(password);
-  await prisma.$executeRaw`INSERT INTO public.uat_password_credentials (user_id, salt, hash) VALUES (${fixture.id}, ${salt}, ${hash})`;
-  const tenant = await login(fixture.email, password).expect(200);
+  const email = 'uat-test-tenant@example.test';
+  const tenantPassword = password + '-tenant-only';
+  const fixture = (await api.post('/v1/api/users').set('Authorization', access)
+    .send({ email, roles: ['TENANT'] }).expect(201)).body;
+  expect(fixture.status).toBe('PENDING');
+  const activation = '/v1/api/users/' + String(fixture.id) + '/uat-password';
+  await login(email, tenantPassword).expect(401);
+  await api.post(activation).send({ password: tenantPassword }).expect(401);
+  await api.post(activation).set('Authorization', access).send({ password: 'short' }).expect(400);
+  await api.post(activation).set('Authorization', access).send({ password: tenantPassword }).expect(204);
+  const audit = await prisma.auditLog.findFirstOrThrow({ where: { entityId: String(fixture.id), action: 'UAT_PASSWORD_ACTIVATED' } });
+  expect(audit).toMatchObject({ oldValues: { status: 'PENDING' }, newValues: { status: 'ACTIVE' } });
+  expect(JSON.stringify(audit)).not.toContain(tenantPassword);
+  await api.post(activation).set('Authorization', access).send({ password: tenantPassword }).expect(409);
+  const tenant = await login(email, tenantPassword).expect(200);
   const tenantAccess = header(tenant.body.accessToken as string);
   await api.get('/v1/api/users').set('Authorization', tenantAccess).expect(403);
+  await api.post(activation).set('Authorization', tenantAccess).send({ password: tenantPassword }).expect(403);
   await api.patch('/v1/api/users/' + fixture.id + '/status').set('Authorization', access).send({ status: 'INACTIVE' }).expect(200);
   await api.get('/v1/api/auth/me').set('Authorization', tenantAccess).expect(401);
-  await login(fixture.email, password).expect(401);
+  await login(email, tenantPassword).expect(401);
   await api.patch('/v1/api/users/' + fixture.id + '/status').set('Authorization', access).send({ status: 'ACTIVE' }).expect(200);
   await api.get('/v1/api/auth/me').set('Authorization', tenantAccess).expect(401);
-  await login(fixture.email, password).expect(200);
+  await login(email, tenantPassword).expect(200);
   await api.post('/v1/api/auth/logout').set('Authorization', access).expect(204);
   await api.get('/v1/api/auth/me').set('Authorization', access).expect(401);
 }, 30000);
