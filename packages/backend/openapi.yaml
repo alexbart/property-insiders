@@ -21,6 +21,40 @@ tags:
   - name: Finance
     description: Permission-scoped rental receivables and ledger entries
 paths:
+  /settings/company:
+    get:
+      operationId: getCompanySettings
+      tags: [Settings]
+      security: [{ bearerAuth: [] }]
+      description: Requires ADMIN and system:admin.
+      responses:
+        '200':
+          description: Saved company profile or defaults
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanySettings' }
+        '401': { description: Authentication required }
+        '403': { description: Administrator access required }
+    put:
+      operationId: saveCompanySettings
+      tags: [Settings]
+      security: [{ bearerAuth: [] }]
+      description: Replaces the profile at the supplied revision and records an audit event.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CompanySettings' }
+      responses:
+        '200':
+          description: Saved company profile with the new revision
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanySettings' }
+        '400': { description: Invalid profile }
+        '401': { description: Authentication required }
+        '403': { description: Administrator access required }
+        '409': { description: Settings changed since they were loaded }
   /operations/dashboard:
     get:
       operationId: getOperationalDashboard
@@ -7096,6 +7130,17 @@ components:
       type: http
       scheme: bearer
   schemas:
+    CompanySettings:
+      type: object
+      additionalProperties: false
+      required: [companyName, logoUrl, supportEmail, phone, address, revision]
+      properties:
+        companyName: { type: string, minLength: 1, maxLength: 120 }
+        logoUrl: { type: string, maxLength: 2048, description: HTTPS image URL or empty string }
+        supportEmail: { type: string, maxLength: 254, description: Email address or empty string }
+        phone: { type: string, maxLength: 32 }
+        address: { type: string, maxLength: 500 }
+        revision: { type: integer, minimum: 0, maximum: 2147483647 }
     OperationalDashboard:
       type: object
       additionalProperties: false

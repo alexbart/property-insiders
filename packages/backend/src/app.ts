@@ -16,6 +16,7 @@ import { healthRouter } from './routes/health';
 import { openApiRouter } from './routes/openapi';
 import { auditRouter } from './modules/audit/audit.router';
 import { authRouter } from './modules/auth/auth-routes';
+import { companySettingsRouter } from './modules/settings/company-settings-router';
 import { userRouter } from './modules/users/user-routes';
 import { roleRouter } from './modules/roles/role-routes';
 import { tenantRouter } from './modules/tenants/tenant-routes';
@@ -78,6 +79,7 @@ export function createApp(): express.Application {
   api.use('/auth', authRouter);
   api.use('/audit-logs', auditRouter);
   api.use('/users', userRouter);
+  api.use('/settings/company', companySettingsRouter);
   api.use('/roles', roleRouter);
   api.use('/landlords', landlordRouter);
   api.use('/properties', propertyRouter);

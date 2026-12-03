@@ -1698,3 +1698,15 @@ model InspectionMaintenanceReferral {
   actor User @relation(fields:[actorId],references:[id],onDelete:Restrict)
   @@map("inspection_maintenance_referrals")
 }
+
+model CompanySettings {
+  id           Int    @id
+  companyName  String @db.VarChar(120)
+  logoUrl      String @db.VarChar(2048)
+  supportEmail String @db.VarChar(254)
+  phone        String @db.VarChar(32)
+  address      String @db.VarChar(500)
+  revision     Int
+
+  @@map("company_settings")
+}
