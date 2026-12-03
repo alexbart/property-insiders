@@ -1,16 +1,18 @@
 import { NavLink, useNavigate } from 'react-router-dom';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Dialog } from '@headlessui/react';
 import { useNavigationSections } from './navigation';
 import { twMerge } from 'tailwind-merge';
 import { useAuth } from '@/features/auth/AuthContext';
-import { User, LogOut, Menu, Bell, ChevronDown, Search, Settings, X } from 'lucide-react';
+import { User, LogOut, Menu, Bell, Moon, Sun, ChevronDown, Search, Settings, X } from 'lucide-react';
 
 interface HeaderProps {
   onMenuClick: () => void;
+  darkTheme: boolean;
+  onToggleTheme: () => void;
 }
 
-export function Header({ onMenuClick }: HeaderProps): JSX.Element {
+export function Header({ onMenuClick, darkTheme, onToggleTheme }: HeaderProps): JSX.Element {
   const { user, logout, loading, hasPermission, hasRole } = useAuth();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -26,17 +28,6 @@ export function Header({ onMenuClick }: HeaderProps): JSX.Element {
   const matches = sections.flatMap((section) =>
     section.items.filter((item) => (item.name + ' ' + section.label).toLowerCase().includes(query.trim().toLowerCase())),
   );
-
-  useEffect(() => {
-    function shortcut(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.repeat || event.isComposing || event.key.toLowerCase() !== 'k' || !(event.metaKey || event.ctrlKey)) return;
-      event.preventDefault();
-      setQuery('');
-      setSearchOpen(true);
-    }
-    window.addEventListener('keydown', shortcut);
-    return () => window.removeEventListener('keydown', shortcut);
-  }, []);
 
   function openSearch() {
     setQuery('');
@@ -73,12 +64,16 @@ export function Header({ onMenuClick }: HeaderProps): JSX.Element {
               aria-label="Search pages" aria-haspopup="dialog">
               <Search className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">Search pages</span>
-              <kbd className="ml-6 hidden rounded border border-slate-200 bg-white px-1.5 text-xs md:inline">Ctrl/⌘ K</kbd>
             </button>
           </div>
 
           {/* Right side - Notifications, User menu */}
           <div className="flex items-center gap-2 sm:gap-3">
+            <button type="button" onClick={onToggleTheme} aria-label="Dark theme" aria-pressed={darkTheme}
+              title={darkTheme ? 'Switch to light theme' : 'Switch to dark theme'}
+              className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-700">
+              {darkTheme ? <Sun className="h-5 w-5" aria-hidden="true" /> : <Moon className="h-5 w-5" aria-hidden="true" />}
+            </button>
             {/* Notifications */}
             <div className="relative">
               <button
