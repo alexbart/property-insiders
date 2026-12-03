@@ -197,3 +197,10 @@ const appName = env.VITE_APP_NAME;
 # Print validated config (backend)
 cd packages/backend && node -e "require('./dist/config/env').getEnv()"
 ```
+
+
+### Property photo storage
+
+Set `CLOUDINARY_URL=cloudinary://<API_KEY>:<API_SECRET>@<CLOUD_NAME>` in the backend environment. Copy the connection string from the Cloudinary console or URL-encode any reserved characters in the key and secret. For local UAT, use the untracked backend `.env.uat.local` and restart the UAT backend. Use a dedicated Cloudinary product environment for test photos. Keep the key and secret out of Git, frontend configuration, and chat.
+
+Administrators with property update access can upload JPEG, PNG, or WebP through Property Details. Each property accepts up to 20 photos, up to 3 MB each. Cloudinary stores them with authenticated delivery. The gallery retrieves images through the API after checking the viewer’s administrator role and property read permission.

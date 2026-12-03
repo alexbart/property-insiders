@@ -8,14 +8,15 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Alert } from '@/components/ui/Alert';
 import { ConfirmModal } from '@/components/ui/Modal';
-import { ArrowLeft, Home, Building, MapPin, Edit, Trash2, Loader2, Share2, Image, Users, Building2, Home as HomeIcon, Plus } from 'lucide-react';
+import { ArrowLeft, Home, Building, MapPin, Edit, Trash2, Loader2, Share2, Users, Building2, Home as HomeIcon, Plus } from 'lucide-react';
+import { PropertyPhotoGallery } from './PropertyPhotoGallery';
 import { format } from 'date-fns';
 import { getProperty, updatePropertyStatus, listOwnershipShares, endOwnershipShare, type Property, type OwnershipShare } from './api';
 
 export function PropertyDetailPage(): JSX.Element {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { hasPermission } = useAuth();
+  const { hasPermission, hasRole } = useAuth();
   const [property, setProperty] = useState<Property | null>(null);
   const [ownershipShares, setOwnershipShares] = useState<OwnershipShare[]>([]);
   const [loading, setLoading] = useState(true);
@@ -371,27 +372,8 @@ export function PropertyDetailPage(): JSX.Element {
               )}
             </Card>
 
-            {property.media && property.media.length > 0 && (
-              <Card className="p-6">
-                <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
-                  <Image className="h-5 w-5 text-gray-400" />
-                  Photographs
-                </h2>
-                <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-                  {property.media.map((media) => (
-                    <div key={media.id} className="relative aspect-video bg-gray-100 rounded-lg overflow-hidden">
-                      <div className="absolute inset-0 flex items-center justify-center text-gray-400">
-                        <Image className="h-12 w-12" />
-                        <span className="ml-2 text-sm">Media placeholder</span>
-                      </div>
-                      {media.isPrimary && (
-                        <span className="absolute top-2 left-2 badge badge-primary">Primary</span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-                <p className="text-sm text-gray-500 mt-4">Image uploads require storage configuration.</p>
-              </Card>
+            {hasRole('ADMIN') && (
+              <PropertyPhotoGallery key={property.id} property={property} canUpload={canUpdate} />
             )}
           </div>
 
