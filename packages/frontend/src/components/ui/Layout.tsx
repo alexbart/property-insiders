@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { twMerge } from 'tailwind-merge';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Sidebar } from '@/components/sidebar/Sidebar';
+import { CompanyLogo } from '@/components/ui/CompanyLogo';
 import { Header } from '@/components/sidebar/Header';
 import { useEffect, useState } from 'react';
 
@@ -78,7 +79,10 @@ export function AppLayout({ children, className }: AppLayoutProps): JSX.Element 
         </main>
         <footer className="mt-auto border-t border-slate-200 bg-white">
           <div className="mx-auto max-w-7xl px-4 py-7 sm:px-6 lg:px-8">
-            <p className="font-semibold text-slate-900">Building Value, Securing Your Future.</p>
+            <div className="flex items-center gap-3">
+              <CompanyLogo className="h-12 w-12" />
+              <p className="font-semibold text-slate-900">Building Value, Securing Your Future.</p>
+            </div>
             <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-600">
               Property Insiders Commercial Agency Ltd. connects you with verified plots, commercial spaces, and construction solutions across Eldama Ravine.
             </p>

@@ -1,3 +1,4 @@
+import { CompanyLogo } from '@/components/ui/CompanyLogo';
 import { NavLink } from 'react-router-dom';
 import { twMerge } from 'tailwind-merge';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
@@ -55,7 +56,7 @@ export function Sidebar({ isOpen, onClose, onToggleCollapse, collapsed }: Sideba
         collapsed ? 'w-[68px]' : 'w-56',
       )} aria-label="Desktop sidebar">
         <div className="flex h-16 shrink-0 items-center gap-2.5 border-b border-white/10 px-4">
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-teal-300 text-xs font-bold text-slate-950" aria-hidden="true">PI</span>
+          <CompanyLogo decorative={!collapsed} />
           {!collapsed && <span className="text-sm font-semibold">Property Insiders</span>}
         </div>
         {links(collapsed)}
@@ -74,7 +75,10 @@ export function Sidebar({ isOpen, onClose, onToggleCollapse, collapsed }: Sideba
         <div className="fixed inset-0 bg-slate-950/60" aria-hidden="true" />
         <Dialog.Panel className="fixed inset-y-0 left-0 flex w-64 max-w-[85vw] flex-col bg-slate-950 text-white">
           <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-4">
-            <Dialog.Title className="text-sm font-semibold">Property Insiders</Dialog.Title>
+            <Dialog.Title className="flex items-center gap-2.5 text-sm font-semibold">
+              <CompanyLogo decorative />
+              Property Insiders
+            </Dialog.Title>
             <button type="button" onClick={onClose} className="rounded p-2 hover:bg-white/10" aria-label="Close navigation">
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
