@@ -15,6 +15,7 @@ export function LoginPage(): JSX.Element {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [logoFailed, setLogoFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -40,9 +41,19 @@ export function LoginPage(): JSX.Element {
     <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-md w-full space-y-8">
         <div>
-          <div className="mx-auto h-12 w-12 rounded-lg bg-primary-600 flex items-center justify-center">
-            <span className="text-white font-bold text-xl">PI</span>
-          </div>
+          {logoFailed ? (
+            <div aria-hidden="true" className="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-primary-600">
+              <span className="text-xl font-bold text-white">PI</span>
+            </div>
+          ) : (
+            <img
+              src="https://res.cloudinary.com/dqumfdwvz/image/upload/v1795848824/propertyinsiders_mogp0s.jpg"
+              alt="Property Insiders logo"
+              referrerPolicy="no-referrer"
+              className="mx-auto h-20 max-w-48 object-contain"
+              onError={() => setLogoFailed(true)}
+            />
+          )}
           <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">Sign in to Property Insiders</h2>
           <p className="mt-2 text-center text-sm text-gray-600">
             Or{' '}
