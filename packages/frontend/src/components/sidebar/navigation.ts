@@ -1,4 +1,5 @@
 import { useAuth } from '@/features/auth/AuthContext';
+import { KenyaShillingIcon } from './KenyaShillingIcon';
 import type { LucideIcon } from 'lucide-react';
 import {
   LayoutDashboard,
@@ -6,7 +7,6 @@ import {
   Users,
   User,
   FileText,
-  DollarSign,
   Wrench,
   Eye,
   Home,
@@ -23,7 +23,7 @@ interface NavigationSection {
 interface NavigationItem {
   name: string;
   href: string;
-  icon: LucideIcon;
+  icon: LucideIcon | typeof KenyaShillingIcon;
   permission?: string;
   role?: string;
   roles?: string[];
@@ -43,7 +43,7 @@ const navigationSections: NavigationSection[] = [
       { name: 'Landlords', href: '/landlords', icon: Users, permission: 'landlord:read' },
       { name: 'Tenants', href: '/tenants', icon: User, permission: 'tenant:read' },
       { name: 'Leases', href: '/leases', icon: FileText, permission: 'lease:read' },
-      { name: 'Finance', href: '/finance', icon: DollarSign, permission: 'finance:read' },
+      { name: 'Finance', href: '/finance', icon: KenyaShillingIcon, permission: 'finance:read' },
       { name: 'Maintenance', href: '/maintenance', icon: Wrench, permission: 'maintenance:read', role: 'ADMIN' },
       { name: 'Operational Dashboard', href: '/operational-dashboard', icon: ClipboardList, permission: 'operations:dashboard', roles: ['ADMIN', 'PROPERTY_MANAGER', 'CARETAKER'] },
       { name: 'Inspections', href: '/inspections', icon: ClipboardList, permission: 'inspection:read', roles: ['ADMIN', 'PROPERTY_MANAGER', 'CARETAKER'] },

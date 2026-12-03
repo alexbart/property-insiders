@@ -9,7 +9,7 @@ import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Modal, ConfirmModal } from '@/components/ui/Modal';
 import { SkeletonTable } from '@/components/ui/LoadingStates';
-import { Search, Plus, ChevronLeft, ChevronRight, Edit, UserX, Shield, Mail, Phone, CheckCircle, AlertCircle } from 'lucide-react';
+import { Search, Plus, ChevronLeft, ChevronRight, Edit, UserX, Shield, Mail, Phone, CheckCircle, AlertCircle, ArrowUpRight } from 'lucide-react';
 import type { CreateUserRequest, User, UserListParams, UserListResponse } from './types';
 import { createUser, listUsers, updateUserStatus, assignRoles } from './api';
 
@@ -202,6 +202,37 @@ export function UsersPage(): JSX.Element {
           </Button>
         )}
       </div>
+
+      {!loading && !error && listedUserRoles.length > 0 && (
+        <section aria-labelledby="user-role-summary" className="space-y-3">
+          <h2 id="user-role-summary" className="text-sm font-semibold text-gray-900">Roles on this page</h2>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {listedUserRoles.map((role) => {
+              const members = users.filter((user) => user.roles.includes(role));
+              const active = roleFilter === role;
+              return (
+                <button key={role} type="button" aria-pressed={active}
+                  onClick={() => { setRoleFilter(active ? '' : role); handleFilterChange(); }}
+                  className="group rounded-xl border border-gray-200 bg-white p-4 text-left shadow-sm transition-shadow hover:shadow-md focus-ring aria-pressed:ring-2 aria-pressed:ring-primary-500">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-sm font-semibold capitalize text-gray-900">{role.toLowerCase().replace(/_/g, ' ')}</span>
+                    <ArrowUpRight className="h-4 w-4 shrink-0 text-gray-400 group-hover:text-primary-700" aria-hidden="true" />
+                  </div>
+                  <p className="mt-1 text-sm text-gray-600">{members.length} {members.length === 1 ? 'account' : 'accounts'}</p>
+                  <div className="mt-3 flex -space-x-1.5" aria-hidden="true">
+                    {members.slice(0, 4).map((member) => (
+                      <span key={member.id} className="grid h-8 w-8 place-items-center rounded-full border-2 border-white bg-primary-100 text-xs font-semibold text-primary-700">
+                        {(member.fullName?.trim() || member.email).slice(0, 2).toUpperCase()}
+                      </span>
+                    ))}
+                    {members.length > 4 && <span className="grid h-8 w-8 place-items-center rounded-full border-2 border-white bg-gray-100 text-xs text-gray-700">+{members.length - 4}</span>}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Filters */}
       <Card className="p-4">

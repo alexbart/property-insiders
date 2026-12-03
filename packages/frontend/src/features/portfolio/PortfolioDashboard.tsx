@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ArrowUpRight, Building2, CalendarDays, ClipboardCheck, Gauge, Home, KeyRound, Users, Wrench } from 'lucide-react';
+import { KenyaShillingIcon } from '@/components/sidebar/KenyaShillingIcon';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { RentSummary } from './RentSummary';
@@ -14,6 +16,14 @@ import {
   type Tenancies,
 } from './portfolio-api';
 
+const metricIcons = {
+  landlords: Users, tenants: Users, properties: Building2, buildings: Building2,
+  units: Home, available: KeyRound, physical: Home, occupancy_rate: Gauge,
+  active_leases: ClipboardCheck, scheduled_leases: CalendarDays, upcoming_expiries: CalendarDays,
+  inspection: ClipboardCheck, maintenance: Wrench, pending_properties: ClipboardCheck,
+  legacy_occupied: Home, projected_share: KenyaShillingIcon,
+};
+
 function Cards({
   metrics,
   links,
@@ -22,21 +32,27 @@ function Cards({
   links: ReadonlyArray<readonly [string, string, string?]>;
 }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      {links.map(([key, label, to]) => (
-        <Card key={key} className="p-4">
-          {to ? (
-            <Link className="text-sm text-primary-700 underline" to={to}>
-              {label}
-            </Link>
-          ) : (
-            <p className="text-sm text-gray-700">{label}</p>
-          )}
-          <p className="mt-1 text-2xl font-semibold">
-            {format(metrics[key], key)}
-          </p>
-        </Card>
-      ))}
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {links.map(([key, label, to]) => {
+        const Icon = metricIcons[key as keyof typeof metricIcons] ?? Gauge;
+        const content = <>
+          <div className="flex items-start justify-between gap-3">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary-50 text-primary-700">
+              <Icon className="h-4 w-4" aria-hidden="true" />
+            </span>
+            {to && <ArrowUpRight className="h-4 w-4 text-gray-400 group-hover:text-primary-700" aria-hidden="true" />}
+          </div>
+          <p className="mt-3 text-sm font-medium text-gray-600">{label}</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums text-gray-900">{format(metrics[key], key)}</p>
+        </>;
+        const surface = 'block h-full rounded-xl border border-gray-200 bg-white p-4 shadow-sm';
+        return to ? (
+          <Link key={key} to={to} aria-label={label}
+            className={`group ${surface} no-underline transition-shadow hover:shadow-md focus-ring`}>
+            {content}
+          </Link>
+        ) : <div key={key} className={surface}>{content}</div>;
+      })}
     </div>
   );
 }
