@@ -1,11 +1,27 @@
-import { Router } from 'express';
+import { raw, Router } from 'express';
 import { asyncHandler } from '@middleware/async-handler';
+import { AppError } from '@middleware/error-handler';
 import { authenticate } from '@middleware/authenticate';
-import { authorizePermission } from '@middleware/authorize';
+import { authorizeAdmin, authorizePermission } from '@middleware/authorize';
 import { Permission } from '@security/permissions';
 import { propertyController } from './property-controller';
 
+import { maxPhotoBytes, readPropertyPhoto, removePropertyPhoto, uploadPropertyPhoto } from './property-photos';
+
 const router = Router();
+const photoBody = raw({ type: 'image/*', limit: maxPhotoBytes, inflate: false });
+
+router.post('/:id/photos', asyncHandler(authenticate), asyncHandler(authorizeAdmin()),
+  asyncHandler(authorizePermission(Permission.PROPERTY_READ, Permission.PROPERTY_UPDATE)),
+  (req, res, next) => photoBody(req, res, (error?: { status?: number }) => {
+    if (error?.status === 413) return next(new AppError('PHOTO_TOO_LARGE', 'Choose a photo up to 3 MB.', 413));
+    if (error?.status === 415) return next(new AppError('UNSUPPORTED_PHOTO_ENCODING', 'Upload the original image file.', 415));
+    next(error);
+  }), asyncHandler(uploadPropertyPhoto));
+router.get('/:id/photos/:photoId', asyncHandler(authenticate), asyncHandler(authorizeAdmin()),
+  asyncHandler(authorizePermission(Permission.PROPERTY_READ)), asyncHandler(readPropertyPhoto));
+router.delete('/:id/photos/:photoId', asyncHandler(authenticate), asyncHandler(authorizeAdmin()),
+  asyncHandler(authorizePermission(Permission.PROPERTY_READ, Permission.PROPERTY_UPDATE)), asyncHandler(removePropertyPhoto));
 
 // Property routes
 router.get('/', asyncHandler(authenticate), asyncHandler(authorizePermission(Permission.PROPERTY_LIST)), asyncHandler(propertyController.listProperties.bind(propertyController)));

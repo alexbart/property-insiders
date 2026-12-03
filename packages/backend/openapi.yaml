@@ -21,6 +21,90 @@ tags:
   - name: Finance
     description: Permission-scoped rental receivables and ledger entries
 paths:
+  /properties/{id}/photos:
+    post:
+      operationId: uploadPropertyPhoto
+      tags: [Properties]
+      description: Upload one JPEG, PNG, or WebP up to 3 MB. Requires an administrator with property read and update permissions.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: name
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 160 }
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema: { type: string, format: binary }
+          image/png:
+            schema: { type: string, format: binary }
+          image/webp:
+            schema: { type: string, format: binary }
+      responses:
+        '201': { description: Photo metadata saved }
+        '400': { description: Invalid image or filename }
+        '401': { description: Authentication required }
+        '403': { description: Administrator or property permission required }
+        '404': { description: Property unavailable }
+        '409': { description: Property photo limit reached }
+        '413': { description: Image exceeds 3 MB }
+        '415': { description: Unsupported encoding }
+        '502': { description: Photo storage request failed }
+        '503': { description: Photo storage unavailable }
+  /properties/{id}/photos/{photoId}:
+    get:
+      operationId: readPropertyPhoto
+      tags: [Properties]
+      description: Retrieve a private photo only from its own property. Requires an administrator with property read permission.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: photoId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Photo bytes
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+            image/webp:
+              schema: { type: string, format: binary }
+        '401': { description: Authentication required }
+        '403': { description: Administrator or property permission required }
+        '404': { description: Property photo unavailable }
+        '502': { description: Photo storage request failed }
+        '503': { description: Photo storage unavailable }
+    delete:
+      operationId: removePropertyPhoto
+      tags: [Properties]
+      security: [{ bearerAuth: [] }]
+      description: Remove an uploaded photo from its own property. Requires administrator and property read and update permissions.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: photoId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '204': { description: Photo removed from gallery }
+        '401': { description: Authentication required }
+        '403': { description: Administrator or property permission required }
+        '404': { description: Property photo unavailable }
   /settings/company:
     get:
       operationId: getCompanySettings
