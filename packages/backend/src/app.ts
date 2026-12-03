@@ -14,6 +14,7 @@ import { logger } from './middleware/logger';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { healthRouter } from './routes/health';
 import { openApiRouter } from './routes/openapi';
+import { auditRouter } from './modules/audit/audit.router';
 import { authRouter } from './modules/auth/auth-routes';
 import { userRouter } from './modules/users/user-routes';
 import { roleRouter } from './modules/roles/role-routes';
@@ -75,6 +76,7 @@ export function createApp(): express.Application {
   api.use('/health', healthRouter);
   api.use(openApiRouter);
   api.use('/auth', authRouter);
+  api.use('/audit-logs', auditRouter);
   api.use('/users', userRouter);
   api.use('/roles', roleRouter);
   api.use('/landlords', landlordRouter);
