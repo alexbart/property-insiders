@@ -25,7 +25,8 @@ import { LeasesPage } from '@/features/leases/LeasesPage';
 import { LeaseDetailPage } from '@/features/leases/LeaseDetailPage';
 import { LeaseCreatePage, LeaseEditPage, LeaseRenewalPage } from '@/features/leases/LeaseForm';
 import { AuditLogsPage } from '@/features/audit/AuditLogsPage';
-import { Eye, Home, Settings } from 'lucide-react';
+import { CompanySettingsPage } from '@/features/settings/CompanySettingsPage';
+import { Eye, Home } from 'lucide-react';
 import { FinancialLedgerPage } from '@/features/finance/FinancialLedgerPage';
 import { ReceiptsPage } from '@/features/finance/ReceiptsPage';
 import { FinancialEvidencePage } from '@/features/finance/FinancialEvidencePage';
@@ -107,12 +108,7 @@ export function App(): JSX.Element {
 
             {/* Settings - requires system:admin */}
             <Route element={<PermissionRoute permission="system:admin" />}>
-              <Route path="/settings" element={<ComingSoonPage
-                title="Settings"
-                description="System configuration, preferences, and global settings. This module is restricted to system administrators."
-                icon={<Settings className="w-8 h-8" />}
-                permission="system:admin"
-              />} />
+              <Route path="/settings" element={<CompanySettingsPage />} />
             </Route>
           </Route>
 

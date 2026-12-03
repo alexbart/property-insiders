@@ -57,6 +57,34 @@ it.skipIf(!live)('authenticates the seeded administrator and invalidates a deact
   await api.post(activation).set('Authorization', access).send({ password: tenantPassword }).expect(409);
   const tenant = await login(email, tenantPassword).expect(200);
   const tenantAccess = header(tenant.body.accessToken as string);
+
+  const settingsRoute = '/v1/api/settings/company';
+  const initial = (await api.get(settingsRoute).set('Authorization', access).expect(200)).body;
+  const settings = {
+    companyName: '  UAT Company  ', logoUrl: 'https://example.test/logo.png',
+    supportEmail: 'support@example.test', phone: '+254 700 123 456', address: 'Nairobi',
+    revision: initial.revision as number,
+  };
+  await api.get(settingsRoute).expect(401);
+  await api.put(settingsRoute).send(settings).expect(401);
+  await api.get(settingsRoute).set('Authorization', tenantAccess).expect(403);
+  await api.put(settingsRoute).set('Authorization', tenantAccess).send(settings).expect(403);
+  for (const invalid of [
+    { companyName: ' ' }, { logoUrl: 'http://example.test/logo.png' },
+    { logoUrl: 'https://name:secret@example.test/logo.png' }, { supportEmail: 'invalid' },
+    { phone: 'letters' }, { address: 'x'.repeat(501) },
+  ]) {
+    await api.put(settingsRoute).set('Authorization', access).send({ ...settings, ...invalid }).expect(400);
+  }
+  const updated = await api.put(settingsRoute).set('Authorization', access).send(settings).expect(200);
+  expect(updated.body).toEqual({ ...settings, companyName: 'UAT Company', revision: settings.revision + 1 });
+  await api.put(settingsRoute).set('Authorization', access).send(settings).expect(409);
+  const reloaded = await api.get(settingsRoute).set('Authorization', access).expect(200);
+  expect(reloaded.body).toEqual(updated.body);
+  const settingsEvents = await prisma.auditLog.findMany({ where: { action: 'COMPANY_SETTINGS_UPDATED' } });
+  expect(settingsEvents).toHaveLength(1);
+  expect(settingsEvents[0]).toMatchObject({ oldValues: initial, newValues: updated.body });
+
   await api.get('/v1/api/users').set('Authorization', tenantAccess).expect(403);
   await api.post(activation).set('Authorization', tenantAccess).send({ password: tenantPassword }).expect(403);
   await api.patch('/v1/api/users/' + fixture.id + '/status').set('Authorization', access).send({ status: 'INACTIVE' }).expect(200);
