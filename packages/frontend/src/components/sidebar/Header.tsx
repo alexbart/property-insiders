@@ -45,14 +45,14 @@ export function Header({ onMenuClick, darkTheme, onToggleTheme }: HeaderProps): 
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200 bg-white">
+    <header className="sticky top-0 z-40 border-b border-slate-800 bg-slate-950">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between gap-2 h-16">
           {/* Left side - Mobile menu toggle & collapse toggle */}
           <div className="flex items-center gap-4">
             <button
               type="button"
-              className="lg:hidden inline-flex items-center justify-center p-2 rounded-md text-gray-400 hover:text-gray-500 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary-500"
+              className="lg:hidden inline-flex items-center justify-center p-2 rounded-md text-slate-300 hover:bg-white/10 hover:text-white focus:outline-none focus:ring-2 focus:ring-inset focus:ring-teal-300"
               onClick={onMenuClick}
               aria-label="Open menu"
             >
@@ -60,7 +60,7 @@ export function Header({ onMenuClick, darkTheme, onToggleTheme }: HeaderProps): 
             </button>
 
             <button type="button" onClick={openSearch}
-              className="flex min-h-9 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-sm text-slate-600 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-700"
+              className="flex min-h-9 items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-2.5 text-sm text-slate-200 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-300"
               aria-label="Search pages" aria-haspopup="dialog">
               <Search className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">Search pages</span>
@@ -71,14 +71,14 @@ export function Header({ onMenuClick, darkTheme, onToggleTheme }: HeaderProps): 
           <div className="flex items-center gap-2 sm:gap-3">
             <button type="button" onClick={onToggleTheme} aria-label="Dark theme" aria-pressed={darkTheme}
               title={darkTheme ? 'Switch to light theme' : 'Switch to dark theme'}
-              className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-700">
+              className="rounded-lg p-2 text-slate-300 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-300">
               {darkTheme ? <Sun className="h-5 w-5" aria-hidden="true" /> : <Moon className="h-5 w-5" aria-hidden="true" />}
             </button>
             {/* Notifications */}
             <div className="relative">
               <button
                 type="button"
-                className="relative p-2 rounded-full text-gray-400 hover:text-gray-500 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-primary-500"
+                className="relative p-2 rounded-full text-slate-300 hover:bg-white/10 hover:text-white focus:outline-none focus:ring-2 focus:ring-teal-300"
                 onClick={() => setNotificationsOpen(!notificationsOpen)}
                 aria-label="Notifications"
                 aria-expanded={notificationsOpen}
@@ -102,7 +102,7 @@ export function Header({ onMenuClick, darkTheme, onToggleTheme }: HeaderProps): 
             <div className="relative">
               <button
                 type="button"
-                className="flex items-center gap-3 p-2 rounded-lg hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-primary-500"
+                className="flex items-center gap-3 p-2 rounded-lg hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-teal-300"
                 onClick={() => setUserMenuOpen(!userMenuOpen)}
                 aria-label="User menu"
                 aria-expanded={userMenuOpen}
@@ -112,8 +112,8 @@ export function Header({ onMenuClick, darkTheme, onToggleTheme }: HeaderProps): 
                   <User className="w-5 h-5 text-primary-600" aria-hidden="true" />
                 </div>
                 <div className="hidden md:block text-left">
-                  <p className="text-sm font-medium text-gray-900 truncate max-w-xs">{user?.email || 'User'}</p>
-                  <p className="text-xs text-gray-500 truncate max-w-xs">
+                  <p className="text-sm font-medium text-white truncate max-w-xs">{user?.email || 'User'}</p>
+                  <p className="text-xs text-slate-300 truncate max-w-xs">
                     {user?.roles.length ? user.roles[0] : 'No role'}
                   </p>
                 </div>
@@ -172,12 +172,12 @@ export function Header({ onMenuClick, darkTheme, onToggleTheme }: HeaderProps): 
         </div>
       </div>
       {shortcuts.length > 0 && (
-        <nav aria-label="Quick navigation" className="border-t border-slate-100">
+        <nav aria-label="Quick navigation" className="border-t border-white/10">
           <div className="mx-auto flex max-w-7xl gap-4 overflow-x-auto px-4 sm:px-6 lg:px-8">
             {shortcuts.map((item) => (
               <NavLink key={item.href} to={item.href} className={({ isActive }) => twMerge(
                 'shrink-0 border-b-2 px-1 py-2.5 text-sm font-medium',
-                isActive ? 'border-teal-700 text-teal-800' : 'border-transparent text-slate-600 hover:text-slate-950',
+                isActive ? 'border-teal-300 text-teal-200' : 'border-transparent text-slate-300 hover:text-white',
               )}>{item.name}</NavLink>
             ))}
           </div>
