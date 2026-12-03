@@ -1,31 +1,53 @@
-import { NavLink } from 'react-router-dom';
-import { useState } from 'react';
+import { NavLink, useNavigate } from 'react-router-dom';
+import { useRef, useState } from 'react';
+import { Dialog } from '@headlessui/react';
+import { useNavigationSections } from './navigation';
 import { twMerge } from 'tailwind-merge';
 import { useAuth } from '@/features/auth/AuthContext';
-import { User, LogOut, Menu, Bell, ChevronDown, ChevronRight, ChevronLeft, Settings } from 'lucide-react';
+import { User, LogOut, Menu, Bell, Moon, Sun, ChevronDown, Search, Settings, X } from 'lucide-react';
 
 interface HeaderProps {
   onMenuClick: () => void;
-  sidebarCollapsed?: boolean;
-  onToggleSidebarCollapse?: () => void;
+  darkTheme: boolean;
+  onToggleTheme: () => void;
 }
 
-export function Header({ onMenuClick, sidebarCollapsed, onToggleSidebarCollapse }: HeaderProps): JSX.Element {
-  const { user, logout, loading, hasPermission } = useAuth();
+export function Header({ onMenuClick, darkTheme, onToggleTheme }: HeaderProps): JSX.Element {
+  const { user, logout, loading, hasPermission, hasRole } = useAuth();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+
+  const sections = useNavigationSections();
+  const navigate = useNavigate();
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const searchInput = useRef<HTMLInputElement>(null);
+  const shortcuts = sections.flatMap((section) => section.items).filter((item) =>
+    ['/dashboard', '/properties', '/finance', '/operational-dashboard', '/my-maintenance'].includes(item.href),
+  );
+  const matches = sections.flatMap((section) =>
+    section.items.filter((item) => (item.name + ' ' + section.label).toLowerCase().includes(query.trim().toLowerCase())),
+  );
+
+  function openSearch() {
+    setQuery('');
+    setUserMenuOpen(false);
+    setNotificationsOpen(false);
+    setSearchOpen(true);
+  }
+
+  function closeSearch() {
+    setSearchOpen(false);
+  }
 
   const handleLogout = async () => {
     await logout();
   };
 
   return (
-    <header className={twMerge(
-      'sticky top-0 z-40 bg-white border-b border-gray-200 transition-all duration-300',
-      sidebarCollapsed ? 'lg:ml-20' : 'lg:ml-64'
-    )}>
+    <header className="sticky top-0 z-40 border-b border-slate-200 bg-white">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
+        <div className="flex items-center justify-between gap-2 h-16">
           {/* Left side - Mobile menu toggle & collapse toggle */}
           <div className="flex items-center gap-4">
             <button
@@ -37,28 +59,21 @@ export function Header({ onMenuClick, sidebarCollapsed, onToggleSidebarCollapse 
               <Menu className="w-6 h-6" aria-hidden="true" />
             </button>
 
-            {/* Desktop sidebar collapse toggle */}
-            <button
-              type="button"
-              className="hidden lg:inline-flex items-center justify-center p-2 rounded-md text-gray-400 hover:text-gray-500 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary-500"
-              onClick={onToggleSidebarCollapse}
-              aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            >
-              {sidebarCollapsed ? (
-                <ChevronRight className="w-5 h-5" aria-hidden="true" />
-              ) : (
-                <ChevronLeft className="w-5 h-5" aria-hidden="true" />
-              )}
+            <button type="button" onClick={openSearch}
+              className="flex min-h-9 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-sm text-slate-600 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-700"
+              aria-label="Search pages" aria-haspopup="dialog">
+              <Search className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Search pages</span>
             </button>
-
-            {/* Page title / branding */}
-            <div className="hidden sm:block">
-              <h1 className="text-xl font-semibold text-gray-900">Property Insiders</h1>
-            </div>
           </div>
 
           {/* Right side - Notifications, User menu */}
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <button type="button" onClick={onToggleTheme} aria-label="Dark theme" aria-pressed={darkTheme}
+              title={darkTheme ? 'Switch to light theme' : 'Switch to dark theme'}
+              className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-700">
+              {darkTheme ? <Sun className="h-5 w-5" aria-hidden="true" /> : <Moon className="h-5 w-5" aria-hidden="true" />}
+            </button>
             {/* Notifications */}
             <div className="relative">
               <button
@@ -72,7 +87,7 @@ export function Header({ onMenuClick, sidebarCollapsed, onToggleSidebarCollapse 
               </button>
 
               {notificationsOpen && (
-                <div className="absolute right-0 mt-2 w-80 bg-white rounded-lg shadow-lg border border-gray-200 py-2 z-50">
+                <div className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-5rem)] bg-white rounded-lg shadow-lg border border-gray-200 py-2 z-50">
                   <div className="px-4 py-3 border-b border-gray-200">
                     <h3 className="text-sm font-semibold text-gray-900">Notifications</h3>
                   </div>
@@ -128,7 +143,7 @@ export function Header({ onMenuClick, sidebarCollapsed, onToggleSidebarCollapse 
                         <User className="w-4 h-4" aria-hidden="true" />
                         Profile
                       </NavLink>
-                      {hasPermission('system:admin') && (
+                      {hasRole('ADMIN') && hasPermission('system:admin') && (
                         <NavLink
                           to="/settings"
                           className="flex items-center gap-3 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
@@ -142,7 +157,7 @@ export function Header({ onMenuClick, sidebarCollapsed, onToggleSidebarCollapse 
                       <button
                         type="button"
                         className="flex items-center gap-3 w-full px-4 py-2 text-sm text-accent-600 hover:bg-gray-50"
-                        onClick={handleLogout}
+                        onClick={() => { void handleLogout(); }}
                         disabled={loading}
                       >
                         <LogOut className="w-4 h-4" aria-hidden="true" />
@@ -156,6 +171,54 @@ export function Header({ onMenuClick, sidebarCollapsed, onToggleSidebarCollapse 
           </div>
         </div>
       </div>
+      {shortcuts.length > 0 && (
+        <nav aria-label="Quick navigation" className="border-t border-slate-100">
+          <div className="mx-auto flex max-w-7xl gap-4 overflow-x-auto px-4 sm:px-6 lg:px-8">
+            {shortcuts.map((item) => (
+              <NavLink key={item.href} to={item.href} className={({ isActive }) => twMerge(
+                'shrink-0 border-b-2 px-1 py-2.5 text-sm font-medium',
+                isActive ? 'border-teal-700 text-teal-800' : 'border-transparent text-slate-600 hover:text-slate-950',
+              )}>{item.name}</NavLink>
+            ))}
+          </div>
+        </nav>
+      )}
+      <Dialog open={searchOpen} onClose={closeSearch} initialFocus={searchInput} className="relative z-50">
+        <div className="fixed inset-0 bg-slate-950/50" aria-hidden="true" />
+        <div className="fixed inset-0 overflow-y-auto px-4 pt-[min(16vh,8rem)]">
+          <Dialog.Panel className="mx-auto max-w-xl overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+            <div className="flex items-center justify-between px-4 pt-3">
+              <Dialog.Title className="font-semibold text-slate-900">Search pages</Dialog.Title>
+              <button type="button" aria-label="Close search" onClick={closeSearch} className="rounded p-2 text-slate-600 hover:bg-slate-100">
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <form className="flex items-center gap-2 border-b border-slate-200 px-4 pb-2 text-slate-600" onSubmit={(event) => {
+              event.preventDefault();
+              if (!matches[0]) return;
+              closeSearch();
+              navigate(matches[0].href);
+            }}>
+              <Search className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <input ref={searchInput} value={query} onChange={(event) => setQuery(event.target.value)}
+                aria-label="Find a page" placeholder="Find a page" type="search"
+                className="h-11 min-w-0 flex-1 rounded-md px-2 text-sm text-slate-900 focus:outline-teal-700" />
+            </form>
+            {matches.length > 0 ? (
+              <ul className="max-h-[45vh] overflow-y-auto p-2">
+                {matches.map((item) => (
+                  <li key={item.href}>
+                    <NavLink to={item.href} onClick={closeSearch} className="flex items-center gap-3 rounded-md px-3 py-2 text-sm text-slate-800 hover:bg-teal-50 focus-visible:outline-teal-700">
+                      <item.icon className="h-4 w-4 shrink-0 text-teal-700" aria-hidden="true" />
+                      {item.name}
+                    </NavLink>
+                  </li>
+                ))}
+              </ul>
+            ) : <p role="status" className="p-4 text-sm text-slate-600">No matching pages.</p>}
+          </Dialog.Panel>
+        </div>
+      </Dialog>
     </header>
   );
 }

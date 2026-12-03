@@ -1,0 +1,79 @@
+import { useAuth } from '@/features/auth/AuthContext';
+import { KenyaShillingIcon } from './KenyaShillingIcon';
+import type { LucideIcon } from 'lucide-react';
+import {
+  LayoutDashboard,
+  Building2,
+  Users,
+  User,
+  FileText,
+  Wrench,
+  Eye,
+  Home,
+  Shield,
+  ClipboardList,
+  Settings,
+} from 'lucide-react';
+
+interface NavigationSection {
+  label: string;
+  items: NavigationItem[];
+}
+
+interface NavigationItem {
+  name: string;
+  href: string;
+  icon: LucideIcon | typeof KenyaShillingIcon;
+  permission?: string;
+  role?: string;
+  roles?: string[];
+}
+
+const navigationSections: NavigationSection[] = [
+  {
+    label: 'Overview',
+    items: [
+      { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+    ],
+  },
+  {
+    label: 'Property Management',
+    items: [
+      { name: 'Property Portfolio', href: '/properties', icon: Building2, permission: 'property:read' },
+      { name: 'Landlords', href: '/landlords', icon: Users, permission: 'landlord:read' },
+      { name: 'Tenants', href: '/tenants', icon: User, permission: 'tenant:read' },
+      { name: 'Leases', href: '/leases', icon: FileText, permission: 'lease:read' },
+      { name: 'Finance', href: '/finance', icon: KenyaShillingIcon, permission: 'finance:read' },
+      { name: 'Maintenance', href: '/maintenance', icon: Wrench, permission: 'maintenance:read', role: 'ADMIN' },
+      { name: 'Operational Dashboard', href: '/operational-dashboard', icon: ClipboardList, permission: 'operations:dashboard', roles: ['ADMIN', 'PROPERTY_MANAGER', 'CARETAKER'] },
+      { name: 'Inspections', href: '/inspections', icon: ClipboardList, permission: 'inspection:read', roles: ['ADMIN', 'PROPERTY_MANAGER', 'CARETAKER'] },
+      { name: 'Vendors', href: '/vendors', icon: Wrench, permission: 'vendor:admin', role: 'ADMIN' },
+      { name: 'Work Orders', href: '/work-orders', icon: Wrench, permission: 'work-order:read', roles: ['ADMIN', 'PROPERTY_MANAGER', 'CARETAKER'] },
+      { name: 'Operations Assignments', href: '/operations-assignments', icon: ClipboardList, permission: 'work-assignment:admin', role: 'ADMIN' },
+      { name: 'My Maintenance', href: '/my-maintenance', icon: Wrench, permission: 'maintenance:own', role: 'TENANT' },
+      { name: 'Vacancies & Viewings', href: '/vacancies', icon: Eye, permission: 'vacancy:read' },
+      { name: 'Property Listings', href: '/listings', icon: Home, permission: 'listing:read' },
+    ],
+  },
+  {
+    label: 'Administration',
+    items: [
+      { name: 'User Management', href: '/users', icon: Users, permission: 'user:read' },
+      { name: 'Roles & Permissions', href: '/roles', icon: Shield, permission: 'role:read' },
+      { name: 'Audit Logs', href: '/audit-logs', icon: ClipboardList, permission: 'audit:list' },
+      { name: 'Settings', href: '/settings', icon: Settings, permission: 'system:admin', role: 'ADMIN' },
+    ],
+  },
+];
+
+export function useNavigationSections(): NavigationSection[] {
+  const { hasPermission, hasRole } = useAuth();
+  return navigationSections.map((section) => ({
+    ...section,
+    items: section.items.filter((item) =>
+      (!item.permission || hasPermission(item.permission)) &&
+      (!item.role || hasRole(item.role)) &&
+      (!item.roles || item.roles.some(hasRole)),
+    ),
+  })).filter((section) => section.items.length > 0);
+}
