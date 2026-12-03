@@ -5,6 +5,7 @@
   "description": "Property Insiders Commercial Agency Ltd. - Property Management Platform",
   "scripts": {
     "dev": "pnpm --filter frontend dev & pnpm --filter backend dev",
+    "dev:uat": "node scripts/dev-uat.mjs",
     "build": "pnpm --filter frontend build && pnpm --filter backend build",
     "typecheck": "pnpm --filter frontend typecheck && pnpm --filter backend typecheck",
     "lint": "pnpm --filter frontend lint && pnpm --filter backend lint",
