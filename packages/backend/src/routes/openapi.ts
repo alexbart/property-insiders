@@ -1,59 +1,62 @@
-import type { Response } from 'express';
 import { Router } from 'express';
-import swaggerUi from 'swagger-ui-express';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import YAML from 'yamljs';
-import { join } from 'path';
 import { logger } from '../middleware/logger';
 
 const router = Router();
+let openApiSpec: Record<string, unknown> | undefined;
 
-let openApiSpec: Record<string, unknown> | null = null;
-
-function loadOpenApiSpec(): Record<string, unknown> {
-  if (openApiSpec) {
-    return openApiSpec;
-  }
-
+router.get(['/openapi.json', '/docs.json'], (_req, res) => {
   try {
-    const specPath = join(process.cwd(), 'openapi.yaml');
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-    const loaded = YAML.load(specPath);
-    openApiSpec = loaded as Record<string, unknown>;
-    return openApiSpec;
+    // Keep the path relative to this module for Vercel's file tracer and for
+    // both src/routes and dist/routes, regardless of the launch directory.
+    openApiSpec ??= YAML.parse(readFileSync(join(__dirname, '../../openapi.yaml'), 'utf8')) as Record<string, unknown>;
+    res.json(openApiSpec);
   } catch (error) {
     logger.error({ error }, 'Failed to load OpenAPI spec');
-    openApiSpec = {
-      openapi: '3.0.0',
-      info: {
-        title: 'Property Insiders API',
-        version: '0.0.1',
-        description: 'API documentation for Property Insiders',
-      },
-      paths: {},
-    };
-    return openApiSpec;
+    res.status(503).json({ error: { code: 'OPENAPI_UNAVAILABLE', message: 'API documentation is unavailable' } });
   }
-}
-
-router.get('/openapi.json', (_req, res: Response) => {
-  const spec = loadOpenApiSpec();
-  res.setHeader('Content-Type', 'application/json');
-  res.json(spec);
 });
 
-router.use('/docs', swaggerUi.serve, swaggerUi.setup(loadOpenApiSpec(), {
-  customCss: '.swagger-ui .topbar { display: none }',
-  customSiteTitle: 'Property Insiders API Docs',
-  swaggerOptions: {
-    persistAuthorization: true,
-    displayRequestDuration: true,
-  },
-}));
+router.get('/docs', (req, res) => {
+  if (!req.path.endsWith('/')) {
+    res.redirect(`${req.baseUrl}/docs/`);
+    return;
+  }
 
-router.get('/docs.json', (_req, res: Response) => {
-  const spec = loadOpenApiSpec();
-  res.setHeader('Content-Type', 'application/json');
-  res.json(spec);
+  res.type('html').send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Property Insiders API Docs</title>
+  <link rel="stylesheet" href="swagger-ui.css">
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script src="swagger-ui-bundle.js"></script>
+  <script src="swagger-ui-init.js"></script>
+</body>
+</html>`);
+});
+
+// Serve explicit API routes so the assets travel through the same Vercel
+// function and rewrites as the documentation page.
+router.get('/docs/swagger-ui.css', (_req, res) => {
+  res.type('css').send(readFileSync(require.resolve('swagger-ui-dist/swagger-ui.css')));
+});
+
+router.get('/docs/swagger-ui-bundle.js', (_req, res) => {
+  res.type('js').send(readFileSync(require.resolve('swagger-ui-dist/swagger-ui-bundle.js')));
+});
+
+router.get('/docs/swagger-ui-init.js', (_req, res) => {
+  res.type('js').send(`SwaggerUIBundle({
+    url: '../openapi.json',
+    dom_id: '#swagger-ui',
+    displayRequestDuration: true
+  });`);
 });
 
 export { router as openApiRouter };

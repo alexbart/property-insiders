@@ -31,6 +31,7 @@ const calendar = (value: Date) => value.toISOString().slice(0, 10);
 const dayEnd = (value: string) => new Date(value + 'T23:59:59.999+03:00');
 
 export function penaltyPostingEnabled(databaseUrl = env.DATABASE_URL) {
+  if (!databaseUrl) return false;
   const { hostname } = new URL(databaseUrl);
   return (
     (process.env['NODE_ENV'] === 'development' ||
