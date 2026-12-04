@@ -33,5 +33,6 @@ export async function disconnectPrisma(): Promise<void> {
 }
 
 export async function checkDatabaseConnection(): Promise<void> {
+  if (!datasourceUrl) throw new Error('Database connection is not configured');
   await prisma.$queryRaw`SELECT 1`;
 }
