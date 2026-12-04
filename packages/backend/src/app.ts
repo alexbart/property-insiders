@@ -50,7 +50,7 @@ export function createApp(): express.Application {
   }));
 
   app.use(cors({
-    origin: [new URL(env.CORS_ORIGIN).origin],
+    origin: env.CORS_ORIGIN ? [new URL(env.CORS_ORIGIN).origin] : false,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-ID', 'Idempotency-Key'],
