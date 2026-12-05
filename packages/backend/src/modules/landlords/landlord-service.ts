@@ -156,9 +156,10 @@ export class LandlordService {
       }
     }
 
-    if (data.userId) {
+    const userId = data.userId?.trim() || null;
+    if (userId) {
       const existing = await this.client.landlord.findUnique({
-        where: { userId: data.userId },
+        where: { userId },
       });
       if (existing) {
         throw new ConflictError('Landlord with this user account already exists');
@@ -181,7 +182,7 @@ export class LandlordService {
           postalCode: data.postalCode ?? null,
           country: data.country ?? 'Kenya',
           notes: data.notes ?? null,
-          userId: data.userId ?? null,
+          userId,
           createdBy: actorId,
           updatedBy: actorId,
         },
