@@ -83,9 +83,27 @@ export class PropertyService {
     };
   }
 
-  async getPropertyById(propertyId: string, client: Prisma.TransactionClient = this.client): Promise<PropertyWithRelations> {
+  async getPropertyById(
+    propertyId: string,
+    { client = this.client, ownerUserId }: {
+      client?: Prisma.TransactionClient;
+      ownerUserId?: string;
+    } = {},
+  ): Promise<PropertyWithRelations> {
+    const now = new Date();
     const property = await client.property.findUnique({
-      where: { id: propertyId },
+      where: {
+        id: propertyId,
+        ...(ownerUserId && {
+          ownershipShares: {
+            some: {
+              landlord: { userId: ownerUserId, status: 'ACTIVE' },
+              startDate: { lte: now },
+              OR: [{ endDate: null }, { endDate: { gte: now } }],
+            },
+          },
+        }),
+      },
       include: {
         media: { orderBy: { sortOrder: 'asc' } },
         ownershipShares: {
@@ -186,7 +204,7 @@ export class PropertyService {
         metadata: { createdBy: actorId },
       });
 
-      return this.getPropertyById(property.id, tx);
+      return this.getPropertyById(property.id, { client: tx });
     });
   }
 
@@ -288,7 +306,7 @@ export class PropertyService {
         metadata: { updatedBy: actorId },
       });
 
-      return this.getPropertyById(property.id, tx);
+      return this.getPropertyById(property.id, { client: tx });
     });
   }
 
@@ -326,7 +344,7 @@ export class PropertyService {
         metadata: { updatedBy: actorId },
       });
 
-      return this.getPropertyById(property.id, tx);
+      return this.getPropertyById(property.id, { client: tx });
     });
   }
 
