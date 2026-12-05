@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { propertyService } from './property-service';
+import { viewer } from '../portfolio/portfolio-policy';
 import type { PropertyListParams, CreatePropertyRequest, UpdatePropertyRequest, UpdatePropertyStatusRequest, CreateOwnershipShareRequest, UpdateOwnershipShareRequest, EndOwnershipShareRequest, OwnershipShareListParams } from './property-schemas';
 
 export class PropertyController {
@@ -36,7 +37,9 @@ export class PropertyController {
       return;
     }
 
-    const property = await propertyService.getPropertyById(id);
+    const actor = await viewer(req.user!.id);
+    const scope = actor.role === 'LANDLORD' ? { ownerUserId: actor.userId } : {};
+    const property = await propertyService.getPropertyById(id, scope);
 
     res.json(property);
   }

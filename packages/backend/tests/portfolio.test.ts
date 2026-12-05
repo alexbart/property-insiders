@@ -294,6 +294,16 @@ describe('Portfolio reporting', () => {
         .query({ propertyId: outside!.id })
         .expect(200);
       expect(guessed.body).toMatchObject({ rows: [], total: 0 });
+      const detail = (id: string, actor: string) => get('/properties/' + id, actor);
+      const ownDetail = await detail(property!.id, landlord!.id).expect(200);
+      expect(ownDetail.body.id).toBe(property!.id);
+      await detail(outside!.id, admin!.id).expect(200);
+      await detail(outside!.id, manager!.id).expect(200);
+      const unownedDetail = await detail(empty!.id, landlord!.id).expect(404);
+      expect(unownedDetail.body.error).toMatchObject({ code: 'NOT_FOUND' });
+      await detail(randomUUID(), landlord!.id).expect(404);
+      await detail(outside!.id, landlord!.id).expect(404);
+      await detail(outside!.id, other!.id).expect(404);
       await get('/portfolio/data-quality', landlord!.id).expect(403);
       await get('/portfolio/exports/tenants', landlord!.id).expect(403);
       await get('/portfolio/properties', manager!.id).expect(403);
