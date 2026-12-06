@@ -40,7 +40,7 @@ router.get('/', asyncHandler(authenticate), asyncHandler(authorizeAdmin()),
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit + 1,
-      select: { id: true, createdAt: true, action: true, entity: true, entityId: true, actorType: true, userId: true, requestId: true },
+      select: { id: true, createdAt: true, action: true, entity: true, entityId: true, actorType: true, userId: true, requestId: true, ipAddress: true },
     });
     const page = rows.slice(0, limit);
     res.set('Cache-Control', 'private, no-store').json({

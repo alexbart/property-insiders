@@ -1,0 +1,1 @@
+ALTER TABLE "AuditLog" ADD COLUMN "ipAddress" VARCHAR(45);
