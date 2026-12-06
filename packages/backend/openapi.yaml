@@ -5096,7 +5096,7 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [id, createdAt, action, entity, entityId, actorType, userId, requestId]
+                      required: [id, createdAt, action, entity, entityId, actorType, userId, requestId, ipAddress]
                       properties:
                         id: { type: string }
                         createdAt: { type: string, format: date-time }
@@ -5106,6 +5106,7 @@ paths:
                         actorType: { type: string, enum: [USER, SYSTEM, ANONYMOUS] }
                         userId: { type: string, nullable: true }
                         requestId: { type: string }
+                        ipAddress: { type: string, nullable: true, maxLength: 45, description: Client network address observed for the audited request when available }
         '400': { description: Invalid query }
         '401': { description: Authentication required }
         '403': { description: Administrator audit access required }

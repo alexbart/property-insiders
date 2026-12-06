@@ -4,6 +4,8 @@ import request from 'supertest';
 import { expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 import { prisma } from '../src/lib/prisma';
+import { ActorType } from '../src/modules/audit/audit.types';
+import { auditService } from '../src/modules/audit/audit.service';
 import { UnauthorizedError } from '../src/middleware/error-handler';
 import { authorizationService } from '../src/security/authorization-service';
 
@@ -42,7 +44,7 @@ it('allows only administrators to page filtered audit metadata and excludes stor
   await get(admin.id).query({ limit: 101 }).expect(400);
   const first = await get(admin.id).query({ requestId: correlation, limit: 2 }).expect(200).expect('Cache-Control', 'private, no-store');
   expect(first.body.rows).toHaveLength(2);
-  expect(first.body.rows[0]).toMatchObject({ requestId: correlation, action: 'FIXTURE_EVENT', userId: admin.id });
+  expect(first.body.rows[0]).toMatchObject({ requestId: correlation, action: 'FIXTURE_EVENT', userId: admin.id, ipAddress: null });
   expect(first.text).not.toMatch(/SENSITIVE|oldValues|newValues|metadata/);
   const second = await get(admin.id).query({ requestId: correlation, cursor: first.body.nextCursor, limit: 2 }).expect(200);
   expect(second.body.rows).toHaveLength(1);
@@ -51,4 +53,33 @@ it('allows only administrators to page filtered audit metadata and excludes stor
   expect(new Set(ids).size).toBe(3);
   expect(ids).toEqual([...ids].sort().reverse());
   await get(admin.id).query({ requestId: randomUUID(), cursor: first.body.nextCursor }).expect(404);
+});
+it.each([
+  ['', '198.51.100.42', '127.0.0.1'],
+  ['1', '2001:db8::42', '2001:db8::42'],
+  ['1', 'invalid address', null],
+])('records the client IP for audit writes (Vercel=%s, header=%s)', async (vercel, forwarded, expected) => {
+  const correlation = randomUUID();
+  // The isolated app uses the same middleware as the normal API routes.
+  const { requestIdMiddleware } = await import('../src/middleware/request-id');
+  const { default: express } = await import('express');
+  const api = express();
+  api.use(requestIdMiddleware);
+  api.post('/audit', (req, res, next) => {
+    const params = { requestId: req.id, actorType: ActorType.USER, action: 'AUDIT_IP_TEST', entity: 'AuditLog' };
+    void (async () => {
+      await auditService.log(params);
+      await prisma.$transaction(async (tx) => auditService.logInTransaction(tx, params));
+      res.sendStatus(204);
+    })().catch(next);
+  });
+  vi.stubEnv('VERCEL', vercel);
+  try {
+    await request(api).post('/audit').set('x-request-id', correlation)
+      .set('x-forwarded-for', forwarded).expect(204);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+  const rows = await auditService.findByRequestId(correlation);
+  expect(rows.map((event) => event.ipAddress)).toEqual([expected, expected]);
 });
