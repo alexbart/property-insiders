@@ -99,7 +99,9 @@ enum UnitStatus {
 }
 
 model AuditLog {
-  ipAddress String?  @db.VarChar(45)
+  ipAddress           String? @db.VarChar(45)
+  browserFamily       String? @db.VarChar(32)
+  browserMajorVersion Int?
   id        String   @id @default(cuid())
   requestId String
   userId    String?
