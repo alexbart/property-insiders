@@ -5670,6 +5670,32 @@ paths:
         '403': { description: Insufficient permissions }
         '400': { description: Invalid request }
         '404': { description: Resource not found }
+  /users/{id}/password:
+    post:
+      summary: Change the password of an active hosted user
+      description: Requires an administrator with user update permission and a confirmed matching Supabase identity.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password]
+              properties:
+                password: { type: string, format: password, minLength: 8, maxLength: 128, writeOnly: true }
+      responses:
+        '204': { description: Password changed }
+        '400': { description: Invalid input or password rejected by the sign-in provider }
+        '401': { description: Authentication required }
+        '403': { description: Administrator access required }
+        '404': { description: User or route unavailable }
+        '409': { description: Active account with matching confirmed identity required }
+        '503': { description: Sign-in provider unavailable }
+
   /users/{id}/uat-password:
     post:
       summary: Activate a pending user with a local UAT password
