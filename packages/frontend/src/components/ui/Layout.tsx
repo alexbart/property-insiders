@@ -12,6 +12,16 @@ interface AppLayoutProps {
   className?: string;
 }
 
+function HostedUatBanner(): JSX.Element | null {
+  if (import.meta.env.VITE_HOSTED_UAT !== 'true') return null;
+
+  return (
+    <aside aria-label="Test environment" className="border-b border-amber-800 bg-amber-100 px-4 py-2 text-center text-sm text-amber-950">
+      <strong>UAT environment</strong> · Use test records and simulated transactions only.
+    </aside>
+  );
+}
+
 export function AppLayout({ children, className }: AppLayoutProps): JSX.Element {
   const { isAuthenticated, loading } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -53,7 +63,7 @@ export function AppLayout({ children, className }: AppLayoutProps): JSX.Element 
   }
 
   if (!isAuthenticated) {
-    return <>{children}</>;
+    return <><HostedUatBanner />{children}</>;
   }
 
   const handleMenuClick = () => setSidebarOpen(true);
@@ -74,6 +84,7 @@ export function AppLayout({ children, className }: AppLayoutProps): JSX.Element 
           darkTheme={darkTheme}
           onToggleTheme={() => setDarkTheme((value) => !value)}
         />
+        <HostedUatBanner />
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
           {children}
         </main>
