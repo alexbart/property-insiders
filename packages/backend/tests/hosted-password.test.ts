@@ -10,7 +10,7 @@ import { authorizationService } from '../src/security/authorization-service';
 const provider = vi.hoisted(() => ({ getUserById: vi.fn(), updateUserById: vi.fn() }));
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ auth: { admin: provider } }) }));
 vi.mock('@middleware/authenticate', () => ({
-  authenticate: (req: Request, _res: Response, next: NextFunction) => {
+  authenticate: async (req: Request, _res: Response, next: NextFunction) => {
     const id = req.header('x-test-user');
     if (!id) throw new UnauthorizedError();
     req.user = { id, email: '', supabaseId: id };
