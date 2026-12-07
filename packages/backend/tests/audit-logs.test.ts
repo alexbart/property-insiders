@@ -44,7 +44,7 @@ it('allows only administrators to page filtered audit metadata and excludes stor
   await get(admin.id).query({ limit: 101 }).expect(400);
   const first = await get(admin.id).query({ requestId: correlation, limit: 2 }).expect(200).expect('Cache-Control', 'private, no-store');
   expect(first.body.rows).toHaveLength(2);
-  expect(first.body.rows[0]).toMatchObject({ requestId: correlation, action: 'FIXTURE_EVENT', userId: admin.id, ipAddress: null });
+  expect(first.body.rows[0]).toMatchObject({ requestId: correlation, action: 'FIXTURE_EVENT', userId: admin.id, ipAddress: null, browserFamily: null, browserMajorVersion: null });
   expect(first.text).not.toMatch(/SENSITIVE|oldValues|newValues|metadata/);
   const second = await get(admin.id).query({ requestId: correlation, cursor: first.body.nextCursor, limit: 2 }).expect(200);
   expect(second.body.rows).toHaveLength(1);
@@ -55,10 +55,12 @@ it('allows only administrators to page filtered audit metadata and excludes stor
   await get(admin.id).query({ requestId: randomUUID(), cursor: first.body.nextCursor }).expect(404);
 });
 it.each([
-  ['', '198.51.100.42', '127.0.0.1'],
-  ['1', '2001:db8::42', '2001:db8::42'],
-  ['1', 'invalid address', null],
-])('records the client IP for audit writes (Vercel=%s, header=%s)', async (vercel, forwarded, expected) => {
+  ['', '198.51.100.42', '127.0.0.1', 'Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0', 'Edge', 131],
+  ['1', '2001:db8::42', '2001:db8::42', 'Version/18.1 Mobile/15E148 Safari/604.1', 'Safari', 18],
+  ['1', 'invalid address', null, 'curl/8.0', null, null],
+  ['', '198.51.100.42', '127.0.0.1', 'FxiOS/130.0 Mobile/15E148 Safari/605.1.15', 'Firefox', 130],
+  ['', '198.51.100.42', '127.0.0.1', 'HeadlessChrome/143.0.0.0 Safari/537.36', 'Chrome', 143],
+])('records request audit details (Vercel=%s, header=%s, address=%s, agent=%s)', async (vercel, forwarded, expected, userAgent, browserFamily, browserMajorVersion) => {
   const correlation = randomUUID();
   // The isolated app uses the same middleware as the normal API routes.
   const { requestIdMiddleware } = await import('../src/middleware/request-id');
@@ -76,10 +78,13 @@ it.each([
   vi.stubEnv('VERCEL', vercel);
   try {
     await request(api).post('/audit').set('x-request-id', correlation)
-      .set('x-forwarded-for', forwarded).expect(204);
+      .set('x-forwarded-for', forwarded).set('user-agent', userAgent).expect(204);
   } finally {
     vi.unstubAllEnvs();
   }
   const rows = await auditService.findByRequestId(correlation);
-  expect(rows.map((event) => event.ipAddress)).toEqual([expected, expected]);
+  expect(rows).toHaveLength(2);
+  for (const event of rows) {
+    expect(event).toMatchObject({ ipAddress: expected, browserFamily, browserMajorVersion });
+  }
 });

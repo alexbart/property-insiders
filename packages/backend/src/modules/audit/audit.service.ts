@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import type { AuditLogParams} from './audit.types';
 import { createAuditParams } from './audit.types';
 import { prisma } from '@lib/prisma';
-import { auditRequestIp } from '@middleware/request-id';
+import { auditRequestDetails } from '@middleware/request-id';
 
 type PrismaTransactionClient = Omit<PrismaClient, '$connect' | '$disconnect' | '$on' | '$transaction' | '$use' | '$extends'>;
 
@@ -17,7 +17,7 @@ export class AuditService {
     await this.client.auditLog.create({
       data: {
         requestId: sanitized.requestId,
-        ipAddress: auditRequestIp(sanitized.requestId),
+        ...auditRequestDetails(sanitized.requestId),
         userId: sanitized.userId ?? null,
         actorType: sanitized.actorType,
         action: sanitized.action,
@@ -35,7 +35,7 @@ export class AuditService {
     await tx.auditLog.create({
       data: {
         requestId: sanitized.requestId,
-        ipAddress: auditRequestIp(sanitized.requestId),
+        ...auditRequestDetails(sanitized.requestId),
         userId: sanitized.userId ?? null,
         actorType: sanitized.actorType,
         action: sanitized.action,

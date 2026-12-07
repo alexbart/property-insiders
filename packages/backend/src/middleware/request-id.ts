@@ -4,11 +4,35 @@ import type { Request, Response, NextFunction } from 'express';
 /// <reference path="../types/express.d.ts" />
 import { v4 as uuidv4, validate as isUuid } from 'uuid';
 
-const requestContext = new AsyncLocalStorage<{ requestId: string; ipAddress: string | null }>();
+type BrowserDetails = { browserFamily: string; browserMajorVersion: number };
+type AuditRequestDetails = Partial<BrowserDetails> & { ipAddress: string | null };
 
-export function auditRequestIp(requestId: string): string | null {
+const requestContext = new AsyncLocalStorage<{ requestId: string; details: AuditRequestDetails }>();
+
+// Check distinguishing tokens before the compatibility tokens many browsers include.
+const browserTokens: ReadonlyArray<readonly [string, RegExp]> = [
+  ['Edge', /\b(?:Edg|EdgA|EdgiOS|Edge)\/(\d{1,4})\b/i],
+  ['Opera', /\b(?:OPR|OPiOS)\/(\d{1,4})\b/i],
+  ['Samsung Internet', /\bSamsungBrowser\/(\d{1,4})\b/i],
+  ['Firefox', /\b(?:Firefox|FxiOS)\/(\d{1,4})\b/i],
+  ['Chrome', /\b(?:Chrome|CriOS|HeadlessChrome)\/(\d{1,4})\b/i],
+  ['Chromium', /\bChromium\/(\d{1,4})\b/i],
+  ['Safari', /\bVersion\/(\d{1,4})\b[^\r\n]*\bSafari\//i],
+];
+
+function browserDetails(userAgent: string | undefined): BrowserDetails | undefined {
+  if (!userAgent || userAgent.length > 1024) return undefined;
+
+  for (const [browserFamily, pattern] of browserTokens) {
+    const major = pattern.exec(userAgent)?.[1];
+    if (major) return { browserFamily, browserMajorVersion: Number(major) };
+  }
+  return undefined;
+}
+
+export function auditRequestDetails(requestId: string): AuditRequestDetails | undefined {
   const context = requestContext.getStore();
-  return context?.requestId === requestId ? context.ipAddress : null;
+  return context?.requestId === requestId ? context.details : undefined;
 }
 
 export function requestIdMiddleware(
@@ -25,5 +49,6 @@ export function requestIdMiddleware(
     ? req.get('x-forwarded-for')
     : req.socket.remoteAddress)?.trim();
   const ipAddress = address && isIP(address) ? address.replace(/^::ffff:(?=\d)/i, '') : null;
-  requestContext.run({ requestId, ipAddress }, next);
+  const details = { ipAddress, ...browserDetails(req.get('user-agent')) };
+  requestContext.run({ requestId, details }, next);
 }

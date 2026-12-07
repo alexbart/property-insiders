@@ -14,6 +14,8 @@ type Event = {
   userId: string | null;
   requestId: string;
   ipAddress: string | null;
+  browserFamily: string | null;
+  browserMajorVersion: number | null;
 };
 
 const empty = { action: '', entity: '', requestId: '' };
@@ -81,7 +83,7 @@ export function AuditLogsPage(): JSX.Element {
         events.length === 0 ? <p>No audit events match these filters.</p> : (
           <div className="overflow-x-auto rounded border">
             <table className="w-full text-left text-sm">
-              <thead><tr>{['Time (Nairobi)', 'Action', 'Entity', 'Actor', 'IP address', 'Request ID'].map((label) => (
+              <thead><tr>{['Time (Nairobi)', 'Action', 'Entity', 'Actor', 'IP address', 'Browser', 'Request ID'].map((label) => (
                 <th key={label} scope="col" className="p-3">{label}</th>
               ))}</tr></thead>
               <tbody>{events.map((event) => (
@@ -91,6 +93,11 @@ export function AuditLogsPage(): JSX.Element {
                   <td className="p-3">{event.entity}{event.entityId && <div>{event.entityId}</div>}</td>
                   <td className="p-3">{event.actorType}{event.userId && <div>{event.userId}</div>}</td>
                   <td className="whitespace-nowrap p-3">{event.ipAddress ?? 'Unavailable'}</td>
+                  <td className="whitespace-nowrap p-3">
+                    {event.browserFamily && event.browserMajorVersion != null
+                      ? `${event.browserFamily} ${event.browserMajorVersion}`
+                      : 'Unavailable'}
+                  </td>
                   <td className="break-all p-3">{event.requestId}</td>
                 </tr>
               ))}</tbody>
