@@ -14,7 +14,11 @@ const links = [
 
 export function DashboardPage(): JSX.Element {
   const { hasPermission, hasRole } = useAuth();
-  if (hasRole('OPERATIONS_OFFICER')) return <AssignedPropertiesPage />;
+  const approvalShortcut = <Link className="rounded border bg-white px-4 py-2 text-primary-700" to="/approvals">Approvals</Link>;
+  if (hasRole('OPERATIONS_OFFICER')) return <>
+    {hasPermission('officer-approval:request') && <nav aria-label="Management shortcuts" className="mb-4 flex">{approvalShortcut}</nav>}
+    <AssignedPropertiesPage />
+  </>;
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -27,6 +31,7 @@ export function DashboardPage(): JSX.Element {
         <p>No operational dashboard is assigned to your role.</p>
       )}
       <nav aria-label="Management shortcuts" className="flex flex-wrap gap-3">
+        {hasRole('ADMIN') && hasPermission('system:admin') && approvalShortcut}
         {links
           .filter(([, , permission]) => hasPermission(permission))
           .map(([label, path]) => (

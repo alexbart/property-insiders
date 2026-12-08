@@ -151,6 +151,8 @@ model ApprovalRequest {
   updatedAt   DateTime              @updatedAt
   requester   User                  @relation(fields: [requesterId], references: [id], onDelete: Restrict)
   property    Property              @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  payload     Json?
+  application ApprovalApplication?
   submissions ApprovalSubmission[]
   attachments ApprovalAttachment[]
   events      ApprovalEvent[]
@@ -166,11 +168,26 @@ model ApprovalSubmission {
   revision    Int
   title       String          @db.VarChar(160)
   details     String          @db.VarChar(4000)
+  payload     Json?
   submittedAt DateTime        @default(now())
   request     ApprovalRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
 
+  applications ApprovalApplication[]
+
   @@id([requestId, revision])
   @@map("approval_submissions")
+}
+
+model ApprovalApplication {
+  requestId String          @id
+  revision  Int
+  entityId  String
+  appliedAt DateTime        @default(now())
+  request   ApprovalRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+
+  submission ApprovalSubmission @relation(fields: [requestId, revision], references: [requestId, revision], onDelete: Restrict)
+
+  @@map("approval_applications")
 }
 
 model ApprovalAttachment {

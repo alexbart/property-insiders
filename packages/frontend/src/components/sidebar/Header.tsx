@@ -1,8 +1,9 @@
 import { NavLink, useNavigate } from 'react-router-dom';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Dialog } from '@headlessui/react';
 import { useNavigationSections } from './navigation';
 import { twMerge } from 'tailwind-merge';
+import { apiClient } from '@/lib/api';
 import { useAuth } from '@/features/auth/AuthContext';
 import { User, LogOut, Menu, Bell, Moon, Sun, ChevronDown, Search, Settings, X } from 'lucide-react';
 
@@ -16,6 +17,43 @@ export function Header({ onMenuClick, darkTheme, onToggleTheme }: HeaderProps): 
   const { user, logout, loading, hasPermission, hasRole } = useAuth();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+
+  const canReview = hasRole('ADMIN') && hasPermission('system:admin');
+  const [pendingCount, setPendingCount] = useState<number | null>(null);
+  const [notificationError, setNotificationError] = useState(false);
+
+  useEffect(() => {
+    if (!canReview) {
+      setPendingCount(null);
+      setNotificationError(false);
+      return;
+    }
+    let current = true;
+    let latest = 0;
+    async function refresh() {
+      const request = ++latest;
+      try {
+        const { data } = await apiClient.get<{ count: number }>('/approvals/pending-count');
+        if (current && request === latest) {
+          setPendingCount(data.count);
+          setNotificationError(false);
+        }
+      } catch {
+        if (current && request === latest) {
+          setPendingCount(null);
+          setNotificationError(true);
+        }
+      }
+    }
+    void refresh();
+    window.addEventListener('approval-inbox-changed', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      current = false;
+      window.removeEventListener('approval-inbox-changed', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [canReview, notificationsOpen, user?.id]);
 
   const sections = useNavigationSections();
   const navigate = useNavigate();
@@ -84,6 +122,7 @@ export function Header({ onMenuClick, darkTheme, onToggleTheme }: HeaderProps): 
                 aria-expanded={notificationsOpen}
               >
                 <Bell className="w-5 h-5" aria-hidden="true" />
+                {canReview && Boolean(pendingCount) && <span aria-label="Pending approvals" className="absolute right-0 top-0 rounded-full bg-teal-400 px-1 text-xs font-semibold text-slate-950">{pendingCount}</span>}
               </button>
 
               {notificationsOpen && (
@@ -92,7 +131,13 @@ export function Header({ onMenuClick, darkTheme, onToggleTheme }: HeaderProps): 
                     <h3 className="text-sm font-semibold text-gray-900">Notifications</h3>
                   </div>
                   <div className="py-2">
-                    <p className="px-4 text-sm text-gray-500">No new notifications</p>
+                    {canReview && pendingCount ? (
+                      <NavLink to="/approvals" onClick={() => setNotificationsOpen(false)} className="block px-4 py-2 text-sm font-medium text-primary-700">
+                        Pending approvals ({pendingCount})
+                      </NavLink>
+                    ) : <p className="px-4 text-sm text-gray-500">
+                      {canReview && notificationError ? 'Pending approvals unavailable' : canReview && pendingCount === null ? 'Loading notifications…' : 'No new notifications'}
+                    </p>}
                   </div>
                 </div>
               )}
