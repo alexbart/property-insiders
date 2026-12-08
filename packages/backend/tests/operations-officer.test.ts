@@ -16,7 +16,7 @@ it('drops stale system grants, preserves custom grants and fails closed for conf
   const user = await prisma.user.create({
     data: { email: suffix + '@example.test', supabaseId: suffix, status: 'ACTIVE', userRoles: { create: [{ roleId: legacy.id }, { roleId: officer.id }, { roleId: custom.id }] } },
   });
-  const expected = { userId: user.id, roles: [RoleName.OPERATIONS_OFFICER], permissions: [Permission.OFFICER_PROPERTY_READ, Permission.AUTH_LOGIN, Permission.AUTH_LOGOUT, Permission.AUTH_ME] };
+  const expected = { userId: user.id, roles: [RoleName.OPERATIONS_OFFICER], permissions: [Permission.OFFICER_PROPERTY_READ, Permission.OFFICER_APPROVAL_REQUEST, Permission.AUTH_LOGIN, Permission.AUTH_LOGOUT, Permission.AUTH_ME] };
   expect(await authorizationService.getUserPermissions(user.id)).toEqual(expected);
   expect(await prisma.$transaction((tx) => authorizationService.getUserPermissionsInTransaction(tx, user.id))).toEqual(expected);
   await expect(userService.createUser({ email: 'new-' + suffix + '@example.test', roles: [RoleName.ADMIN, RoleName.OPERATIONS_OFFICER] }, randomUUID(), user.id)).rejects.toThrow('must be assigned on its own');

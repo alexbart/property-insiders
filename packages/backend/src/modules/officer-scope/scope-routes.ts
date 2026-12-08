@@ -31,7 +31,7 @@ const activeOfficer = {
 const audit = (req: Request, action: string, entity: string, entityId: string) =>
   ({ requestId: req.id, userId: req.user!.id, actorType: ActorType.USER, action, entity, entityId });
 
-function visibleProperties(userId: string, now: Date): Prisma.PropertyWhereInput {
+export function visibleProperties(userId: string, now: Date): Prisma.PropertyWhereInput {
   const grant: Prisma.OfficerScopeGrantWhereInput = {
     userId, revokedAt: null, grantedAt: { lte: now }, user: activeOfficer,
     OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
