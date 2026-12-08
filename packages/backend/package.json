@@ -6,6 +6,7 @@
   "main": "dist/server.js",
   "types": "dist/server.d.ts",
   "scripts": {
+    "roles:migrate:operations-officers": "tsx src/scripts/migrate-operations-officers.ts",
     "dev": "tsx watch src/server.ts",
     "build": "tsc && tsc-alias",
     "start": "node dist/server.js",

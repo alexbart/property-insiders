@@ -5867,6 +5867,7 @@ paths:
     get:
       operationId: getOwnTenant
       summary: Own linked profile
+      description: The Operations Officer system role must be assigned independently.
       tags: [Tenants]
       description: 'Returns only the profile linked to the authenticated user.'
       security:

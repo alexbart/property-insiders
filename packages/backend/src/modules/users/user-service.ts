@@ -143,6 +143,9 @@ export class UserService {
     }
 
     if (data.roles && data.roles.length > 0) {
+      if (data.roles.includes(RoleName.OPERATIONS_OFFICER) && data.roles.some((role) => role !== RoleName.OPERATIONS_OFFICER)) {
+        throw new ForbiddenError('Operations Officer must be assigned on its own');
+      }
       const invalidRoles = data.roles.filter((r) => !Object.values(RoleName).includes(r as RoleName));
       if (invalidRoles.length > 0) {
         throw new ConflictError(`Invalid roles: ${invalidRoles.join(', ')}`);
@@ -270,25 +273,26 @@ export class UserService {
     requestId: string,
     actorId: string
   ): Promise<UserWithRoles> {
-    const existing = await this.client.user.findUnique({
-      where: { id: userId },
-      include: { userRoles: { include: { role: true } } },
-    });
-
-    if (!existing) {
-      throw new NotFoundError('User', userId);
-    }
-
-    if (status === 'INACTIVE') {
-      const isLastAdmin = await this.isLastActiveAdmin(userId);
-      if (isLastAdmin) {
-        throw new ForbiddenError('Cannot deactivate the last active administrator');
-      }
-    }
-
-    const oldStatus = existing.status;
-
     return this.client.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(900101)::text AS lock`;
+      const existing = await tx.user.findUnique({
+        where: { id: userId },
+        include: { userRoles: { include: { role: true } } },
+      });
+
+      if (!existing) {
+        throw new NotFoundError('User', userId);
+      }
+
+      if (status === 'INACTIVE') {
+        const isLastAdmin = await this.isLastActiveAdmin(tx, userId);
+        if (isLastAdmin) {
+          throw new ForbiddenError('Cannot deactivate the last active administrator');
+        }
+      }
+
+      const oldStatus = existing.status;
+
       const user = await tx.user.update({
         where: { id: userId },
         data: { status },
@@ -332,32 +336,36 @@ export class UserService {
     requestId: string,
     actorId: string
   ): Promise<UserWithRoles> {
-    const existing = await this.client.user.findUnique({
-      where: { id: userId },
-      include: { userRoles: { include: { role: true } } },
-    });
-
-    if (!existing) {
-      throw new NotFoundError('User', userId);
-    }
-
-    const invalidRoles = roles.filter((r) => !Object.values(RoleName).includes(r as RoleName));
-    if (invalidRoles.length > 0) {
-      throw new ConflictError(`Invalid roles: ${invalidRoles.join(', ')}`);
-    }
-
-    const currentRoles = existing.userRoles.map((ur) => ur.role.name);
-    const rolesToAdd = roles.filter((r) => !currentRoles.includes(r));
-    const rolesToRemove = currentRoles.filter((r) => !roles.includes(r));
-
-    if (rolesToRemove.includes('ADMIN')) {
-      const isLastAdmin = await this.isLastActiveAdmin(userId);
-      if (isLastAdmin) {
-        throw new ForbiddenError('Cannot remove the last active administrator role');
-      }
-    }
-
     return this.client.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(900101)::text AS lock`;
+      const existing = await tx.user.findUnique({
+        where: { id: userId },
+        include: { userRoles: { include: { role: true } } },
+      });
+
+      if (!existing) {
+        throw new NotFoundError('User', userId);
+      }
+
+      if (roles.includes(RoleName.OPERATIONS_OFFICER) && roles.some((role) => role !== RoleName.OPERATIONS_OFFICER)) {
+        throw new ForbiddenError('Operations Officer must be assigned on its own');
+      }
+      const invalidRoles = roles.filter((r) => !Object.values(RoleName).includes(r as RoleName));
+      if (invalidRoles.length > 0) {
+        throw new ConflictError(`Invalid roles: ${invalidRoles.join(', ')}`);
+      }
+
+      const currentRoles = existing.userRoles.map((ur) => ur.role.name);
+      const rolesToAdd = roles.filter((r) => !currentRoles.includes(r));
+      const rolesToRemove = currentRoles.filter((r) => !roles.includes(r));
+
+      if (rolesToRemove.includes('ADMIN')) {
+        const isLastAdmin = await this.isLastActiveAdmin(tx, userId);
+        if (isLastAdmin) {
+          throw new ForbiddenError('Cannot remove the last active administrator role');
+        }
+      }
+
       if (rolesToRemove.length > 0) {
         const rolesToRemoveRecords = await tx.role.findMany({
           where: { name: { in: rolesToRemove } },
@@ -407,25 +415,26 @@ export class UserService {
     });
   }
 
-  private async isLastActiveAdmin(userId: string): Promise<boolean> {
-    const adminRole = await this.client.role.findUnique({
-      where: { name: 'ADMIN' },
+  private async isLastActiveAdmin(tx: Prisma.TransactionClient, userId: string): Promise<boolean> {
+    const adminRole = await tx.role.findUnique({
+      where: { name: 'ADMIN', isSystem: true },
     });
 
     if (!adminRole) return false;
 
-    const activeAdmins = await this.client.user.count({
+    const activeAdmins = await tx.user.count({
       where: {
         status: 'ACTIVE',
         userRoles: {
           some: {
             roleId: adminRole.id,
           },
+          none: { role: { name: RoleName.OPERATIONS_OFFICER } },
         },
       },
     });
 
-    const userIsAdmin = await this.client.userRole.findFirst({
+    const userIsAdmin = await tx.userRole.findFirst({
       where: {
         userId,
         roleId: adminRole.id,

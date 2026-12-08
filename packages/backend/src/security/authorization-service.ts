@@ -1,7 +1,8 @@
 import type { PrismaClient } from '@prisma/client';
 import { prisma } from '@lib/prisma';
-import { getPermissionsForRole, getAllRoles, getAllPermissions } from './permissions';
-import type { Permission, RoleName } from './permissions';
+import { getPermissionsForRole, getAllRoles, getAllPermissions, isSystemRole } from './permissions';
+import { RoleName } from './permissions';
+import type { Permission } from './permissions';
 
 type PrismaTransactionClient = Omit<PrismaClient, '$connect' | '$disconnect' | '$on' | '$transaction' | '$use' | '$extends'>;
 
@@ -28,25 +29,7 @@ export class AuthorizationService {
       },
     });
 
-    const roles = userRoles.map((ur) => ur.role.name as RoleName);
-    const permissions = new Set<Permission>();
-
-    for (const userRole of userRoles) {
-      const rolePermissions = getPermissionsForRole(userRole.role.name as RoleName);
-      for (const perm of rolePermissions) {
-        permissions.add(perm);
-      }
-
-      for (const rp of userRole.role.rolePermissions) {
-        permissions.add(rp.permission.name as Permission);
-      }
-    }
-
-    return {
-      userId,
-      roles,
-      permissions: Array.from(permissions),
-    };
+    return this.effectivePermissions(userId, userRoles);
   }
 
   async getUserPermissionsInTransaction(
@@ -66,25 +49,28 @@ export class AuthorizationService {
       },
     });
 
-    const roles = userRoles.map((ur) => ur.role.name as RoleName);
-    const permissions = new Set<Permission>();
+    return this.effectivePermissions(userId, userRoles);
+  }
 
-    for (const userRole of userRoles) {
-      const rolePermissions = getPermissionsForRole(userRole.role.name as RoleName);
-      for (const perm of rolePermissions) {
-        permissions.add(perm);
-      }
-
-      for (const rp of userRole.role.rolePermissions) {
-        permissions.add(rp.permission.name as Permission);
-      }
+  private effectivePermissions(
+    userId: string,
+    assignments: Array<{ role: { name: string; isSystem: boolean; rolePermissions: Array<{ permission: { name: string } }> } }>,
+  ): UserPermissions {
+    const names = assignments.map(({ role }) => role.name as RoleName);
+    // Fail closed even for manually inserted conflicting assignments.
+    if (names.includes(RoleName.OPERATIONS_OFFICER)) {
+      return { userId, roles: [RoleName.OPERATIONS_OFFICER], permissions: getPermissionsForRole(RoleName.OPERATIONS_OFFICER) };
     }
 
-    return {
-      userId,
-      roles,
-      permissions: Array.from(permissions),
-    };
+    const permissions = new Set<Permission>();
+    for (const { role } of assignments) {
+      if (role.isSystem && isSystemRole(role.name)) {
+        for (const permission of getPermissionsForRole(role.name as RoleName)) permissions.add(permission);
+      } else {
+        for (const { permission } of role.rolePermissions) permissions.add(permission.name as Permission);
+      }
+    }
+    return { userId, roles: names.filter((name) => name !== RoleName.ADMIN || assignments.some(({ role }) => role.name === name && role.isSystem)), permissions: [...permissions] };
   }
 
   async hasPermission(userId: string, permission: Permission): Promise<boolean> {
@@ -117,9 +103,13 @@ export class AuthorizationService {
         }),
         skipDuplicates: true,
       });
-      const roleRows = await tx.role.findMany({ where: { name: { in: roles } }, select: { id: true, name: true } });
+      const roleRows = await tx.role.findMany({ where: { name: { in: roles }, isSystem: true }, select: { id: true, name: true } });
       const permissionRows = await tx.permission.findMany({ where: { name: { in: permissions } }, select: { id: true, name: true } });
       const permissionIds = new Map(permissionRows.map(({ name, id }) => [name, id]));
+      for (const role of roleRows) {
+        const allowed = getPermissionsForRole(role.name as RoleName).map((name) => permissionIds.get(name)!);
+        await tx.rolePermission.deleteMany({ where: { roleId: role.id, permissionId: { notIn: allowed } } });
+      }
       await tx.rolePermission.createMany({
         data: roleRows.flatMap(({ id: roleId, name }) =>
           getPermissionsForRole(name as RoleName).map((permission) => {
