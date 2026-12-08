@@ -12,11 +12,16 @@ import { auditService } from '../audit/audit.service';
 import { ActorType } from '../audit/audit.types';
 import { visibleProperties } from '../officer-scope/scope-routes';
 
+import { tenantService } from '../tenants/tenant-service';
+import { landlordService } from '../landlords/landlord-service';
+import { registerVendor } from '../vendors/vendor-router';
+import { approvalPayload } from './approval-payload';
+
 const id = z.string().min(1).max(128);
 const version = z.number().int().positive();
 const fields = { title: z.string().trim().min(1).max(160), details: z.string().trim().min(1).max(4000) };
-const createInput = z.object({ ...fields, propertyId: id, kind: z.nativeEnum(ApprovalRequestKind) }).strict();
-const editInput = z.object({ ...fields, version }).strict();
+const createInput = z.object({ ...fields, propertyId: id, kind: z.nativeEnum(ApprovalRequestKind), payload: approvalPayload.optional() }).strict();
+const editInput = z.object({ ...fields, version, payload: approvalPayload.optional() }).strict();
 const decisionInput = z.object({
   version, decision: z.enum(['APPROVED', 'REJECTED', 'RETURNED']), comment: z.string().trim().min(1).max(500),
 }).strict();
@@ -32,6 +37,10 @@ const requestSelect = {
   property: { select: { id: true, name: true, reference: true } },
   requester: { select: { fullName: true, email: true } },
 } satisfies Prisma.ApprovalRequestSelect;
+function checkPayloadKind(kind: ApprovalRequestKind, payload?: { kind: ApprovalRequestKind }): void {
+  if (payload && payload.kind !== kind) throw new AppError('INVALID_APPROVAL_PAYLOAD', 'Request type and submitted fields must match', 400);
+}
+
 const maxBytes = 2 * 1024 * 1024;
 const rawUpload = raw({ type: ['application/pdf', 'image/jpeg', 'image/png'], limit: maxBytes, inflate: false });
 
@@ -62,6 +71,32 @@ async function lockRequest(tx: Prisma.TransactionClient, requestId: string, acto
   const row = await tx.approvalRequest.findFirst({ where: { id: requestId, ...readable(actor) } });
   if (!row) throw new NotFoundError('Approval request');
   return row;
+}
+
+async function checkApplicationScope(
+  tx: Prisma.TransactionClient, row: { propertyId: string; requesterId: string }, actor: Actor,
+): Promise<void> {
+  const [property] = await tx.$queryRaw<Array<{ status: string }>>`SELECT status::text FROM public.properties WHERE id = ${row.propertyId} FOR UPDATE`;
+  await tx.$queryRaw`
+    SELECT id FROM public.users WHERE id IN (${actor.userId}, ${row.requesterId}) ORDER BY id FOR UPDATE
+  `;
+  const users = await tx.user.findMany({
+    where: { id: { in: [actor.userId, row.requesterId] }, status: 'ACTIVE' }, select: { id: true },
+  });
+  const reviewer = await authorizationService.getUserPermissionsInTransaction(tx, actor.userId);
+  if (!users.some((user) => user.id === actor.userId) || !reviewer.roles.includes(RoleName.ADMIN) ||
+    !reviewer.permissions.includes(Permission.SYSTEM_ADMIN)) throw new ForbiddenError('Administrator access required');
+
+  if (!property || ['ARCHIVED', 'INACTIVE'].includes(property.status)) throw new ConflictError('Property is no longer eligible');
+  const maker = await authorizationService.getUserPermissionsInTransaction(tx, row.requesterId);
+  const makerAdmin = maker.roles.includes(RoleName.ADMIN) && maker.permissions.includes(Permission.SYSTEM_ADMIN);
+  const makerOfficer = maker.roles.includes(RoleName.OPERATIONS_OFFICER) && maker.permissions.includes(Permission.OFFICER_APPROVAL_REQUEST);
+  const scopedProperty = makerOfficer && await tx.property.findFirst({
+    where: { id: row.propertyId, ...visibleProperties(row.requesterId, new Date()) }, select: { id: true },
+  });
+  if (!users.some((user) => user.id === row.requesterId) || (!makerAdmin && !scopedProperty)) {
+    throw new ConflictError('Requester no longer has approval access to this property');
+  }
 }
 
 function checkVersion(row: { version: number }, expected: number): void {
@@ -117,9 +152,19 @@ approvalRouter.get('/', asyncHandler(async (req, res) => {
   res.json({ items, next: rows.length > 50 ? items.at(-1)?.id ?? null : null });
 }));
 
+approvalRouter.get('/pending-count', asyncHandler(async (req, res) => {
+  const actor = await actorFor(req);
+  if (!actor.admin) throw new ForbiddenError('Administrator access required');
+  const count = await prisma.approvalRequest.count({
+    where: { status: ApprovalRequestStatus.SUBMITTED, requesterId: { not: actor.userId } },
+  });
+  res.json({ count });
+}));
+
 approvalRouter.post('/', asyncHandler(async (req, res) => {
   const actor = await actorFor(req);
-  const body = createInput.parse(req.body);
+  const { payload, ...body } = createInput.parse(req.body);
+  checkPayloadKind(body.kind, payload);
   const result = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM public.properties WHERE id = ${body.propertyId} FOR UPDATE`;
     if (!actor.admin) await tx.$queryRaw`SELECT id FROM public.users WHERE id = ${actor.userId} FOR UPDATE`;
@@ -127,7 +172,7 @@ approvalRouter.post('/', asyncHandler(async (req, res) => {
       where: { id: body.propertyId, ...(actor.admin ? {} : visibleProperties(actor.userId, new Date())) }, select: { id: true },
     });
     if (!property) throw new NotFoundError('Property');
-    const row = await tx.approvalRequest.create({ data: { ...body, requesterId: actor.userId }, select: requestSelect });
+    const row = await tx.approvalRequest.create({ data: { ...body, ...(payload ? { payload } : {}), requesterId: actor.userId }, select: requestSelect });
     await event(tx, req, row, 'CREATED', undefined, { kind: row.kind, propertyId: body.propertyId });
     return row;
   });
@@ -138,7 +183,7 @@ approvalRouter.get('/:id', asyncHandler(async (req, res) => {
   const actor = await actorFor(req);
   const result = await prisma.approvalRequest.findFirst({
     where: { id: id.parse(req.params['id']), ...readable(actor) },
-    select: { ...requestSelect, details: true,
+    select: { ...requestSelect, details: true, payload: true, application: true,
       submissions: { orderBy: { revision: 'desc' } },
       attachments: { select: attachmentSelect, orderBy: [{ revision: 'desc' }, { id: 'asc' }] },
       events: { orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }], include: { actor: { select: { fullName: true } } } },
@@ -147,18 +192,22 @@ approvalRouter.get('/:id', asyncHandler(async (req, res) => {
   if (!result) throw new NotFoundError('Approval request');
   res.json({ ...result, canEdit: actor.userId === result.requesterId &&
     (result.status === ApprovalRequestStatus.DRAFT || result.status === ApprovalRequestStatus.RETURNED),
+  canApply: actor.admin && actor.userId !== result.requesterId && result.status === ApprovalRequestStatus.APPROVED &&
+    result.kind !== ApprovalRequestKind.FINANCIAL_REQUISITION && !result.application &&
+    Boolean(result.submissions.find((submission) => submission.revision === result.revision)?.payload),
   canReview: actor.admin && actor.userId !== result.requesterId && result.status === ApprovalRequestStatus.SUBMITTED });
 }));
 
 approvalRouter.patch('/:id', asyncHandler(async (req, res) => {
   const actor = await actorFor(req);
-  const { version: expected, ...changes } = editInput.parse(req.body);
+  const { version: expected, payload, ...changes } = editInput.parse(req.body);
   const result = await prisma.$transaction(async (tx) => {
     const row = await lockRequest(tx, id.parse(req.params['id']), actor);
     checkDraft(row, actor);
     checkVersion(row, expected);
+    checkPayloadKind(row.kind, payload);
     const updated = await tx.approvalRequest.update({
-      where: { id: row.id }, data: { ...changes, version: { increment: 1 } }, select: requestSelect,
+      where: { id: row.id }, data: { ...changes, ...(payload ? { payload } : {}), version: { increment: 1 } }, select: requestSelect,
     });
     await event(tx, req, row, 'DRAFT_UPDATED');
     return updated;
@@ -173,7 +222,12 @@ approvalRouter.post('/:id/submit', asyncHandler(async (req, res) => {
     const row = await lockRequest(tx, id.parse(req.params['id']), actor);
     checkDraft(row, actor);
     checkVersion(row, body.version);
-    await tx.approvalSubmission.create({ data: { requestId: row.id, revision: row.revision, title: row.title, details: row.details } });
+    if (row.kind === ApprovalRequestKind.FINANCIAL_REQUISITION && row.payload === null) {
+      throw new ConflictError('Add the requisition amount and purpose before submitting');
+    }
+    await tx.approvalSubmission.create({ data: { requestId: row.id, revision: row.revision, title: row.title, details: row.details,
+      ...(row.payload === null ? {} : { payload: approvalPayload.parse(row.payload) }),
+    } });
     const updated = await tx.approvalRequest.update({
       where: { id: row.id }, data: { status: ApprovalRequestStatus.SUBMITTED, version: { increment: 1 } }, select: requestSelect,
     });
@@ -192,6 +246,7 @@ approvalRouter.post('/:id/decision', asyncHandler(async (req, res) => {
     if (row.requesterId === actor.userId) throw new ForbiddenError('An independent administrator must decide this request');
     if (row.status !== ApprovalRequestStatus.SUBMITTED) throw new ConflictError('Only submitted requests can be reviewed');
     checkVersion(row, body.version);
+    if (body.decision === 'APPROVED' && row.payload !== null) await checkApplicationScope(tx, row, actor);
     const updated = await tx.approvalRequest.update({
       where: { id: row.id }, select: requestSelect,
       data: { status: body.decision, version: { increment: 1 },
@@ -200,6 +255,59 @@ approvalRouter.post('/:id/decision', asyncHandler(async (req, res) => {
     });
     await event(tx, req, row, body.decision, body.comment);
     return updated;
+  });
+  res.json(result);
+}));
+
+approvalRouter.post('/:id/apply', asyncHandler(async (req, res) => {
+  const actor = await actorFor(req);
+  if (!actor.admin) throw new ForbiddenError('Administrator access required');
+  const body = z.object({ version }).strict().parse(req.body);
+  const result = await prisma.$transaction(async (tx) => {
+    const row = await lockRequest(tx, id.parse(req.params['id']), actor);
+    if (actor.userId === row.requesterId) throw new ForbiddenError('An independent administrator must apply this approval');
+    await checkApplicationScope(tx, row, actor);
+    const applied = await tx.approvalApplication.findUnique({ where: { requestId: row.id } });
+    if (applied) return applied;
+    if (row.status !== ApprovalRequestStatus.APPROVED) throw new ConflictError('Only approved requests can be applied');
+    checkVersion(row, body.version);
+
+    const submission = await tx.approvalSubmission.findUnique({
+      where: { requestId_revision: { requestId: row.id, revision: row.revision } },
+    });
+    if (!submission?.payload) throw new ConflictError('A structured approval is required');
+    const payload = approvalPayload.parse(submission.payload);
+    checkPayloadKind(row.kind, payload);
+    let entity: { id: string };
+    switch (payload.kind) {
+      case 'TENANT_ONBOARDING':
+        entity = await tenantService.createTenantInTransaction(tx, payload.data, req.id ?? '', actor.userId);
+        break;
+      case 'LANDLORD_ONBOARDING':
+        entity = await landlordService.createLandlordInTransaction(tx, payload.data, req.id ?? '', actor.userId);
+        break;
+      case 'VENDOR_ONBOARDING': {
+        const { email, displayName, type } = payload.data;
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('approved-vendor-registration'))::text`;
+        const duplicate = await tx.vendor.findFirst({
+          where: { OR: [
+            { type, displayName: { equals: displayName, mode: 'insensitive' } },
+            ...(email ? [{ email: { equals: email, mode: 'insensitive' as const } }] : []),
+          ] }, select: { id: true },
+        });
+        if (duplicate) throw new ConflictError('A matching vendor already exists');
+        entity = await registerVendor(tx, req, actor.userId, payload.data);
+        break;
+      }
+      case 'FINANCIAL_REQUISITION':
+        throw new ConflictError('An approved requisition is already the authorised record');
+    }
+    const application = await tx.approvalApplication.create({
+      data: { requestId: row.id, revision: row.revision, entityId: entity.id },
+    });
+    await tx.approvalRequest.update({ where: { id: row.id }, data: { version: { increment: 1 } } });
+    await event(tx, req, row, 'APPLIED', undefined, { kind: row.kind, entityId: entity.id });
+    return application;
   });
   res.json(result);
 }));

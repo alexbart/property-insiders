@@ -6,6 +6,7 @@ import { createApp } from '../src/app';
 import { prisma } from '../src/lib/prisma';
 import { UnauthorizedError } from '../src/middleware/error-handler';
 import { authorizationService } from '../src/security/authorization-service';
+import { auditService } from '../src/modules/audit/audit.service';
 
 vi.mock('@middleware/authenticate', () => ({
   authenticate: async (req: Request, _res: Response, next: NextFunction) => {
@@ -92,4 +93,68 @@ it('protects evidence and submitted revisions, requires independent decisions an
   await get(download, reviewer.id).expect(200);
   expect(await prisma.tenant.count()).toBe(tenantCount);
   expect(await prisma.lease.count()).toBe(leaseCount);
+});
+
+it('applies approved onboarding once and keeps requisitions out of the ledger', async () => {
+  await authorizationService.seedRolesAndPermissions();
+  const admin = await prisma.role.findUniqueOrThrow({ where: { name: 'ADMIN' } });
+  const account = () => {
+    const uid = randomUUID();
+    return prisma.user.create({ data: { email: uid + '@example.test', supabaseId: uid, userRoles: { create: { roleId: admin.id } } } });
+  };
+  const [maker, reviewer, property] = await Promise.all([
+    account(), account(), prisma.property.create({ data: { name: 'Onboarding', reference: randomUUID() } }),
+  ]);
+  const api = request(createApp());
+  const path = '/v1/api/approvals';
+  const post = (url: string, user = maker.id) => api.post(url).set('x-test-user', user);
+  const pending = async (user: string) => (await api.get(path + '/pending-count').set('x-test-user', user).expect(200)).body.count as number;
+  const [makerBefore, reviewerBefore] = await Promise.all([pending(maker.id), pending(reviewer.id)]);
+  const counts = () => Promise.all([prisma.tenant.count(), prisma.landlord.count(), prisma.vendor.count()]);
+  const before = await counts();
+  const financialCounts = () => Promise.all([prisma.payment.count(), prisma.paymentAllocation.count(), prisma.financialAdjustment.count(), prisma.rentCharge.count()]);
+  const financialBefore = await financialCounts();
+  const approve = async (kind: string, data: object) => {
+    const draft = (await post(path).send({
+      propertyId: property.id, kind, title: kind, details: 'Synthetic request', payload: { kind, data },
+    }).expect(201)).body as { id: string; version: number };
+    const item = path + '/' + draft.id;
+    await post(item + '/apply', reviewer.id).send({ version: draft.version }).expect(409);
+    const submitted = (await post(item + '/submit').send({ version: draft.version }).expect(200)).body;
+    expect(await pending(maker.id)).toBe(makerBefore);
+    expect(await pending(reviewer.id)).toBe(reviewerBefore + 1);
+    await post(item + '/decision').send({ version: submitted.version, decision: 'APPROVED', comment: 'Own' }).expect(403);
+    const approved = (await post(item + '/decision', reviewer.id).send({
+      version: submitted.version, decision: 'APPROVED', comment: 'Independently checked',
+    }).expect(200)).body as { version: number };
+    expect(await pending(reviewer.id)).toBe(reviewerBefore);
+    return { draft, approved, item };
+  };
+  const cases = [
+    ['TENANT_ONBOARDING', { firstName: 'Test', lastName: 'Tenant', phoneNumber: '+254701' + String(Date.now()).slice(-6) }],
+    ['LANDLORD_ONBOARDING', { type: 'INDIVIDUAL', name: 'Test landlord', identification: randomUUID() }],
+    ['VENDOR_ONBOARDING', { type: 'ORGANISATION', displayName: randomUUID() }],
+  ] as const;
+  for (const [kind, data] of cases) {
+    const { draft, approved, item } = await approve(kind, data);
+    await post(item + '/apply', maker.id).send({ version: approved.version }).expect(403);
+    await post(item + '/apply', reviewer.id).send({ version: approved.version - 1 }).expect(409);
+    const results = await Promise.all([0, 1].map(() =>
+      post(item + '/apply', reviewer.id).send({ version: approved.version }).expect(200)));
+    expect(results[0]!.body.entityId).toBe(results[1]!.body.entityId);
+    expect(await prisma.auditLog.count({ where: { entityId: draft.id, action: 'APPROVAL_APPLIED' } })).toBe(1);
+  }
+  expect(await counts()).toEqual(before.map((count) => count + 1));
+  const rollback = await approve('VENDOR_ONBOARDING', { type: 'INDIVIDUAL', displayName: randomUUID() });
+  const audit = vi.spyOn(auditService, 'logInTransaction').mockRejectedValueOnce(new Error('Synthetic audit failure'));
+  try {
+    await post(rollback.item + '/apply', reviewer.id).send({ version: rollback.approved.version }).expect(500);
+  } finally { audit.mockRestore(); }
+  expect(await prisma.approvalApplication.findUnique({ where: { requestId: rollback.draft.id } })).toBeNull();
+  expect(await counts()).toEqual(before.map((count) => count + 1));
+  const requisition = await approve('FINANCIAL_REQUISITION', { amountKes: '1250.50', purpose: 'Synthetic supplies' });
+  await post(requisition.item + '/apply', reviewer.id).send({ version: requisition.approved.version }).expect(409);
+  expect(await prisma.approvalApplication.findUnique({ where: { requestId: requisition.draft.id } })).toBeNull();
+  expect(await financialCounts()).toEqual(financialBefore);
+  expect(await counts()).toEqual(before.map((count) => count + 1));
 });

@@ -50,7 +50,7 @@ const pagination = z
 const historyPage = pagination.omit({ cursor: true }).extend({
   afterRevision: z.coerce.number().int().min(0).max(2147483647).optional(),
 });
-const profile = z
+export const vendorProfile = z
   .object({
     type: z.nativeEnum(VendorType),
     displayName: z.string().trim().min(2).max(150),
@@ -94,7 +94,7 @@ const vendorMutation = z.discriminatedUnion('action', [
     .object({
       action: z.literal('REVIEW_PROFILE'),
       expectedRevision: revision,
-      profile,
+      profile: vendorProfile,
       reason: note,
     })
     .strict(),
@@ -393,26 +393,32 @@ for (const child of ['approvals', 'service-history'] as const) {
     }),
   );
 }
+export async function registerVendor(
+  tx: Tx, req: Request, actorId: string, value: z.infer<typeof vendorProfile>,
+) {
+  const row = await tx.vendor.create({
+    data: {
+      ...value,
+      contactName: value.contactName ?? null,
+      phone: value.phone ?? null,
+      email: value.email ?? null,
+    },
+  });
+  await vendorEvent(tx, req, actorId, row, 'REGISTERED', {
+    type: row.type,
+    displayName: row.displayName,
+  });
+  return row;
+}
+
 registry.post(
   '/',
   asyncHandler(async (req, res) => {
-    const value = profile.parse(req.body);
+    const value = vendorProfile.parse(req.body);
     const result = await prisma.$transaction(async (tx) => {
       const actor = await caller(tx, req, true);
       admin(actor);
-      const row = await tx.vendor.create({
-        data: {
-          ...value,
-          contactName: value.contactName ?? null,
-          phone: value.phone ?? null,
-          email: value.email ?? null,
-        },
-      });
-      await vendorEvent(tx, req, actor.id, row, 'REGISTERED', {
-        type: row.type,
-        displayName: row.displayName,
-      });
-      return row;
+      return registerVendor(tx, req, actor.id, value);
     });
     res.status(201).json(result);
   }),

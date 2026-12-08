@@ -12,9 +12,13 @@ type Summary = {
   property: Property; requester: { fullName: string | null; email: string };
 };
 type Attachment = { id: string; filename: string; size: number; revision: number };
+type Payload = { kind: Kind; data: Record<string, string> };
 type Detail = Summary & {
+  payload: Payload | null;
+  canApply: boolean;
+  application: { entityId: string } | null;
   details: string; canEdit: boolean; canReview: boolean; attachments: Attachment[];
-  submissions: Array<{ revision: number; title: string; details: string }>;
+  submissions: Array<{ revision: number; title: string; details: string; payload: Payload | null }>;
   events: Array<{ id: string; action: string; revision: number; comment: string | null; occurredAt: string; actor: { fullName: string | null } }>;
 };
 type Page = { items: Summary[]; next: string | null };
@@ -32,11 +36,46 @@ const labelFor = (value: string) => value.toLowerCase().replace(/_/g, ' ');
 const errorMessage = (cause: unknown) => cause instanceof Error ? cause.message : 'The request could not be completed.';
 const allowedTypes = ['application/pdf', 'image/jpeg', 'image/png'];
 
+const payloadFields: Record<Kind, Array<[string, string]>> = {
+  TENANT_ONBOARDING: [['firstName', 'First name'], ['lastName', 'Last name'], ['phoneNumber', 'Phone number'], ['email', 'Email (optional)']],
+  LANDLORD_ONBOARDING: [['type', 'Landlord type'], ['name', 'Landlord name'], ['identification', 'Identification (individual)'], ['registrationNo', 'Registration number (corporate)'], ['email', 'Email (optional)']],
+  VENDOR_ONBOARDING: [['type', 'Vendor type'], ['displayName', 'Vendor name'], ['email', 'Email (optional)']],
+  FINANCIAL_REQUISITION: [['amountKes', 'Amount (KES)'], ['purpose', 'Purpose']],
+};
+
+function RequestFields({ kind, values, update }: { kind: Kind; values: Record<string, string>; update: (next: Record<string, string>) => void }): JSX.Element {
+  return <fieldset className="space-y-2">
+    <legend>Request information</legend>
+    {payloadFields[kind].map(([key, label]) => <label key={key} className="block">{label}
+      {key === 'type' ? <select className={field} value={values[key] ?? ''} required onChange={(event) => update({ ...values, [key]: event.target.value })}>
+        <option value="">Select a type</option>
+        {(kind === 'LANDLORD_ONBOARDING' ? ['INDIVIDUAL', 'CORPORATE'] : ['INDIVIDUAL', 'ORGANISATION']).map((type) =>
+          <option key={type} value={type}>{labelFor(type)}</option>)}
+      </select> : <input className={field} value={values[key] ?? ''} maxLength={key === 'purpose' ? 500 : 255}
+        required={key === 'identification' ? values.type === 'INDIVIDUAL' : key === 'registrationNo' ? values.type === 'CORPORATE' : key !== 'email'}
+        onChange={(event) => update({ ...values, [key]: event.target.value })} />}
+    </label>)}
+  </fieldset>;
+}
+
+function PayloadSummary({ payload }: { payload: Payload }): JSX.Element {
+  return <dl className="space-y-1">
+    {payloadFields[payload.kind].map(([key, label]) => payload.data[key] && <div key={key} className="flex gap-2">
+      <dt className="font-medium">{label}</dt><dd className="break-words">{payload.data[key]}</dd>
+    </div>)}
+  </dl>;
+}
+
+function buildPayload(kind: Kind, values: Record<string, string>): Payload {
+  return { kind, data: Object.fromEntries(payloadFields[kind].flatMap(([key]) => values[key]?.trim() ? [[key, values[key].trim()]] : [])) };
+}
+
 function NewRequest({ admin, onCreated }: { admin: boolean; onCreated: (id: string) => Promise<void> }): JSX.Element {
   const [properties, setProperties] = useState<Property[]>([]);
   const [search, setSearch] = useState('');
   const [propertyId, setPropertyId] = useState('');
   const [kind, setKind] = useState<Kind>('TENANT_ONBOARDING');
+  const [values, setValues] = useState<Record<string, string>>({});
   const [title, setTitle] = useState('');
   const [details, setDetails] = useState('');
   const [busy, setBusy] = useState(false);
@@ -63,9 +102,10 @@ function NewRequest({ admin, onCreated }: { admin: boolean; onCreated: (id: stri
     setBusy(true);
     setError('');
     try {
-      const { data } = await apiClient.post<Summary>('/approvals', { propertyId, kind, title, details });
+      const { data } = await apiClient.post<Summary>('/approvals', { propertyId, kind, title, details, payload: buildPayload(kind, values) });
       setTitle('');
       setDetails('');
+      setValues({});
       await onCreated(data.id);
     } catch (cause) { setError(errorMessage(cause)); }
     finally { setBusy(false); }
@@ -85,11 +125,12 @@ function NewRequest({ admin, onCreated }: { admin: boolean; onCreated: (id: stri
         <option value="">Select a property</option>
         {properties.map((property) => <option key={property.id} value={property.id}>{property.reference} · {property.name}</option>)}
       </select></label>
-      <label className="block">Request type<select className={field} value={kind} onChange={(event) => setKind(event.target.value as Kind)}>
+      <label className="block">Request type<select className={field} value={kind} onChange={(event) => { setKind(event.target.value as Kind); setValues({}); }}>
         {Object.entries(kinds).map(([value, description]) => <option key={value} value={value}>{description}</option>)}
       </select></label>
       <label className="block">Title<input required className={field} maxLength={160} value={title} onChange={(event) => setTitle(event.target.value)} /></label>
       <label className="block">Details<textarea required className={field} maxLength={4000} value={details} onChange={(event) => setDetails(event.target.value)} /></label>
+      <RequestFields kind={kind} values={values} update={setValues} />
       <Button type="submit" disabled={busy || !propertyId}>Create draft</Button>
     </form>
   </section>;
@@ -98,6 +139,7 @@ function NewRequest({ admin, onCreated }: { admin: boolean; onCreated: (id: stri
 function RequestDetail({ request, refresh }: { request: Detail; refresh: () => Promise<void> }): JSX.Element {
   const [title, setTitle] = useState(request.title);
   const [details, setDetails] = useState(request.details);
+  const [values, setValues] = useState(request.payload?.data ?? {});
   const [file, setFile] = useState<File | null>(null);
   const [decision, setDecision] = useState<Decision>('APPROVED');
   const [comment, setComment] = useState('');
@@ -136,7 +178,8 @@ function RequestDetail({ request, refresh }: { request: Detail; refresh: () => P
     } catch (cause) { setError(errorMessage(cause)); }
   }
 
-  const unsaved = request.title !== title || request.details !== details;
+  const structuredChanged = JSON.stringify(values) !== JSON.stringify(request.payload?.data ?? {});
+  const unsaved = request.title !== title || request.details !== details || structuredChanged;
   return <article className={panel}>
     <header>
       <h2 className="text-xl font-semibold">{request.title}</h2>
@@ -146,15 +189,25 @@ function RequestDetail({ request, refresh }: { request: Detail; refresh: () => P
     {error && <Alert variant="danger">{error}</Alert>}
     {request.canEdit ? <form className="space-y-3" onSubmit={(event) => {
       event.preventDefault();
-      act(() => apiClient.patch(endpoint, { title, details, version }));
+      act(() => apiClient.patch(endpoint, { title, details, version, ...(structuredChanged ? { payload: buildPayload(request.kind, values) } : {}) }));
     }}>
       <label className="block">Draft title<input required className={field} maxLength={160} value={title} onChange={(event) => setTitle(event.target.value)} /></label>
       <label className="block">Draft details<textarea required className={field} maxLength={4000} value={details} onChange={(event) => setDetails(event.target.value)} /></label>
+      <RequestFields kind={request.kind} values={values} update={setValues} />
       <div className="flex flex-wrap gap-2">
         <Button type="submit" variant="outline" disabled={busy || !unsaved}>Save draft</Button>
         <Button type="button" disabled={busy || unsaved} onClick={() => act(() => apiClient.post(endpoint + '/submit', { version }))}>Submit for review</Button>
       </div>
     </form> : <p className="whitespace-pre-wrap break-words">{request.details}</p>}
+    {request.canApply && <section className="space-y-2">
+      {request.submissions.find((item) => item.revision === request.revision)?.payload &&
+        <PayloadSummary payload={request.submissions.find((item) => item.revision === request.revision)!.payload!} />}
+      <p>Apply this approval to create the onboarding record from the approved revision.</p>
+      <Button type="button" disabled={busy} onClick={() => act(() => apiClient.post(endpoint + '/apply', { version }))}>Apply approval</Button>
+    </section>}
+    {request.application && <p>Applied · Record {request.application.entityId}</p>}
+    {request.kind === 'FINANCIAL_REQUISITION' && request.status === 'APPROVED' && request.payload &&
+      <p>Requisition approved. No payment or ledger entry was created.</p>}
     <section className="space-y-2">
       <h3 className="font-semibold">Attachments</h3>
       {request.attachments.length === 0 && <p>No supporting documents attached.</p>}
@@ -179,10 +232,13 @@ function RequestDetail({ request, refresh }: { request: Detail; refresh: () => P
     </section>
     {request.canReview && <form className="space-y-3 border-t pt-4" onSubmit={(event) => {
       event.preventDefault();
-      act(() => apiClient.post(endpoint + '/decision', { version, decision, comment }));
+      act(async () => {
+        await apiClient.post(endpoint + '/decision', { version, decision, comment });
+        window.dispatchEvent(new Event('approval-inbox-changed'));
+      });
     }}>
       <h3 className="font-semibold">Record decision</h3>
-      <p>Approval records the decision. It does not perform the requested work.</p>
+      <p>Review the submitted revision below before recording your decision.</p>
       <label className="block">Decision<select className={field} value={decision} onChange={(event) => setDecision(event.target.value as Decision)}>
         {Object.entries(actions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>
@@ -194,6 +250,7 @@ function RequestDetail({ request, refresh }: { request: Detail; refresh: () => P
       {request.submissions.map((item) => <details key={item.revision} className="rounded border px-3 py-2">
         <summary>Revision {item.revision} · {item.title}</summary>
         <p className="mt-2 whitespace-pre-wrap break-words">{item.details}</p>
+        {item.payload && <PayloadSummary payload={item.payload} />}
       </details>)}
     </section>}
     <section className="space-y-2">

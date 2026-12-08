@@ -68,6 +68,8 @@ paths:
                   type: string
                 propertyId:
                   type: string
+                payload:
+                  $ref: "#/components/schemas/ApprovalPayload"
                 kind:
                   type: string
                   enum:
@@ -84,6 +86,56 @@ paths:
           description: Request or property unavailable
         "409":
           description: Version or request state conflict
+  /approvals/pending-count:
+    get:
+      summary: Count submitted requests the current administrator can review
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Pending count excluding the administrator's own submissions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count]
+                properties:
+                  count:
+                    type: integer
+                    minimum: 0
+        "403":
+          description: Administrator access required
+  /approvals/{id}/apply:
+    post:
+      summary: Apply an approved structured onboarding revision once
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                version:
+                  type: integer
+                  minimum: 1
+      responses:
+        "200":
+          description: Onboarding application result, including on an identical retry
+        "403":
+          description: Independent administrator required
+        "404":
+          description: Request unavailable
+        "409":
+          description: Stale, ineligible, or incompatible approval
   /approvals/{id}:
     get:
       summary: Read an approval request and its revisions
@@ -129,6 +181,8 @@ paths:
                   type: string
                 details:
                   type: string
+                payload:
+                  $ref: "#/components/schemas/ApprovalPayload"
                 version:
                   type: integer
                   minimum: 1
@@ -7777,6 +7831,17 @@ components:
       type: http
       scheme: bearer
   schemas:
+    ApprovalPayload:
+      type: object
+      additionalProperties: false
+      required: [kind, data]
+      properties:
+        kind:
+          type: string
+          enum: [TENANT_ONBOARDING, LANDLORD_ONBOARDING, VENDOR_ONBOARDING, FINANCIAL_REQUISITION]
+        data:
+          type: object
+          description: Tenant needs firstName, lastName and phoneNumber. Landlord needs type, name and identification or registrationNo. Vendor needs type and displayName. Requisition needs amountKes as a positive decimal string and purpose.
     CompanySettings:
       type: object
       additionalProperties: false

@@ -196,91 +196,98 @@ export class TenantService {
     requestId: string,
     actorId: string
   ): Promise<TenantWithRelations> {
-    return this.client.$transaction(async (tx) => {
-      const reference = await this.generateTenantReference(tx);
-      const normalizedPhone = this.normalizePhoneNumber(data.phoneNumber);
-      const normalizedAltPhone = data.alternativePhone
-        ? this.normalizePhoneNumber(data.alternativePhone)
-        : null;
+    return this.client.$transaction((tx) => this.createTenantInTransaction(tx, data, requestId, actorId));
+  }
 
-      if (data.email) {
-        const existing = await tx.tenant.findFirst({
-          where: { email: data.email.toLowerCase() },
-        });
-        if (existing) {
-          throw new ConflictError('Tenant with this email already exists');
-        }
-      }
+  async createTenantInTransaction(
+    tx: Prisma.TransactionClient,
+    data: CreateTenantRequest,
+    requestId: string,
+    actorId: string
+  ): Promise<TenantWithRelations> {
+    const reference = await this.generateTenantReference(tx);
+    const normalizedPhone = this.normalizePhoneNumber(data.phoneNumber);
+    const normalizedAltPhone = data.alternativePhone
+      ? this.normalizePhoneNumber(data.alternativePhone)
+      : null;
 
-      const existingPhone = await tx.tenant.findFirst({
-        where: { phoneNumber: normalizedPhone },
+    if (data.email) {
+      const existing = await tx.tenant.findFirst({
+        where: { email: data.email.toLowerCase() },
       });
-      if (existingPhone) {
-        throw new ConflictError('Tenant with this phone number already exists');
+      if (existing) {
+        throw new ConflictError('Tenant with this email already exists');
       }
+    }
 
-      if (data.identificationNumber && data.identificationType) {
-        const existingId = await tx.tenant.findFirst({
-          where: {
-            identificationNumber: data.identificationNumber,
-            identificationType: data.identificationType,
-            identificationCountry: data.identificationCountry ?? null,
-          },
-        });
-        if (existingId) {
-          throw new ConflictError(
-            `Tenant with this ${data.identificationType} number already exists`
-          );
-        }
-      }
+    const existingPhone = await tx.tenant.findFirst({
+      where: { phoneNumber: normalizedPhone },
+    });
+    if (existingPhone) {
+      throw new ConflictError('Tenant with this phone number already exists');
+    }
 
-      const tenant = await tx.tenant.create({
-        data: {
-          reference,
-          firstName: data.firstName,
-          middleName: data.middleName ?? null,
-          lastName: data.lastName,
-          email: data.email?.toLowerCase() ?? null,
-          phoneNumber: normalizedPhone,
-          alternativePhone: normalizedAltPhone,
-          identificationType: data.identificationType ?? null,
-          identificationNumber: data.identificationNumber ?? null,
+    if (data.identificationNumber && data.identificationType) {
+      const existingId = await tx.tenant.findFirst({
+        where: {
+          identificationNumber: data.identificationNumber,
+          identificationType: data.identificationType,
           identificationCountry: data.identificationCountry ?? null,
-          dateOfBirth: data.dateOfBirth ? new Date(data.dateOfBirth) : null,
-          occupation: data.occupation ?? null,
-          employer: data.employer ?? null,
-          postalAddress: data.postalAddress ?? null,
-          physicalAddress: data.physicalAddress ?? null,
-          emergencyContactName: data.emergencyContactName ?? null,
-          emergencyContactPhone: data.emergencyContactPhone
-            ? this.normalizePhoneNumber(data.emergencyContactPhone)
-            : null,
-          emergencyContactRelationship:
-            data.emergencyContactRelationship ?? null,
-          nextOfKinName: data.nextOfKinName ?? null,
-          nextOfKinPhone: data.nextOfKinPhone
-            ? this.normalizePhoneNumber(data.nextOfKinPhone)
-            : null,
-          nextOfKinRelationship: data.nextOfKinRelationship ?? null,
-          notes: data.notes ?? null,
-          createdBy: actorId,
-          updatedBy: actorId,
         },
       });
+      if (existingId) {
+        throw new ConflictError(
+          `Tenant with this ${data.identificationType} number already exists`
+        );
+      }
+    }
 
-      await auditService.logInTransaction(tx, {
-        requestId,
-        userId: actorId,
-        actorType: ActorType.USER,
-        action: 'TENANT_CREATED',
-        entity: 'Tenant',
-        entityId: tenant.id,
-        newValues: { reference: tenant.reference, status: tenant.status },
-        metadata: { createdBy: actorId },
-      });
-
-      return this.mapTenant(tenant);
+    const tenant = await tx.tenant.create({
+      data: {
+        reference,
+        firstName: data.firstName,
+        middleName: data.middleName ?? null,
+        lastName: data.lastName,
+        email: data.email?.toLowerCase() ?? null,
+        phoneNumber: normalizedPhone,
+        alternativePhone: normalizedAltPhone,
+        identificationType: data.identificationType ?? null,
+        identificationNumber: data.identificationNumber ?? null,
+        identificationCountry: data.identificationCountry ?? null,
+        dateOfBirth: data.dateOfBirth ? new Date(data.dateOfBirth) : null,
+        occupation: data.occupation ?? null,
+        employer: data.employer ?? null,
+        postalAddress: data.postalAddress ?? null,
+        physicalAddress: data.physicalAddress ?? null,
+        emergencyContactName: data.emergencyContactName ?? null,
+        emergencyContactPhone: data.emergencyContactPhone
+          ? this.normalizePhoneNumber(data.emergencyContactPhone)
+          : null,
+        emergencyContactRelationship:
+          data.emergencyContactRelationship ?? null,
+        nextOfKinName: data.nextOfKinName ?? null,
+        nextOfKinPhone: data.nextOfKinPhone
+          ? this.normalizePhoneNumber(data.nextOfKinPhone)
+          : null,
+        nextOfKinRelationship: data.nextOfKinRelationship ?? null,
+        notes: data.notes ?? null,
+        createdBy: actorId,
+        updatedBy: actorId,
+      },
     });
+
+    await auditService.logInTransaction(tx, {
+      requestId,
+      userId: actorId,
+      actorType: ActorType.USER,
+      action: 'TENANT_CREATED',
+      entity: 'Tenant',
+      entityId: tenant.id,
+      newValues: { reference: tenant.reference, status: tenant.status },
+      metadata: { createdBy: actorId },
+    });
+
+    return this.mapTenant(tenant);
   }
 
   async updateTenant(

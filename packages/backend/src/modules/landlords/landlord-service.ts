@@ -129,8 +129,17 @@ export class LandlordService {
     requestId: string,
     actorId: string
   ): Promise<LandlordWithRelations> {
+    return this.client.$transaction((tx) => this.createLandlordInTransaction(tx, data, requestId, actorId));
+  }
+
+  async createLandlordInTransaction(
+    tx: Prisma.TransactionClient,
+    data: CreateLandlordRequest,
+    requestId: string,
+    actorId: string
+  ): Promise<LandlordWithRelations> {
     if (data.email) {
-      const existing = await this.client.landlord.findUnique({
+      const existing = await tx.landlord.findUnique({
         where: { email: data.email },
       });
       if (existing) {
@@ -139,7 +148,7 @@ export class LandlordService {
     }
 
     if (data.identification) {
-      const existing = await this.client.landlord.findUnique({
+      const existing = await tx.landlord.findUnique({
         where: { identification: data.identification },
       });
       if (existing) {
@@ -148,7 +157,7 @@ export class LandlordService {
     }
 
     if (data.registrationNo) {
-      const existing = await this.client.landlord.findUnique({
+      const existing = await tx.landlord.findUnique({
         where: { registrationNo: data.registrationNo },
       });
       if (existing) {
@@ -158,7 +167,7 @@ export class LandlordService {
 
     const userId = data.userId?.trim() || null;
     if (userId) {
-      const existing = await this.client.landlord.findUnique({
+      const existing = await tx.landlord.findUnique({
         where: { userId },
       });
       if (existing) {
@@ -166,51 +175,49 @@ export class LandlordService {
       }
     }
 
-    return this.client.$transaction(async (tx) => {
-      const landlord = await tx.landlord.create({
-        data: {
-          type: data.type,
-          name: data.name,
-          email: data.email ?? null,
-          phone: data.phone ?? null,
-          identification: data.identification ?? null,
-          registrationNo: data.registrationNo ?? null,
-          addressLine1: data.addressLine1 ?? null,
-          addressLine2: data.addressLine2 ?? null,
-          city: data.city ?? null,
-          county: data.county ?? null,
-          postalCode: data.postalCode ?? null,
-          country: data.country ?? 'Kenya',
-          notes: data.notes ?? null,
-          userId,
-          createdBy: actorId,
-          updatedBy: actorId,
-        },
-      });
-
-      await auditService.logInTransaction(tx, {
-        requestId,
-        userId: actorId,
-        actorType: ActorType.USER,
-        action: 'LANDLORD_CREATED',
-        entity: 'Landlord',
-        entityId: landlord.id,
-        newValues: {
-          id: landlord.id,
-          type: landlord.type,
-          name: landlord.name,
-          email: landlord.email,
-          phone: landlord.phone,
-          identification: landlord.identification,
-          registrationNo: landlord.registrationNo,
-          status: landlord.status,
-          userId: landlord.userId,
-        },
-        metadata: { createdBy: actorId },
-      });
-
-      return this.getLandlordById(landlord.id, tx);
+    const landlord = await tx.landlord.create({
+      data: {
+        type: data.type,
+        name: data.name,
+        email: data.email ?? null,
+        phone: data.phone ?? null,
+        identification: data.identification ?? null,
+        registrationNo: data.registrationNo ?? null,
+        addressLine1: data.addressLine1 ?? null,
+        addressLine2: data.addressLine2 ?? null,
+        city: data.city ?? null,
+        county: data.county ?? null,
+        postalCode: data.postalCode ?? null,
+        country: data.country ?? 'Kenya',
+        notes: data.notes ?? null,
+        userId,
+        createdBy: actorId,
+        updatedBy: actorId,
+      },
     });
+
+    await auditService.logInTransaction(tx, {
+      requestId,
+      userId: actorId,
+      actorType: ActorType.USER,
+      action: 'LANDLORD_CREATED',
+      entity: 'Landlord',
+      entityId: landlord.id,
+      newValues: {
+        id: landlord.id,
+        type: landlord.type,
+        name: landlord.name,
+        email: landlord.email,
+        phone: landlord.phone,
+        identification: landlord.identification,
+        registrationNo: landlord.registrationNo,
+        status: landlord.status,
+        userId: landlord.userId,
+      },
+      metadata: { createdBy: actorId },
+    });
+
+    return this.getLandlordById(landlord.id, tx);
   }
 
   async updateLandlord(
