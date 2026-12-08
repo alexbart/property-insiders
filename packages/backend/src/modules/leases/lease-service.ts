@@ -229,6 +229,9 @@ async function requireEligible(
     select: { status: true },
   });
   if (!tenant) throw new NotFoundError('Tenant', tenantId);
+  if (unit.buildingId && unit.building?.propertyId !== unit.propertyId) {
+    throw new ConflictError('The unit and building belong to different properties');
+  }
   if (tenant.status !== 'ACTIVE')
     throw new ConflictError('Tenant must be active');
   if (

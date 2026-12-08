@@ -81,6 +81,7 @@ export class TenantService {
     const where: Prisma.TenantWhereInput = {};
 
     if (search) {
+      const nameTerms = search.trim().split(/\s+/);
       where.OR = [
         { reference: { contains: search, mode: 'insensitive' } },
         { firstName: { contains: search, mode: 'insensitive' } },
@@ -89,6 +90,13 @@ export class TenantService {
         { phoneNumber: { contains: search, mode: 'insensitive' } },
         { email: { contains: search, mode: 'insensitive' } },
         { identificationNumber: { equals: search } },
+        ...(nameTerms.length > 1
+          ? [{ AND: nameTerms.map((term) => ({
+              OR: (['firstName', 'middleName', 'lastName'] as const).map((field) => ({
+                [field]: { contains: term, mode: 'insensitive' as const },
+              })),
+            })) }]
+          : []),
       ];
     }
 

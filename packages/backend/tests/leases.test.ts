@@ -67,6 +67,7 @@ describe('Lease lifecycle on PostgreSQL', () => {
       data: {
         reference: token,
         firstName: 'Test',
+        middleName: 'Sample',
         lastName: 'Tenant',
         phoneNumber: '+254700000000',
         identificationNumber: 'PRIVATE-ID',
@@ -106,6 +107,16 @@ describe('Lease lifecycle on PostgreSQL', () => {
       request(app).post(base).set(headers).send(data);
     const action = (id: string, name: string, body: object = {}) =>
       request(app).post(`${base}/${id}/${name}`).set(headers).send(body);
+    const searched = await request(app).get('/api/tenants').set(headers).query({ search: 'Test Sample Tenant' }).expect(200);
+    expect(searched.body.tenants).toEqual(expect.arrayContaining([expect.objectContaining({ id: tenant.id })]));
+    const foreignBuilding = await prisma.building.create({
+      data: { propertyId: strangerProperty.id, name: 'Foreign building' },
+    });
+    const inconsistentUnit = await prisma.unit.create({
+      data: { propertyId: property.id, buildingId: foreignBuilding.id, reference: 'Bad link', unitType: 'ONE_BEDROOM', monthlyRent: 20000 },
+    });
+    await create({ ...input, unitId: inconsistentUnit.id }).expect(409);
+    expect(await prisma.lease.count({ where: { unitId: inconsistentUnit.id } })).toBe(0);
     const occupancy = async (id = unit.id) =>
       (await prisma.unit.findUniqueOrThrow({ where: { id } })).status;
 
@@ -385,6 +396,7 @@ describe('Lease lifecycle on PostgreSQL', () => {
         where: { landlordId: landlord.id },
       });
       await prisma.landlord.delete({ where: { id: landlord.id } });
+      await prisma.building.delete({ where: { id: foreignBuilding.id } });
       await prisma.property.deleteMany({
         where: { id: { in: [property.id, strangerProperty.id] } },
       });

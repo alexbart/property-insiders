@@ -169,9 +169,10 @@ approvalRouter.post('/', asyncHandler(async (req, res) => {
     await tx.$queryRaw`SELECT id FROM public.properties WHERE id = ${body.propertyId} FOR UPDATE`;
     if (!actor.admin) await tx.$queryRaw`SELECT id FROM public.users WHERE id = ${actor.userId} FOR UPDATE`;
     const property = await tx.property.findFirst({
-      where: { id: body.propertyId, ...(actor.admin ? {} : visibleProperties(actor.userId, new Date())) }, select: { id: true },
+      where: { id: body.propertyId, ...(actor.admin ? {} : visibleProperties(actor.userId, new Date())) }, select: { id: true, status: true },
     });
     if (!property) throw new NotFoundError('Property');
+    if (property.status === 'ARCHIVED' || property.status === 'INACTIVE') throw new ConflictError('Property is unavailable for approval requests');
     const row = await tx.approvalRequest.create({ data: { ...body, ...(payload ? { payload } : {}), requesterId: actor.userId }, select: requestSelect });
     await event(tx, req, row, 'CREATED', undefined, { kind: row.kind, propertyId: body.propertyId });
     return row;
@@ -222,6 +223,11 @@ approvalRouter.post('/:id/submit', asyncHandler(async (req, res) => {
     const row = await lockRequest(tx, id.parse(req.params['id']), actor);
     checkDraft(row, actor);
     checkVersion(row, body.version);
+    await tx.$queryRaw`SELECT id FROM public.properties WHERE id = ${row.propertyId} FOR UPDATE`;
+    const property = await tx.property.findUnique({ where: { id: row.propertyId }, select: { status: true } });
+    if (!property || property.status === 'ARCHIVED' || property.status === 'INACTIVE') {
+      throw new ConflictError('Property is unavailable for approval requests');
+    }
     if (row.kind === ApprovalRequestKind.FINANCIAL_REQUISITION && row.payload === null) {
       throw new ConflictError('Add the requisition amount and purpose before submitting');
     }

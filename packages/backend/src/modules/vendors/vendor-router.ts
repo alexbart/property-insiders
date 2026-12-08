@@ -509,13 +509,14 @@ registry.post(
           throw new ConflictError(
             'Active vendor and a valid approval interval are required',
           );
-        if (
-          !(await tx.property.findUnique({
-            where: { id: value.propertyId },
-            select: { id: true },
-          }))
-        )
-          throw unavailable();
+        await tx.$queryRaw`SELECT id FROM public.properties WHERE id = ${value.propertyId} FOR UPDATE`;
+        const property = await tx.property.findUnique({
+          where: { id: value.propertyId }, select: { status: true },
+        });
+        if (!property) throw unavailable();
+        if (property.status === 'ARCHIVED' || property.status === 'INACTIVE') {
+          throw new ConflictError('Property is unavailable for vendor approval');
+        }
         const prior = value.supersedesId
           ? await approvalForUpdate(tx, value.supersedesId)
           : null;

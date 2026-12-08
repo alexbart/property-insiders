@@ -69,10 +69,11 @@ it('requires a verified tenant and explicit confirmation after validating the dr
     screen.getByRole('button', { name: 'Find eligible charges' }),
   ).toBeDisabled();
   fireEvent.change(screen.getByLabelText('Find tenant'), {
-    target: { value: 'Example' },
+    target: { value: 'Example Tenant' },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Search tenants' }));
   await screen.findByRole('option', { name: 'TEN-1 · Example Tenant' });
+  expect(mock.tenants).toHaveBeenCalledWith({ search: 'Example Tenant', limit: 20 });
   fireEvent.change(screen.getByLabelText('Verified tenant'), {
     target: { value: 'tenant' },
   });

@@ -1,0 +1,22 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import { EntitySelector, type EntityOption } from '../src/components/ui/EntitySelector';
+
+it('keeps the chosen reference and ignores results from a superseded query', async () => {
+  let resolveOld!: (items: EntityOption[]) => void;
+  const search = vi.fn().mockImplementationOnce(() => new Promise<EntityOption[]>((resolve) => { resolveOld = resolve; }))
+    .mockResolvedValueOnce([{ id: 'new', label: 'TEN-02 · Sam Example' }]);
+  const onChange = vi.fn();
+  render(<EntitySelector label="Tenant" value="chosen" selected={{ id: 'chosen', label: 'TEN-01 · Sam Example' }} search={search} onChange={onChange} />);
+  const input = screen.getByLabelText('Search tenant');
+  fireEvent.change(input, { target: { value: 'first' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  fireEvent.change(input, { target: { value: 'Sam Example' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await screen.findByRole('option', { name: 'TEN-02 · Sam Example' });
+  await act(async () => resolveOld([{ id: 'old', label: 'TEN-03 · Stale choice' }]));
+  expect(screen.queryByRole('option', { name: /Stale choice/ })).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Tenant')).toHaveValue('chosen');
+  fireEvent.change(screen.getByLabelText('Tenant'), { target: { value: 'new' } });
+  expect(onChange).toHaveBeenCalledWith('new');
+});

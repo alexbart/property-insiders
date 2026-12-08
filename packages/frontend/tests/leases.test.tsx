@@ -160,6 +160,7 @@ describe('Lease screens', () => {
     input('Property', 'property');
     await screen.findByRole('option', { name: 'Block A' });
     input('Building (optional)', 'building');
+    await screen.findByRole('option', { name: 'A101 · AVAILABLE' });
     input('Unit', 'unit');
     button('Next');
     expect(screen.getByLabelText('Monthly rent (KES)')).toHaveValue(25000);

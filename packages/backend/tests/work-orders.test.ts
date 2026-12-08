@@ -904,6 +904,10 @@ it('verifies vendor identity, enforces half-open scoped approvals and isolates o
     }).expect(201)
   ).body;
   expect(boundary.approval.startsAt).toBe(f.approval.endsAt);
+  const archived = await prisma.property.create({ data: { name: 'Archived vendor target', reference: randomUUID(), status: 'ARCHIVED' } });
+  await postAs(vendors + '/' + f.vendor.id + '/approvals', f.staff.id, {
+    ...f.approvalBody, expectedRevision: 4, propertyId: archived.id,
+  }).expect(409);
   const misplaced = (
     await postAs(vendors + '/' + f.vendor.id + '/approvals', f.staff.id, {
       ...f.approvalBody,

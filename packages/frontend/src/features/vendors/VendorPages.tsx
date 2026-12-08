@@ -1,3 +1,5 @@
+import { EntitySelector } from '@/components/ui/EntitySelector';
+import { listProperties } from '@/features/properties/api';
 import { useEffect, useState, type FormEvent } from 'react';
 import { isAxiosError } from 'axios';
 import { apiClient } from '@/lib/api';
@@ -385,16 +387,16 @@ export function VendorRegistryPage() {
                 })
               }
             >
-              <label>
-                Property ID
-                <input
-                  className={field}
-                  name="propertyId"
-                  required
-                  defaultValue={replace?.propertyId}
-                  readOnly={Boolean(replace)}
-                />
-              </label>
+              {replace ? (
+                <p>Property reference is retained from the existing approval.
+                  <input type="hidden" name="propertyId" value={replace.propertyId} />
+                </p>
+              ) : <EntitySelector label="Property" name="propertyId" required disabled={busy} controlClass={field}
+                search={async (search) => {
+                  const { properties } = await listProperties({ search, limit: 30 });
+                  return properties.filter(({ status }) => status !== 'ARCHIVED' && status !== 'INACTIVE')
+                    .map(({ id, reference, name }) => ({ id, label: reference + ' · ' + name }));
+                }} />}
               <label>
                 Service category
                 <select
@@ -654,24 +656,9 @@ export function VendorCoordination({
               }}
               className="space-y-3"
             >
-              <label>
-                Eligible vendor
-                <select
-                  className={field}
-                  name="approvalId"
-                  required
-                  defaultValue=""
-                >
-                  <option value="" disabled>
-                    Select an approved vendor
-                  </option>
-                  {candidates.items.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.displayName} · {item.reference}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <EntitySelector label="Eligible vendor" name="approvalId" required controlClass={field}
+                placeholder="Select an approved vendor" options={candidates.items.map(({ id, displayName, reference }) =>
+                  ({ id, label: displayName + ' · ' + reference }))} />
               {candidates.items.length === 0 && (
                 <p>No vendors cover this access window.</p>
               )}
