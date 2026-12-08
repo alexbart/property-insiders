@@ -41,6 +41,7 @@ const navigationSections: NavigationSection[] = [
   {
     label: 'Property Management',
     items: [
+      { name: 'Assigned properties', href: '/assigned-properties', icon: Building2, permission: 'officer-property:read', role: 'OPERATIONS_OFFICER' },
       { name: 'Property Portfolio', href: '/properties', icon: Building2, permission: 'property:read' },
       { name: 'Landlords', href: '/landlords', icon: Users, permission: 'landlord:read' },
       { name: 'Tenants', href: '/tenants', icon: User, permission: 'tenant:read' },
@@ -60,6 +61,7 @@ const navigationSections: NavigationSection[] = [
   {
     label: 'Administration',
     items: [
+      { name: 'Officer property access', href: '/officer-scope', icon: Shield, permission: 'system:admin', role: 'ADMIN' },
       { name: 'User Management', href: '/users', icon: Users, permission: 'user:list' },
       { name: 'Roles & Permissions', href: '/roles', icon: Shield, permission: 'role:read' },
       { name: 'Audit Logs', href: '/audit-logs', icon: ClipboardList, permission: 'audit:list' },

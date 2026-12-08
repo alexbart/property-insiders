@@ -1,3 +1,4 @@
+import { AssignedPropertiesPage } from '@/features/officer-scope/OfficerScopePages';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/features/auth/AuthContext';
 import { PortfolioDashboard } from '@/features/portfolio/PortfolioDashboard';
@@ -12,7 +13,8 @@ const links = [
 ] as const;
 
 export function DashboardPage(): JSX.Element {
-  const { hasPermission } = useAuth();
+  const { hasPermission, hasRole } = useAuth();
+  if (hasRole('OPERATIONS_OFFICER')) return <AssignedPropertiesPage />;
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
