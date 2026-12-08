@@ -108,7 +108,7 @@ export function RolesPage(): JSX.Element {
               ) : (
                 roles.map((role) => (
                   <TableRow key={role.id}>
-                    <TableCell className="font-medium">{role.name}</TableCell>
+                    <TableCell className="font-medium">{role.name === 'OPERATIONS_OFFICER' ? 'Operations Officer (Sub-Admin)' : role.name}</TableCell>
                     <TableCell className="text-gray-500 max-w-xs truncate">{role.description || '—'}</TableCell>
                     <TableCell className="hidden md:table-cell">
                       <Badge variant={role.isSystem ? 'default' : 'secondary'}>

@@ -181,6 +181,7 @@ export enum RoleName {
   LANDLORD = 'LANDLORD',
   TENANT = 'TENANT',
   CARETAKER = 'CARETAKER',
+  OPERATIONS_OFFICER = 'OPERATIONS_OFFICER',
   AGENT = 'AGENT',
   FINANCE_OFFICER = 'FINANCE_OFFICER',
 }
@@ -424,6 +425,11 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     Permission.WORK_ORDER_READ,
     Permission.WORK_ORDER_EXECUTE,
     Permission.USER_READ,
+    Permission.AUTH_LOGIN,
+    Permission.AUTH_LOGOUT,
+    Permission.AUTH_ME,
+  ],
+  [RoleName.OPERATIONS_OFFICER]: [
     Permission.AUTH_LOGIN,
     Permission.AUTH_LOGOUT,
     Permission.AUTH_ME,

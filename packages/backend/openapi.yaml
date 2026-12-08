@@ -5727,7 +5727,7 @@ paths:
       tags: [users]
       security:
         - bearerAuth: []
-      description: 'Required permissions: USER_ASSIGN_ROLES, USER_REVOKE_ROLES'
+      description: 'Required permissions: USER_ASSIGN_ROLES, USER_REVOKE_ROLES. The Operations Officer system role must be assigned independently.'
       parameters:
         - name: id
           in: path
