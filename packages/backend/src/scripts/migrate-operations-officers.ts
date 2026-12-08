@@ -69,7 +69,14 @@ async function run(): Promise<void> {
       },
       orderBy: { id: 'asc' },
     });
-    const report = [];
+    const report: Array<{
+      userId: string;
+      status: string;
+      assignedRoles: string[];
+      currentPermissions: string[];
+      eligible: boolean;
+      proposedPermissions: string[] | null;
+    }> = [];
     for (const user of candidates) {
       const current = await authorizationService.getUserPermissionsInTransaction(tx, user.id);
       const eligible = user.userRoles.every(({ role }) => role.isSystem && legacyRoles.includes(role.name as RoleName));
