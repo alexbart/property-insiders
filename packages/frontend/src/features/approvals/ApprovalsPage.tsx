@@ -28,7 +28,7 @@ const kinds: Record<Kind, string> = {
 const actions: Record<Decision, string> = { APPROVED: 'Approve', RETURNED: 'Return for revision', REJECTED: 'Reject' };
 const field = 'w-full rounded border border-slate-300 px-3 py-2';
 const panel = 'space-y-3 rounded-lg border border-slate-200 p-4';
-const labelFor = (value: string) => value.toLowerCase().replaceAll('_', ' ');
+const labelFor = (value: string) => value.toLowerCase().replace(/_/g, ' ');
 const errorMessage = (cause: unknown) => cause instanceof Error ? cause.message : 'The request could not be completed.';
 const allowedTypes = ['application/pdf', 'image/jpeg', 'image/png'];
 
