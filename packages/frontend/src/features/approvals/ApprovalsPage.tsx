@@ -52,7 +52,7 @@ function RequestFields({ kind, values, update }: { kind: Kind; values: Record<st
         {(kind === 'LANDLORD_ONBOARDING' ? ['INDIVIDUAL', 'CORPORATE'] : ['INDIVIDUAL', 'ORGANISATION']).map((type) =>
           <option key={type} value={type}>{labelFor(type)}</option>)}
       </select> : <input className={field} value={values[key] ?? ''} maxLength={key === 'purpose' ? 500 : 255}
-        required={key === 'identification' ? values.type === 'INDIVIDUAL' : key === 'registrationNo' ? values.type === 'CORPORATE' : key !== 'email'}
+        required={key === 'identification' ? values['type'] === 'INDIVIDUAL' : key === 'registrationNo' ? values['type'] === 'CORPORATE' : key !== 'email'}
         onChange={(event) => update({ ...values, [key]: event.target.value })} />}
     </label>)}
   </fieldset>;
