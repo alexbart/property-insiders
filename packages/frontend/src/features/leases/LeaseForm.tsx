@@ -1,3 +1,4 @@
+import { EntitySelector } from '@/components/ui/EntitySelector';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
@@ -30,18 +31,10 @@ const empty: Draft = {
   depositAmount: '0',
   rentDueDay: 1,
 };
-type Choice = { id: string; name: string };
-async function options<T>(
-  load: (page: number) => Promise<{ records: T[]; total: number }>
-) {
-  const first = await load(1);
-  const all = [...first.records];
-  for (let page = 2; all.length < first.total; page += 1) {
-    const next = await load(page);
-    if (!next.records.length) break;
-    all.push(...next.records);
-  }
-  return all;
+type Choice = { id: string; name: string; reference: string | null };
+function keepSelected<T extends { id: string }>(rows: T[], previous: T[], selectedId: string): T[] {
+  const selected = previous.find(({ id }) => id === selectedId);
+  return selected && !rows.some(({ id }) => id === selectedId) ? [selected, ...rows] : rows;
 }
 
 function LeaseForm({
@@ -81,6 +74,9 @@ function LeaseForm({
       >
     | undefined
   >(lease?.tenant);
+  const [propertySearch, setPropertySearch] = useState('');
+  const [buildingSearch, setBuildingSearch] = useState('');
+  const [unitSearch, setUnitSearch] = useState('');
   const [properties, setProperties] = useState<Choice[]>([]);
   const [propertyId, setPropertyId] = useState(lease?.unit.property.id ?? '');
   const [buildings, setBuildings] = useState<Choice[]>([]);
@@ -116,62 +112,36 @@ function LeaseForm({
   useEffect(() => {
     if (mode === 'renew') return;
     let current = true;
-    void options(async (page) => {
-      const { properties, total } = await listProperties({ page, limit: 100 });
-      return { records: properties, total };
-    })
-      .then((results) => {
-        if (current) setProperties(results.filter((property) => property.status !== 'ARCHIVED'));
+    void listProperties({ search: propertySearch, limit: 100 })
+      .then(({ properties: rows }) => {
+        if (current) setProperties((previous) => keepSelected(rows.filter((row) => row.status !== 'ARCHIVED'), previous, propertyId));
       })
-      .catch((cause: unknown) => {
-        if (current) setError(message(cause));
-      });
-    return () => {
-      current = false;
-    };
-  }, [mode]);
+      .catch((cause: unknown) => { if (current) setError(message(cause)); });
+    return () => { current = false; };
+  }, [mode, propertySearch, propertyId]);
 
   useEffect(() => {
     if (!propertyId || mode === 'renew') return;
     let current = true;
-    void Promise.all([
-      options(async (page) => {
-        const result = await buildingsApi.list(propertyId, {
-          page,
-          limit: 100,
-        });
-        return { records: result.buildings, total: result.total };
-      }),
-      options(async (page) => {
-        const result = await unitsApi.listByProperty(propertyId, {
-          page,
-          limit: 100,
-        });
-        return { records: result.units, total: result.total };
-      }),
-    ])
-      .then(([buildingRows, unitRows]) => {
-        if (current) {
-          setBuildings(
-            buildingRows.filter((building) => building.status !== 'ARCHIVED')
-          );
-          setUnits(
-            unitRows.filter(
-              (unit) =>
-                !['ARCHIVED', 'INACTIVE', 'UNDER_MAINTENANCE'].includes(
-                  unit.status
-                )
-            )
-          );
-        }
+    void buildingsApi.list(propertyId, { search: buildingSearch, limit: 100 })
+      .then(({ buildings: rows }) => {
+        if (current) setBuildings((previous) => keepSelected(rows.filter((row) => row.status !== 'ARCHIVED'), previous, buildingId));
       })
-      .catch((cause: unknown) => {
-        if (current) setError(message(cause));
-      });
-    return () => {
-      current = false;
-    };
-  }, [propertyId, mode]);
+      .catch((cause: unknown) => { if (current) setError(message(cause)); });
+    return () => { current = false; };
+  }, [propertyId, buildingId, buildingSearch, mode]);
+
+  useEffect(() => {
+    if (!propertyId || mode === 'renew') return;
+    let current = true;
+    void unitsApi.listByProperty(propertyId, { search: unitSearch, limit: 100, ...(buildingId ? { buildingId } : {}) })
+      .then(({ units: rows }) => {
+        if (current) setUnits((previous) => keepSelected(rows.filter((row) =>
+          !['ARCHIVED', 'INACTIVE', 'UNDER_MAINTENANCE'].includes(row.status)), previous, form.unitId));
+      })
+      .catch((cause: unknown) => { if (current) setError(message(cause)); });
+    return () => { current = false; };
+  }, [propertyId, buildingId, unitSearch, form.unitId, mode]);
 
   async function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -291,111 +261,45 @@ function LeaseForm({
         >
           {step === 0 && (
             <>
-              <Input
-                label="Search tenants"
-                value={tenantSearch}
-                onChange={(event) => setTenantSearch(event.target.value)}
-              />
-              <label>
-                Tenant
-                <select
-                  className={control}
-                  required
-                  value={form.tenantId}
-                  onChange={(event) => {
-                    change('tenantId', event.target.value);
-                    setSelectedTenant(
-                      tenants.find((tenant) => tenant.id === event.target.value)
-                    );
-                  }}
-                >
-                  <option value="">Select tenant</option>
-                  {selectedTenant &&
-                    !tenants.some(
-                      (tenant) => tenant.id === selectedTenant.id
-                    ) && (
-                      <option value={selectedTenant.id}>
-                        {selectedTenant.firstName} {selectedTenant.lastName}
-                      </option>
-                    )}
-                  {tenants.map((tenant) => (
-                    <option key={tenant.id} value={tenant.id}>
-                      {tenant.firstName} {tenant.lastName} · {tenant.reference}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <EntitySelector label="Tenant" controlClass={control} required value={form.tenantId}
+                selected={selectedTenant && { id: selectedTenant.id, label: selectedTenant.firstName + ' ' + selectedTenant.lastName }}
+                searchLabel="Search tenants" onQueryChange={setTenantSearch}
+                options={tenants.map(({ id, firstName, lastName, reference }) => ({ id, label: firstName + ' ' + lastName + ' · ' + reference }))}
+                onChange={(id) => {
+                  change('tenantId', id);
+                  setSelectedTenant(tenants.find((tenant) => tenant.id === id));
+                }} />
             </>
           )}
           {step === 1 && (
             <>
-              <label>
-                Property
-                <select
-                  className={control}
-                  required
-                  value={propertyId}
-                  onChange={(event) => {
-                    setPropertyId(event.target.value);
-                    setBuildingId('');
-                    setBuildings([]);
-                    setUnits([]);
-                    change('unitId', '');
-                  }}
-                >
-                  <option value="">Select property</option>
-                  {properties.map((property) => (
-                    <option key={property.id} value={property.id}>
-                      {property.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Building (optional)
-                <select
-                  className={control}
-                  value={buildingId}
-                  onChange={(event) => {
-                    setBuildingId(event.target.value);
-                    change('unitId', '');
-                  }}
-                >
-                  <option value="">All buildings and standalone units</option>
-                  {buildings.map((building) => (
-                    <option key={building.id} value={building.id}>
-                      {building.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Unit
-                <select
-                  className={control}
-                  required
-                  value={form.unitId}
-                  onChange={(event) => {
-                    const unit = units.find(
-                      (item) => item.id === event.target.value
-                    );
-                    setForm((current) => ({
-                      ...current,
-                      unitId: event.target.value,
-                      ...(unit
-                        ? { monthlyRent: String(unit.monthlyRent) }
-                        : {}),
-                    }));
-                  }}
-                >
-                  <option value="">Select unit</option>
-                  {unitOptions.map((unit) => (
-                    <option key={unit.id} value={unit.id}>
-                      {unit.reference} · {unit.status}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <EntitySelector label="Property" controlClass={control} required value={propertyId}
+                selected={lease?.unit.property.id === propertyId ? { id: propertyId, label: lease.unit.property.name } : undefined}
+                options={properties.map(({ id, name, reference }) => ({ id, label: [reference, name].filter(Boolean).join(' · ') }))}
+                onQueryChange={setPropertySearch}
+                onChange={(id) => {
+                  setPropertyId(id);
+                  setBuildingId('');
+                  setBuildingSearch('');
+                  setUnitSearch('');
+                  setBuildings([]);
+                  setUnits([]);
+                  change('unitId', '');
+                }} />
+              <EntitySelector key={'building-' + propertyId} label="Building (optional)" controlClass={control} value={buildingId}
+                disabled={!propertyId} placeholder="All buildings and standalone units"
+                selected={lease?.unit.building?.id === buildingId ? { id: buildingId, label: lease.unit.building.name } : undefined}
+                options={buildings.map(({ id, name, reference }) => ({ id, label: [reference, name].filter(Boolean).join(' · ') }))}
+                onQueryChange={setBuildingSearch}
+                onChange={(id) => { setBuildingId(id); setUnitSearch(''); setUnits([]); change('unitId', ''); }} />
+              <EntitySelector key={propertyId + '/' + buildingId} label="Unit" controlClass={control} required value={form.unitId}
+                disabled={!propertyId} selected={lease?.unit.id === form.unitId ? { id: form.unitId, label: lease.unit.reference } : undefined}
+                onQueryChange={setUnitSearch}
+                options={unitOptions.map(({ id, reference, status }) => ({ id, label: reference + ' · ' + status }))}
+                onChange={(id) => {
+                  const unit = units.find((item) => item.id === id);
+                  setForm((current) => ({ ...current, unitId: id, ...(unit ? { monthlyRent: String(unit.monthlyRent) } : {}) }));
+                }} />
               <p className="text-sm text-gray-600">
                 Availability is checked against the dates you enter in Terms.
               </p>

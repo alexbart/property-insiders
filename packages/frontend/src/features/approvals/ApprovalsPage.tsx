@@ -1,3 +1,4 @@
+import { EntitySelector } from '@/components/ui/EntitySelector';
 import { useEffect, useState, type FormEvent } from 'react';
 import { apiClient } from '@/lib/api';
 import { Alert } from '@/components/ui/Alert';
@@ -6,7 +7,7 @@ import { useAuth } from '@/features/auth/AuthContext';
 
 type Kind = 'TENANT_ONBOARDING' | 'LANDLORD_ONBOARDING' | 'VENDOR_ONBOARDING' | 'FINANCIAL_REQUISITION';
 type Decision = 'APPROVED' | 'RETURNED' | 'REJECTED';
-type Property = { id: string; name: string; reference: string };
+type Property = { id: string; name: string; reference: string; status: string };
 type Summary = {
   id: string; title: string; kind: Kind; status: string; revision: number; version: number;
   property: Property; requester: { fullName: string | null; email: string };
@@ -71,8 +72,6 @@ function buildPayload(kind: Kind, values: Record<string, string>): Payload {
 }
 
 function NewRequest({ admin, onCreated }: { admin: boolean; onCreated: (id: string) => Promise<void> }): JSX.Element {
-  const [properties, setProperties] = useState<Property[]>([]);
-  const [search, setSearch] = useState('');
   const [propertyId, setPropertyId] = useState('');
   const [kind, setKind] = useState<Kind>('TENANT_ONBOARDING');
   const [values, setValues] = useState<Record<string, string>>({});
@@ -80,22 +79,6 @@ function NewRequest({ admin, onCreated }: { admin: boolean; onCreated: (id: stri
   const [details, setDetails] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-
-  async function findProperties(event: FormEvent): Promise<void> {
-    event.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
-      const params = { search: search.trim() };
-      const result = admin
-        ? (await apiClient.get<{ properties: Property[] }>('/admin/officer-scope/targets', { params })).data.properties
-        : (await apiClient.get<{ items: Property[] }>('/officer/properties', { params })).data.items;
-      setProperties(result);
-      setPropertyId('');
-      if (!result.length) setError('No properties match that search within your access.');
-    } catch (cause) { setError(errorMessage(cause)); }
-    finally { setBusy(false); }
-  }
 
   async function create(event: FormEvent): Promise<void> {
     event.preventDefault();
@@ -114,17 +97,17 @@ function NewRequest({ admin, onCreated }: { admin: boolean; onCreated: (id: stri
   return <section className={panel}>
     <h2 className="font-semibold">New approval request</h2>
     {error && <Alert variant="danger">{error}</Alert>}
-    <form className="flex items-end gap-2" onSubmit={(event) => void findProperties(event)}>
-      <label className="flex-1">Property name or reference
-        <input className={field} maxLength={100} value={search} onChange={(event) => setSearch(event.target.value)} />
-      </label>
-      <Button type="submit" variant="outline" disabled={busy}>Find properties</Button>
-    </form>
     <form className="space-y-3" onSubmit={(event) => void create(event)}>
-      <label className="block">Property<select required className={field} value={propertyId} onChange={(event) => setPropertyId(event.target.value)}>
-        <option value="">Select a property</option>
-        {properties.map((property) => <option key={property.id} value={property.id}>{property.reference} · {property.name}</option>)}
-      </select></label>
+      <EntitySelector label="Property" controlClass={field} searchLabel="Property name or reference" searchAction="Find properties"
+        required disabled={busy} value={propertyId} onChange={setPropertyId}
+        search={async (search) => {
+          const params = { search };
+          const found = admin
+            ? (await apiClient.get<{ properties: Property[] }>('/admin/officer-scope/targets', { params })).data.properties
+            : (await apiClient.get<{ items: Property[] }>('/officer/properties', { params })).data.items;
+          return found.filter((property) => !['ARCHIVED', 'INACTIVE'].includes(property.status))
+            .map(({ id, name, reference }) => ({ id, label: reference + ' · ' + name }));
+        }} />
       <label className="block">Request type<select className={field} value={kind} onChange={(event) => { setKind(event.target.value as Kind); setValues({}); }}>
         {Object.entries(kinds).map(([value, description]) => <option key={value} value={value}>{description}</option>)}
       </select></label>

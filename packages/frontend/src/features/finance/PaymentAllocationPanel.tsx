@@ -1,3 +1,4 @@
+import { EntitySelector } from '@/components/ui/EntitySelector';
 import { useEffect, useRef, useState } from 'react';
 import { isAxiosError } from 'axios';
 import { Link } from 'react-router-dom';
@@ -65,10 +66,6 @@ export function PaymentAllocationPanel({
   onPosted: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [tenantSearch, setTenantSearch] = useState('');
-  const [tenants, setTenants] = useState<Array<{ id: string; label: string }>>(
-    [],
-  );
   const [tenantId, setTenant] = useState('');
   const [chargeSearch, setChargeSearch] = useState('');
   const [eligible, setEligible] = useState<Eligible>();
@@ -106,26 +103,6 @@ export function PaymentAllocationPanel({
     setPreview(undefined);
     setConfirmed(false);
     setSuccess('');
-  }
-  async function findTenants() {
-    setBusy(true);
-    setError('');
-    try {
-      const response = await tenantsApi.list({
-        search: tenantSearch,
-        limit: 20,
-      });
-      setTenants(
-        response.tenants.map((tenant) => ({
-          id: tenant.id,
-          label: `${tenant.reference} · ${tenant.firstName} ${tenant.lastName}`,
-        })),
-      );
-    } catch (failure) {
-      setError(errorText(failure));
-    } finally {
-      setBusy(false);
-    }
   }
   async function findCharges(page = 1) {
     setBusy(true);
@@ -196,40 +173,21 @@ export function PaymentAllocationPanel({
           <h2 className="text-lg font-semibold">Allocate payment</h2>
           <p>Available funds KES {eligible?.available ?? available}</p>
           <fieldset disabled={busy} className="flex flex-wrap items-end gap-3">
-            <label>
-              Find tenant{' '}
-              <input
-                className={field}
-                value={tenantSearch}
-                onChange={(e) => setTenantSearch(e.target.value)}
-              />
-            </label>
-            <Button
-              variant="outline"
-              disabled={!tenantSearch.trim()}
-              onClick={() => void findTenants()}
-            >
-              Search tenants
-            </Button>
-            <label>
-              Verified tenant{' '}
-              <select
-                className={field}
-                value={tenantId}
-                onChange={(e) => {
-                  setTenant(e.target.value);
-                  setEligible(undefined);
-                  select([]);
-                }}
-              >
-                <option value="">Select tenant</option>
-                {tenants.map((tenant) => (
-                  <option key={tenant.id} value={tenant.id}>
-                    {tenant.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <EntitySelector label="Verified tenant" searchLabel="Find tenant" searchAction="Search tenants"
+              controlClass={field} value={tenantId} placeholder="Select tenant"
+              search={async (search) => {
+                const { tenants } = await tenantsApi.list({ search, limit: 20 });
+                return tenants.map((tenant) => ({
+                  id: tenant.id,
+                  label: [tenant.reference, [tenant.firstName, tenant.middleName, tenant.lastName].filter(Boolean).join(' ')].join(' · '),
+                }));
+              }}
+              onChange={(id) => {
+                setTenant(id);
+                setEligible(undefined);
+                setChargeSearch('');
+                select([]);
+              }} />
             <label>
               Charge or lease reference{' '}
               <input

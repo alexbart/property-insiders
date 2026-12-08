@@ -46,6 +46,11 @@ it('protects evidence and submitted revisions, requires independent decisions an
   await api.get(path).expect(401);
   await post(path).send({ ...create, propertyId: unassigned.id }).expect(404);
   await get(path + '?view=inbox').expect(403);
+  const archived = await prisma.property.create({ data: { name: 'Archived approval target', reference: randomUUID(), status: 'ARCHIVED' } });
+  await post(path, reviewer.id).send({ ...create, propertyId: archived.id }).expect(409);
+  const stale = (await post(path, reviewer.id).send({ ...create, propertyId: unassigned.id }).expect(201)).body;
+  await prisma.property.update({ where: { id: unassigned.id }, data: { status: 'INACTIVE' } });
+  await post(path + '/' + stale.id + '/submit', reviewer.id).send({ version: stale.version }).expect(409);
   const initial = (await post(path).send(create).expect(201)).body as { id: string; version: number };
   const item = path + '/' + initial.id;
   await get(item, outsider.id).expect(404);
