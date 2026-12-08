@@ -37,6 +37,7 @@ import { financialDocumentsRouter } from './modules/finance/financial-documents-
 import { landlordRouter } from './modules/landlords/landlord-routes';
 import { propertyRouter } from './modules/properties/property-routes';
 import { officerPropertyRouter, officerScopeAdminRouter } from './modules/officer-scope/scope-routes';
+import { approvalRouter } from './modules/approvals/approval-routes';
 import { buildingRouter } from './modules/buildings/building-routes';
 import { unitRouter, buildingUnitRouter } from './modules/units/unit-routes';
 
@@ -84,6 +85,7 @@ export function createApp(): express.Application {
   api.use('/roles', roleRouter);
   api.use('/landlords', landlordRouter);
   api.use('/officer/properties', officerPropertyRouter);
+  api.use('/approvals', approvalRouter);
   api.use('/admin/officer-scope', officerScopeAdminRouter);
   api.use('/properties', propertyRouter);
   api.use('/properties/:propertyId/buildings', buildingRouter);

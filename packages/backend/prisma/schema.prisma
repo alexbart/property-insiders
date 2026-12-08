@@ -122,6 +122,89 @@ model AuditLog {
   @@index([createdAt])
 }
 
+enum ApprovalRequestStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+  RETURNED
+}
+
+enum ApprovalRequestKind {
+  TENANT_ONBOARDING
+  LANDLORD_ONBOARDING
+  VENDOR_ONBOARDING
+  FINANCIAL_REQUISITION
+}
+
+model ApprovalRequest {
+  id          String                @id @default(cuid())
+  requesterId String
+  propertyId  String
+  kind        ApprovalRequestKind
+  status      ApprovalRequestStatus @default(DRAFT)
+  title       String                @db.VarChar(160)
+  details     String                @db.VarChar(4000)
+  revision    Int                   @default(1)
+  version     Int                   @default(1)
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+  requester   User                  @relation(fields: [requesterId], references: [id], onDelete: Restrict)
+  property    Property              @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  submissions ApprovalSubmission[]
+  attachments ApprovalAttachment[]
+  events      ApprovalEvent[]
+
+  @@index([requesterId, id])
+  @@index([status, id])
+  @@index([propertyId])
+  @@map("approval_requests")
+}
+
+model ApprovalSubmission {
+  requestId   String
+  revision    Int
+  title       String          @db.VarChar(160)
+  details     String          @db.VarChar(4000)
+  submittedAt DateTime        @default(now())
+  request     ApprovalRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+
+  @@id([requestId, revision])
+  @@map("approval_submissions")
+}
+
+model ApprovalAttachment {
+  id           String          @id @default(cuid())
+  requestId    String
+  revision     Int
+  filename     String          @db.VarChar(120)
+  mime         String          @db.VarChar(25)
+  sha256       String          @db.Char(64)
+  size         Int
+  contents     Bytes
+  createdAt    DateTime        @default(now())
+  request      ApprovalRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+
+  @@index([requestId, revision])
+  @@map("approval_attachments")
+}
+
+model ApprovalEvent {
+  id          String          @id @default(cuid())
+  requestId   String
+  actorId     String
+  revision    Int
+  action      String          @db.VarChar(40)
+  comment     String?         @db.VarChar(500)
+  occurredAt  DateTime        @default(now())
+  request     ApprovalRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  actor       User            @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([requestId, occurredAt])
+  @@index([actorId])
+  @@map("approval_events")
+}
+
 model OfficerLocation {
   id          String               @id @default(cuid())
   name        String               @unique @db.VarChar(100)
@@ -161,6 +244,8 @@ model OfficerScopeGrant {
 }
 
 model User {
+  approvalRequests ApprovalRequest[]
+  approvalEvents ApprovalEvent[]
   officerScopeGrants OfficerScopeGrant[]
   inspectionTemplates InspectionTemplateVersion[]
   inspectionFindings InspectionFindingRevision[]
@@ -327,6 +412,7 @@ model Landlord {
 }
 
 model Property {
+  approvalRequests ApprovalRequest[]
   officerLocationTag OfficerPropertyLocation?
   officerScopeGrants OfficerScopeGrant[]
   inspections Inspection[]

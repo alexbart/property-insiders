@@ -1,0 +1,263 @@
+import { createHash } from 'node:crypto';
+import { raw, Router, type Request } from 'express';
+import { ApprovalRequestKind, ApprovalRequestStatus, type Prisma } from '@prisma/client';
+import { z } from 'zod';
+import { prisma } from '@lib/prisma';
+import { asyncHandler } from '@middleware/async-handler';
+import { authenticate } from '@middleware/authenticate';
+import { AppError, ConflictError, ForbiddenError, NotFoundError } from '@middleware/error-handler';
+import { authorizationService } from '@security/authorization-service';
+import { Permission, RoleName } from '@security/permissions';
+import { auditService } from '../audit/audit.service';
+import { ActorType } from '../audit/audit.types';
+import { visibleProperties } from '../officer-scope/scope-routes';
+
+const id = z.string().min(1).max(128);
+const version = z.number().int().positive();
+const fields = { title: z.string().trim().min(1).max(160), details: z.string().trim().min(1).max(4000) };
+const createInput = z.object({ ...fields, propertyId: id, kind: z.nativeEnum(ApprovalRequestKind) }).strict();
+const editInput = z.object({ ...fields, version }).strict();
+const decisionInput = z.object({
+  version, decision: z.enum(['APPROVED', 'REJECTED', 'RETURNED']), comment: z.string().trim().min(1).max(500),
+}).strict();
+const uploadInput = z.object({
+  version: z.coerce.number().int().positive(),
+  filename: z.string().trim().min(1).max(120).regex(/^[a-zA-Z0-9][a-zA-Z0-9 ._()-]*$/),
+}).strict();
+const attachmentSelect = {
+  id: true, revision: true, filename: true, mime: true, size: true, sha256: true, createdAt: true,
+} satisfies Prisma.ApprovalAttachmentSelect;
+const requestSelect = {
+  id: true, requesterId: true, kind: true, status: true, title: true, revision: true, version: true, updatedAt: true,
+  property: { select: { id: true, name: true, reference: true } },
+  requester: { select: { fullName: true, email: true } },
+} satisfies Prisma.ApprovalRequestSelect;
+const maxBytes = 2 * 1024 * 1024;
+const rawUpload = raw({ type: ['application/pdf', 'image/jpeg', 'image/png'], limit: maxBytes, inflate: false });
+
+type Actor = { userId: string; admin: boolean };
+async function actorFor(req: Request): Promise<Actor> {
+  const userId = req.user!.id;
+  const { roles, permissions } = await authorizationService.getUserPermissions(userId);
+  const admin = roles.includes(RoleName.ADMIN) && permissions.includes(Permission.SYSTEM_ADMIN);
+  const officer = roles.includes(RoleName.OPERATIONS_OFFICER) && permissions.includes(Permission.OFFICER_APPROVAL_REQUEST);
+  if (!admin && !officer) throw new ForbiddenError('Approval workflow access required');
+  return { userId, admin };
+}
+
+function readable(actor: Actor): Prisma.ApprovalRequestWhereInput {
+  return actor.admin ? {} : { requesterId: actor.userId, property: { is: visibleProperties(actor.userId, new Date()) } };
+}
+
+async function lockRequest(tx: Prisma.TransactionClient, requestId: string, actor: Actor) {
+  const [locked] = await tx.$queryRaw<Array<{ propertyId: string }>>`
+    SELECT "propertyId" FROM public.approval_requests WHERE id = ${requestId} FOR UPDATE
+  `;
+  if (!locked) throw new NotFoundError('Approval request');
+  if (!actor.admin) {
+    // Share the property and user lock order used to authorise draft creation.
+    await tx.$queryRaw`SELECT id FROM public.properties WHERE id = ${locked.propertyId} FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM public.users WHERE id = ${actor.userId} FOR UPDATE`;
+  }
+  const row = await tx.approvalRequest.findFirst({ where: { id: requestId, ...readable(actor) } });
+  if (!row) throw new NotFoundError('Approval request');
+  return row;
+}
+
+function checkVersion(row: { version: number }, expected: number): void {
+  if (row.version !== expected) throw new ConflictError('This request changed. Reload it and try again');
+}
+
+function checkDraft(row: { status: ApprovalRequestStatus; requesterId: string }, actor: Actor): void {
+  if (row.requesterId !== actor.userId) throw new ForbiddenError('Only the requester can edit this request');
+  if (row.status !== ApprovalRequestStatus.DRAFT && row.status !== ApprovalRequestStatus.RETURNED) {
+    throw new ConflictError('Only draft or returned requests can be edited');
+  }
+}
+
+async function event(
+  tx: Prisma.TransactionClient, req: Request, row: { id: string; revision: number },
+  action: string, comment?: string, metadata?: Record<string, unknown>,
+): Promise<void> {
+  const actorId = req.user!.id;
+  await tx.approvalEvent.create({ data: { requestId: row.id, actorId, revision: row.revision, action, comment: comment ?? null } });
+  await auditService.logInTransaction(tx, {
+    requestId: req.id, userId: actorId, actorType: ActorType.USER,
+    action: 'APPROVAL_' + action, entity: 'ApprovalRequest', entityId: row.id,
+    metadata: { revision: row.revision, ...metadata },
+  });
+}
+
+function matchingFile(mime: string, bytes: Buffer): boolean {
+  if (mime === 'application/pdf') return bytes.subarray(0, 5).equals(Buffer.from('%PDF-'));
+  if (mime === 'image/jpeg') return bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
+  if (mime === 'image/png') return bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  return false;
+}
+
+export const approvalRouter = Router();
+approvalRouter.use(asyncHandler(authenticate), (_req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  next();
+});
+
+approvalRouter.get('/', asyncHandler(async (req, res) => {
+  const actor = await actorFor(req);
+  const { view, after } = z.object({ view: z.enum(['mine', 'inbox', 'history']).default('mine'), after: id.optional() }).strict().parse(req.query);
+  if (view !== 'mine' && !actor.admin) throw new ForbiddenError('Administrator access required');
+  const rows = await prisma.approvalRequest.findMany({
+    where: { ...readable(actor), ...(after ? { id: { lt: after } } : {}),
+      ...(view === 'mine' ? { requesterId: actor.userId } : { status: { in: view === 'inbox'
+        ? [ApprovalRequestStatus.SUBMITTED]
+        : [ApprovalRequestStatus.APPROVED, ApprovalRequestStatus.REJECTED, ApprovalRequestStatus.RETURNED] } }),
+    },
+    select: requestSelect, orderBy: { id: 'desc' }, take: 51,
+  });
+  const items = rows.slice(0, 50);
+  res.json({ items, next: rows.length > 50 ? items.at(-1)?.id ?? null : null });
+}));
+
+approvalRouter.post('/', asyncHandler(async (req, res) => {
+  const actor = await actorFor(req);
+  const body = createInput.parse(req.body);
+  const result = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM public.properties WHERE id = ${body.propertyId} FOR UPDATE`;
+    if (!actor.admin) await tx.$queryRaw`SELECT id FROM public.users WHERE id = ${actor.userId} FOR UPDATE`;
+    const property = await tx.property.findFirst({
+      where: { id: body.propertyId, ...(actor.admin ? {} : visibleProperties(actor.userId, new Date())) }, select: { id: true },
+    });
+    if (!property) throw new NotFoundError('Property');
+    const row = await tx.approvalRequest.create({ data: { ...body, requesterId: actor.userId }, select: requestSelect });
+    await event(tx, req, row, 'CREATED', undefined, { kind: row.kind, propertyId: body.propertyId });
+    return row;
+  });
+  res.status(201).json(result);
+}));
+
+approvalRouter.get('/:id', asyncHandler(async (req, res) => {
+  const actor = await actorFor(req);
+  const result = await prisma.approvalRequest.findFirst({
+    where: { id: id.parse(req.params['id']), ...readable(actor) },
+    select: { ...requestSelect, details: true,
+      submissions: { orderBy: { revision: 'desc' } },
+      attachments: { select: attachmentSelect, orderBy: [{ revision: 'desc' }, { id: 'asc' }] },
+      events: { orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }], include: { actor: { select: { fullName: true } } } },
+    },
+  });
+  if (!result) throw new NotFoundError('Approval request');
+  res.json({ ...result, canEdit: actor.userId === result.requesterId &&
+    (result.status === ApprovalRequestStatus.DRAFT || result.status === ApprovalRequestStatus.RETURNED),
+  canReview: actor.admin && actor.userId !== result.requesterId && result.status === ApprovalRequestStatus.SUBMITTED });
+}));
+
+approvalRouter.patch('/:id', asyncHandler(async (req, res) => {
+  const actor = await actorFor(req);
+  const { version: expected, ...changes } = editInput.parse(req.body);
+  const result = await prisma.$transaction(async (tx) => {
+    const row = await lockRequest(tx, id.parse(req.params['id']), actor);
+    checkDraft(row, actor);
+    checkVersion(row, expected);
+    const updated = await tx.approvalRequest.update({
+      where: { id: row.id }, data: { ...changes, version: { increment: 1 } }, select: requestSelect,
+    });
+    await event(tx, req, row, 'DRAFT_UPDATED');
+    return updated;
+  });
+  res.json(result);
+}));
+
+approvalRouter.post('/:id/submit', asyncHandler(async (req, res) => {
+  const actor = await actorFor(req);
+  const body = z.object({ version }).strict().parse(req.body);
+  const result = await prisma.$transaction(async (tx) => {
+    const row = await lockRequest(tx, id.parse(req.params['id']), actor);
+    checkDraft(row, actor);
+    checkVersion(row, body.version);
+    await tx.approvalSubmission.create({ data: { requestId: row.id, revision: row.revision, title: row.title, details: row.details } });
+    const updated = await tx.approvalRequest.update({
+      where: { id: row.id }, data: { status: ApprovalRequestStatus.SUBMITTED, version: { increment: 1 } }, select: requestSelect,
+    });
+    await event(tx, req, row, 'SUBMITTED');
+    return updated;
+  });
+  res.json(result);
+}));
+
+approvalRouter.post('/:id/decision', asyncHandler(async (req, res) => {
+  const actor = await actorFor(req);
+  if (!actor.admin) throw new ForbiddenError('Administrator access required');
+  const body = decisionInput.parse(req.body);
+  const result = await prisma.$transaction(async (tx) => {
+    const row = await lockRequest(tx, id.parse(req.params['id']), actor);
+    if (row.requesterId === actor.userId) throw new ForbiddenError('An independent administrator must decide this request');
+    if (row.status !== ApprovalRequestStatus.SUBMITTED) throw new ConflictError('Only submitted requests can be reviewed');
+    checkVersion(row, body.version);
+    const updated = await tx.approvalRequest.update({
+      where: { id: row.id }, select: requestSelect,
+      data: { status: body.decision, version: { increment: 1 },
+        ...(body.decision === 'RETURNED' ? { revision: { increment: 1 } } : {}),
+      },
+    });
+    await event(tx, req, row, body.decision, body.comment);
+    return updated;
+  });
+  res.json(result);
+}));
+
+approvalRouter.post('/:id/attachments', (req, res, next) => {
+  rawUpload(req, res, (error?: { status?: number }) => {
+    if (error?.status === 413) return next(new AppError('ATTACHMENT_TOO_LARGE', 'Choose a file up to 2 MB', 413));
+    if (error?.status === 415) return next(new AppError('UNSUPPORTED_ATTACHMENT_ENCODING', 'Upload the original file', 415));
+    next(error);
+  });
+}, asyncHandler(async (req, res) => {
+  const actor = await actorFor(req);
+  const { filename, version: expected } = uploadInput.parse(req.query);
+  const mime = (req.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
+  const bytes: unknown = req.body;
+  if (!Buffer.isBuffer(bytes) || !matchingFile(mime, bytes)) {
+    throw new AppError('INVALID_ATTACHMENT', 'Choose a valid PDF, JPG or PNG', 415);
+  }
+  const result = await prisma.$transaction(async (tx) => {
+    const row = await lockRequest(tx, id.parse(req.params['id']), actor);
+    checkDraft(row, actor);
+    checkVersion(row, expected);
+    const count = await tx.approvalAttachment.count({ where: { requestId: row.id, revision: row.revision } });
+    if (count >= 4) throw new ConflictError('A revision can contain up to four attachments');
+    const attachment = await tx.approvalAttachment.create({
+      data: { requestId: row.id, revision: row.revision, filename, mime, contents: bytes, size: bytes.length,
+        sha256: createHash('sha256').update(bytes).digest('hex') },
+      select: attachmentSelect,
+    });
+    await tx.approvalRequest.update({ where: { id: row.id }, data: { version: { increment: 1 } } });
+    await event(tx, req, row, 'ATTACHMENT_ADDED', undefined, { attachmentId: attachment.id, sha256: attachment.sha256 });
+    return attachment;
+  });
+  res.status(201).json(result);
+}));
+
+approvalRouter.get('/:id/attachments/:attachmentId', asyncHandler(async (req, res) => {
+  const actor = await actorFor(req);
+  const row = await prisma.approvalAttachment.findFirst({
+    where: { id: id.parse(req.params['attachmentId']), request: { is: { id: id.parse(req.params['id']), ...readable(actor) } } },
+    select: { filename: true, contents: true },
+  });
+  if (!row) throw new NotFoundError('Approval attachment');
+  res.attachment(row.filename).type('application/octet-stream').set('X-Content-Type-Options', 'nosniff').send(row.contents);
+}));
+
+approvalRouter.delete('/:id/attachments/:attachmentId', asyncHandler(async (req, res) => {
+  const actor = await actorFor(req);
+  const { version: expected } = z.object({ version: z.coerce.number().int().positive() }).strict().parse(req.query);
+  await prisma.$transaction(async (tx) => {
+    const row = await lockRequest(tx, id.parse(req.params['id']), actor);
+    checkDraft(row, actor);
+    checkVersion(row, expected);
+    const attachmentId = id.parse(req.params['attachmentId']);
+    const deleted = await tx.approvalAttachment.deleteMany({ where: { id: attachmentId, requestId: row.id, revision: row.revision } });
+    if (!deleted.count) throw new NotFoundError('Draft attachment');
+    await tx.approvalRequest.update({ where: { id: row.id }, data: { version: { increment: 1 } } });
+    await event(tx, req, row, 'ATTACHMENT_REMOVED', undefined, { attachmentId });
+  });
+  res.status(204).end();
+}));

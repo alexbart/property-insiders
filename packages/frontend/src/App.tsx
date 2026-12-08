@@ -18,6 +18,7 @@ import { RolesPage } from '@/features/roles/RolesPage';
 import { RoleDetailPage } from '@/features/roles/RoleDetailPage';
 import { HelpPage } from '@/features/help/HelpPage';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
+import { ApprovalsPage } from '@/features/approvals/ApprovalsPage';
 import { AssignedPropertiesPage, AssignedPropertyPage, OfficerScopeAdminPage } from '@/features/officer-scope/OfficerScopePages';
 import { PortfolioPage } from '@/features/portfolio/PortfolioPage';
 import { ForbiddenPage } from '@/pages/ForbiddenPage';
@@ -91,6 +92,7 @@ export function App(): JSX.Element {
           {/* Protected routes - no specific permission required beyond authentication */}
           <Route element={<ProtectedRoute />}>
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/approvals" element={<ApprovalsPage />} />
             <Route element={<PermissionRoute permission="officer-property:read" role="OPERATIONS_OFFICER" />}>
               <Route path="/assigned-properties" element={<AssignedPropertiesPage />} />
               <Route path="/assigned-properties/:id" element={<AssignedPropertyPage />} />

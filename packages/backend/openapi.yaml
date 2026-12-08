@@ -21,6 +21,303 @@ tags:
   - name: Finance
     description: Permission-scoped rental receivables and ledger entries
 paths:
+  /approvals:
+    get:
+      summary: List own requests or the administrator review inbox
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: view
+          required: false
+          schema:
+            type: string
+            enum:
+              - mine
+              - inbox
+              - history
+        - in: query
+          name: after
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Page of approval request summaries
+        "403":
+          description: Access denied
+    post:
+      summary: Create a scoped approval draft
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - title
+                - details
+                - propertyId
+                - kind
+              properties:
+                title:
+                  type: string
+                details:
+                  type: string
+                propertyId:
+                  type: string
+                kind:
+                  type: string
+                  enum:
+                    - TENANT_ONBOARDING
+                    - LANDLORD_ONBOARDING
+                    - VENDOR_ONBOARDING
+                    - FINANCIAL_REQUISITION
+      responses:
+        "201":
+          description: Draft created
+        "403":
+          description: Approval action not permitted
+        "404":
+          description: Request or property unavailable
+        "409":
+          description: Version or request state conflict
+  /approvals/{id}:
+    get:
+      summary: Read an approval request and its revisions
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Request detail with history and attachment metadata
+        "403":
+          description: Approval action not permitted
+        "404":
+          description: Request or property unavailable
+        "409":
+          description: Version or request state conflict
+    patch:
+      summary: Update a draft or returned request
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - title
+                - details
+                - version
+              properties:
+                title:
+                  type: string
+                details:
+                  type: string
+                version:
+                  type: integer
+                  minimum: 1
+      responses:
+        "200":
+          description: Draft updated
+        "403":
+          description: Approval action not permitted
+        "404":
+          description: Request or property unavailable
+        "409":
+          description: Version or request state conflict
+  /approvals/{id}/submit:
+    post:
+      summary: Submit and preserve an immutable revision
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - version
+              properties:
+                version:
+                  type: integer
+                  minimum: 1
+      responses:
+        "200":
+          description: Request submitted
+        "403":
+          description: Approval action not permitted
+        "404":
+          description: Request or property unavailable
+        "409":
+          description: Version or request state conflict
+  /approvals/{id}/decision:
+    post:
+      summary: Record an independent administrator decision
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - version
+                - decision
+                - comment
+              properties:
+                version:
+                  type: integer
+                  minimum: 1
+                comment:
+                  type: string
+                decision:
+                  type: string
+                  enum:
+                    - APPROVED
+                    - REJECTED
+                    - RETURNED
+      responses:
+        "200":
+          description: Decision recorded
+        "403":
+          description: Approval action not permitted
+        "404":
+          description: Request or property unavailable
+        "409":
+          description: Version or request state conflict
+  /approvals/{id}/attachments:
+    post:
+      summary: Attach a document to the current draft revision
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: filename
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: version
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/pdf:
+            schema:
+              type: string
+              format: binary
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/png:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "201":
+          description: Attachment metadata
+        "403":
+          description: Approval action not permitted
+        "404":
+          description: Request or property unavailable
+        "409":
+          description: Version or request state conflict
+        "413":
+          description: File exceeds 2 MB
+        "415":
+          description: Unsupported attachment format
+  /approvals/{id}/attachments/{attachmentId}:
+    get:
+      summary: Download a private approval attachment
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: attachmentId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Attachment download
+        "403":
+          description: Approval action not permitted
+        "404":
+          description: Request or property unavailable
+        "409":
+          description: Version or request state conflict
+    delete:
+      summary: Remove an attachment from the current draft
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: attachmentId
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: version
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Draft attachment removed
+        "403":
+          description: Approval action not permitted
+        "404":
+          description: Request or property unavailable
+        "409":
+          description: Version or request state conflict
   /officer/properties:
     get:
       summary: List properties within the officer's active scope

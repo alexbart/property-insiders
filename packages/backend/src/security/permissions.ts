@@ -32,6 +32,7 @@ export enum Permission {
   // Property management
   PROPERTY_CREATE = 'property:create',
   OFFICER_PROPERTY_READ = 'officer-property:read',
+  OFFICER_APPROVAL_REQUEST = 'officer-approval:request',
   PROPERTY_READ = 'property:read',
   PROPERTY_UPDATE = 'property:update',
   PROPERTY_DELETE = 'property:delete',
@@ -432,6 +433,7 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
   ],
   [RoleName.OPERATIONS_OFFICER]: [
     Permission.OFFICER_PROPERTY_READ,
+    Permission.OFFICER_APPROVAL_REQUEST,
     Permission.AUTH_LOGIN,
     Permission.AUTH_LOGOUT,
     Permission.AUTH_ME,
