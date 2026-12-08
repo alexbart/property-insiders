@@ -143,7 +143,7 @@ export class UserService {
     }
 
     if (data.roles && data.roles.length > 0) {
-      if (data.roles.includes(RoleName.OPERATIONS_OFFICER) && data.roles.some((role) => role !== RoleName.OPERATIONS_OFFICER)) {
+      if (data.roles.includes(RoleName.OPERATIONS_OFFICER) && data.roles.some((role) => role !== String(RoleName.OPERATIONS_OFFICER))) {
         throw new ForbiddenError('Operations Officer must be assigned on its own');
       }
       const invalidRoles = data.roles.filter((r) => !Object.values(RoleName).includes(r as RoleName));
@@ -347,7 +347,7 @@ export class UserService {
         throw new NotFoundError('User', userId);
       }
 
-      if (roles.includes(RoleName.OPERATIONS_OFFICER) && roles.some((role) => role !== RoleName.OPERATIONS_OFFICER)) {
+      if (roles.includes(RoleName.OPERATIONS_OFFICER) && roles.some((role) => role !== String(RoleName.OPERATIONS_OFFICER))) {
         throw new ForbiddenError('Operations Officer must be assigned on its own');
       }
       const invalidRoles = roles.filter((r) => !Object.values(RoleName).includes(r as RoleName));
@@ -417,7 +417,7 @@ export class UserService {
 
   private async isLastActiveAdmin(tx: Prisma.TransactionClient, userId: string): Promise<boolean> {
     const adminRole = await tx.role.findUnique({
-      where: { name: 'ADMIN', isSystem: true },
+      where: { name: 'ADMIN' },
     });
 
     if (!adminRole) return false;

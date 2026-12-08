@@ -55,7 +55,7 @@ async function run(): Promise<void> {
           return before.success && after.success &&
             JSON.stringify(before.data.assignments.map(({ role }) => role.name).sort()) === JSON.stringify([...entry.from].sort()) &&
             current.some((assignment) => assignment.userId === entry.userId &&
-              assignment.id === after.data.assignmentId && assignment.role.name === target && assignment.role.isSystem);
+              assignment.id === after.data.assignmentId && assignment.role.name === String(target) && assignment.role.isSystem);
         })) return { mode: 'already applied', hash: confirmation.slice(8) };
       }
     }

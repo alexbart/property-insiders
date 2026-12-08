@@ -64,13 +64,13 @@ export class AuthorizationService {
 
     const permissions = new Set<Permission>();
     for (const { role } of assignments) {
-      if (role.isSystem && isSystemRole(role.name)) {
+      if (isSystemRole(role.name)) {
         for (const permission of getPermissionsForRole(role.name as RoleName)) permissions.add(permission);
       } else {
         for (const { permission } of role.rolePermissions) permissions.add(permission.name as Permission);
       }
     }
-    return { userId, roles: names.filter((name) => name !== RoleName.ADMIN || assignments.some(({ role }) => role.name === name && role.isSystem)), permissions: [...permissions] };
+    return { userId, roles: names, permissions: [...permissions] };
   }
 
   async hasPermission(userId: string, permission: Permission): Promise<boolean> {
