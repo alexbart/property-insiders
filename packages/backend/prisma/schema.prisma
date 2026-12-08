@@ -122,7 +122,46 @@ model AuditLog {
   @@index([createdAt])
 }
 
+model OfficerLocation {
+  id          String               @id @default(cuid())
+  name        String               @unique @db.VarChar(100)
+  properties  OfficerPropertyLocation[]
+  grants      OfficerScopeGrant[]
+
+  @@map("officer_locations")
+}
+
+model OfficerPropertyLocation {
+  propertyId String          @id
+  locationId String
+  property   Property        @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  location   OfficerLocation @relation(fields: [locationId], references: [id], onDelete: Restrict)
+
+  @@index([locationId])
+  @@map("officer_property_locations")
+}
+
+model OfficerScopeGrant {
+  id             String          @id @default(cuid())
+  userId         String
+  locationId     String?
+  propertyId     String?
+  reason         String          @db.VarChar(500)
+  grantedAt      DateTime        @default(now()) @db.Timestamptz(3)
+  expiresAt      DateTime?       @db.Timestamptz(3)
+  revokedAt      DateTime?       @db.Timestamptz(3)
+  user           User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  location       OfficerLocation? @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  property       Property?       @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+
+  @@index([userId, revokedAt, expiresAt])
+  @@index([locationId])
+  @@index([propertyId])
+  @@map("officer_scope_grants")
+}
+
 model User {
+  officerScopeGrants OfficerScopeGrant[]
   inspectionTemplates InspectionTemplateVersion[]
   inspectionFindings InspectionFindingRevision[]
   inspectionEvents InspectionEvent[]
@@ -288,6 +327,8 @@ model Landlord {
 }
 
 model Property {
+  officerLocationTag OfficerPropertyLocation?
+  officerScopeGrants OfficerScopeGrant[]
   inspections Inspection[]
   vendorApprovals VendorPropertyApproval[]
   operationsAssignments PropertyManagementAssignment[]
