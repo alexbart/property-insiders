@@ -2222,6 +2222,6 @@ it('removes a cancelled inspection from the default calendar and hides it after 
   ]);
   await postAs(assignments + '/' + f.grant.id + '/revoke', f.staff.id, {
     reason: 'Synthetic calendar scope ended',
-  }).expect(200);
+  }).expect(204);
   expect((await read('all').expect(200)).body.items).toEqual([]);
 });
