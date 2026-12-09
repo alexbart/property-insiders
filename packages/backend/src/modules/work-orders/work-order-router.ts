@@ -199,7 +199,11 @@ export const openVendorEngagementStatuses = [
 
 export function workOrderMutation<T>(operation: (tx: Tx) => Promise<T>) {
   // Lock waiters must read the state committed by the previous work-order writer.
-  return prisma.$transaction(operation, { isolationLevel: 'ReadCommitted' });
+  // Allow hosted round trips to complete through the required audit write.
+  return prisma.$transaction(operation, {
+    isolationLevel: 'ReadCommitted',
+    timeout: 15000,
+  });
 }
 
 export async function lockWorkOrder(tx: Tx, orderId: string) {
