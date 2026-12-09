@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -38,12 +39,10 @@ export function HostedPasswordModal({ user, onClose, onSuccess }: {
       <form onSubmit={(event) => void submit(event)} className="space-y-4">
         <p>Set a new sign-in password for <strong>{user.email}</strong>.</p>
         {error && <Alert variant="danger">{error}</Alert>}
-        <Input label="New password" type="password" autoComplete="new-password" required
-          minLength={8} maxLength={128} disabled={saving} value={password}
-          onChange={(event) => setPassword(event.target.value)} />
-        <Input label="Confirm new password" type="password" autoComplete="new-password" required
-          minLength={8} maxLength={128} disabled={saving} value={confirmation}
-          onChange={(event) => setConfirmation(event.target.value)} />
+        <PasswordField label="New password" visibilityLabel="new password"
+          disabled={saving} value={password} onChange={setPassword} />
+        <PasswordField label="Confirm new password" visibilityLabel="password confirmation"
+          disabled={saving} value={confirmation} onChange={setConfirmation} />
         {confirmation && password !== confirmation && <p role="status">The passwords must match.</p>}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" disabled={saving} onClick={onClose}>Cancel</Button>
@@ -51,5 +50,32 @@ export function HostedPasswordModal({ user, onClose, onSuccess }: {
         </div>
       </form>
     </Modal>
+  );
+}
+
+function PasswordField({ label, visibilityLabel, disabled, value, onChange }: {
+  label: string;
+  visibilityLabel: string;
+  disabled: boolean;
+  value: string;
+  onChange: (value: string) => void;
+}): JSX.Element {
+  const id = useId();
+  const [visible, setVisible] = useState(false);
+  const shown = visible && !disabled;
+  const Icon = shown ? EyeOff : Eye;
+
+  return (
+    <Input id={id} label={label} type={shown ? 'text' : 'password'} autoComplete="new-password" required
+      minLength={8} maxLength={128} disabled={disabled} value={value}
+      onChange={(event) => onChange(event.target.value)}
+      rightIcon={
+        <button type="button" className="focus-ring rounded p-1 text-gray-500 hover:text-gray-700"
+          aria-label={`${shown ? 'Hide' : 'Show'} ${visibilityLabel}`} aria-controls={id}
+          disabled={disabled} onClick={() => setVisible((wasVisible) => !wasVisible)}>
+          <Icon className="h-5 w-5" aria-hidden="true" />
+        </button>
+      }
+    />
   );
 }
