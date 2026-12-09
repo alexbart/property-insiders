@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiClient } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
@@ -125,13 +125,13 @@ export function MaintenanceCalendarPage() {
   const offset = (first.getUTCDay() + 6) % 7;
   const gridStart = first.getTime() - offset * dayMs;
   const days = Array.from({ length: 42 }, (_, index) => new Date(gridStart + index * dayMs));
-  const filters = {
+  const filters = useMemo(() => ({
     from: dateKey(new Date(gridStart)),
     until: dateKey(new Date(gridStart + 42 * dayMs)),
     kind: kind || undefined,
     status,
     propertyId: propertyId || undefined,
-  };
+  }), [gridStart, kind, status, propertyId]);
 
   function moveMonth(direction: number) {
     const next = new Date(first);
