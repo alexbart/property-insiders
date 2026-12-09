@@ -104,6 +104,7 @@ it('captures a third-party receipt and confirms it without allocating rent or ex
   );
   const input = {
     ...evidence(),
+    transactionAt: '2024-01-02T00:10:00+03:00',
     suggestedLeaseId: lease.id,
     payerName: 'Independent sponsor',
     payerPhone: '+254711222333',
@@ -172,6 +173,7 @@ it('captures a third-party receipt and confirms it without allocating rent or ex
   const outcomes = await Promise.all([confirm(), confirm()]);
   expect(outcomes.map((response) => response.status)).toEqual([200, 200]);
   const detail = (await get(maker.id, '/' + original.id).expect(200)).body;
+  expect(new Date(detail.transactionAt).toISOString()).toBe('2024-01-01T21:10:00.000Z');
   expect(detail).toMatchObject({
     status: 'CONFIRMED',
     originalAmount: '10000.00',
@@ -220,6 +222,8 @@ it('captures a third-party receipt and confirms it without allocating rent or ex
   const audit = await prisma.auditLog.findMany({
     where: { entityId: original.id },
   });
+  expect(audit.find((event) => event.action === 'PAYMENT_CAPTURED')?.newValues)
+    .toMatchObject({ transactionAt: '2024-01-01T21:10:00.000Z' });
   expect(JSON.stringify(audit)).not.toContain(input.payerPhone);
   expect(JSON.stringify(audit)).not.toContain(input.code.toUpperCase());
 }, 20000);

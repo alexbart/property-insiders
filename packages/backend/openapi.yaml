@@ -9710,6 +9710,7 @@ components:
               id: { type: string }
               reference: { type: string }
               leaseId: { type: string }
+              leaseReference: { type: string }
               dueDate: { type: string, format: date }
               outstanding:
                 $ref: '#/components/schemas/FinancialAmount'

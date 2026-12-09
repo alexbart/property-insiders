@@ -11,6 +11,7 @@ type Charge = {
   id: string;
   reference: string;
   leaseId: string;
+  leaseReference: string;
   dueDate: string;
   outstanding: string;
   suggested: string;
@@ -252,7 +253,7 @@ export function PaymentAllocationPanel({
                           )
                         }
                       />
-                      {charge.reference} · Due {charge.dueDate} · KES{' '}
+                      {charge.reference} · {charge.leaseReference} · Due {charge.dueDate} · KES{' '}
                       {charge.outstanding} outstanding
                     </label>
                   </li>
@@ -315,7 +316,7 @@ export function PaymentAllocationPanel({
               <ul>
                 {preview.rows.map((row) => (
                   <li key={row.rentChargeId}>
-                    {row.reference} · KES {row.amount} allocated · KES{' '}
+                    {row.reference} · {selected.find(({ charge }) => charge.id === row.rentChargeId)?.charge.leaseReference} · KES {row.amount} allocated · KES{' '}
                     {row.outstandingAfter} outstanding
                   </li>
                 ))}

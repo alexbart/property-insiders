@@ -448,6 +448,7 @@ async function insertCapture(
   });
   await audited(tx, actor, 'Payment', row, 'PAYMENT_CAPTURED', {
     amount: moneyString(row.amountMinor),
+    transactionAt: row.transactionAt.toISOString(),
     replacesPaymentId,
   });
   return row;

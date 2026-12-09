@@ -383,3 +383,50 @@ it('rejects stale plans when either payment or charge is posted concurrently', a
     }),
   ).toBe(2);
 }, 20000);
+
+it('finds same-name synthetic tenants and posts only to the verified lease and charge', async () => {
+  const { admin, contract, receipt } = await fixture();
+  const selected = await contract();
+  const other = await contract(undefined, '02');
+  const firstName = 'Uat' + randomUUID().slice(0, 8);
+  await prisma.tenant.updateMany({
+    where: { id: { in: [selected.tenantId, other.tenantId] } },
+    data: { firstName, lastName: 'Allocation' },
+  });
+
+  const lookup = await get(
+    '/api/tenants?search=' + encodeURIComponent(firstName + ' Allocation'),
+    admin,
+  ).expect(200);
+  expect(lookup.body.tenants).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: selected.tenantId, reference: selected.lease.reference }),
+    expect.objectContaining({ id: other.tenantId, reference: other.lease.reference }),
+  ]));
+
+  const payment = await receipt(10000n);
+  const route = base(payment.id);
+  const charges = await get(route + '/eligible-charges?tenantId=' + selected.tenantId, admin)
+    .expect(200);
+  expect(charges.body.rows).toEqual([
+    expect.objectContaining({
+      id: selected.charge.id,
+      reference: selected.charge.reference,
+      leaseReference: selected.lease.reference,
+    }),
+  ]);
+  await post(route + '/preview', admin)
+    .send({ tenantId: selected.tenantId, items: [item(other.charge.id, '40.00')] })
+    .expect(409);
+  const plan = { tenantId: selected.tenantId, items: [item(selected.charge.id, '40.00')] };
+  const proposal = await preview(payment.id, admin, plan);
+  expect(proposal).toMatchObject({
+    remaining: '60.00',
+    rows: [{ outstandingAfter: '14960.00' }],
+  });
+  const posted = await apply(payment.id, admin, plan, proposal.fingerprint).expect(201);
+  expect(posted.body.remaining).toBe('60.00');
+  expect(await prisma.paymentAllocation.findMany({
+    where: { paymentId: payment.id },
+    select: { rentChargeId: true, allocatedAmountMinor: true },
+  })).toEqual([{ rentChargeId: selected.charge.id, allocatedAmountMinor: 4000n }]);
+}, 20000);

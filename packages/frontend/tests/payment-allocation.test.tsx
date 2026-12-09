@@ -22,6 +22,12 @@ it('requires a verified tenant and explicit confirmation after validating the dr
         firstName: 'Example',
         lastName: 'Tenant',
       },
+      {
+        id: 'other-tenant',
+        reference: 'TEN-2',
+        firstName: 'Example',
+        lastName: 'Tenant',
+      },
     ],
   });
   mock.get.mockResolvedValue({
@@ -34,6 +40,7 @@ it('requires a verified tenant and explicit confirmation after validating the dr
           id: 'charge',
           reference: 'RCH-1',
           leaseId: 'lease',
+          leaseReference: 'LSE-1',
           dueDate: '2026-11-01',
           outstanding: '15000.00',
           suggested: '10000.00',
@@ -73,6 +80,7 @@ it('requires a verified tenant and explicit confirmation after validating the dr
   });
   fireEvent.click(screen.getByRole('button', { name: 'Search tenants' }));
   await screen.findByRole('option', { name: 'TEN-1 · Example Tenant' });
+  expect(screen.getByRole('option', { name: 'TEN-2 · Example Tenant' })).toBeVisible();
   expect(mock.tenants).toHaveBeenCalledWith({ search: 'Example Tenant', limit: 20 });
   fireEvent.change(screen.getByLabelText('Verified tenant'), {
     target: { value: 'tenant' },
@@ -94,7 +102,7 @@ it('requires a verified tenant and explicit confirmation after validating the dr
   const confirm = await screen.findByRole('button', {
     name: 'Confirm allocation',
   });
-  expect(screen.getByText(/KES 5000\.00 outstanding/)).toBeInTheDocument();
+  expect(screen.getByText(/RCH-1 · LSE-1.*KES 5000\.00 outstanding/)).toBeInTheDocument();
   expect(confirm).toBeDisabled();
   fireEvent.click(
     screen.getByRole('checkbox', {
