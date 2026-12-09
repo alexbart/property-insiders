@@ -493,9 +493,9 @@ export function MpesaCapturePage({
               onChange={(e) => change('amount', e.target.value)}
             />
           </label>
-          <label>
-            Transaction time (Nairobi){' '}
-            <input
+          <div>
+            <label htmlFor="mpesa-transaction-time">Transaction time (Nairobi)</label>
+            <input id="mpesa-transaction-time"
               className={fieldStyle}
               required
               maxLength={16}
@@ -507,7 +507,7 @@ export function MpesaCapturePage({
             <span id="mpesa-transaction-time-format" className="block text-sm">
               Use YYYY-MM-DD HH:mm in 24-hour time.
             </span>
-          </label>
+          </div>
           {(
             [
               ['payerName', 'Payer name', 120],
