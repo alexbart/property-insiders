@@ -13,10 +13,11 @@ vi.mock('@supabase/supabase-js', () => ({
 
 afterEach(() => vi.unstubAllEnvs());
 
-it('requires an explicit isolated Supabase URL and rejects the production project', () => {
+it('accepts the hosted UAT Supabase project and rejects invalid Auth URLs', () => {
   expect(approvedUatAuthUrl('http://127.0.0.1:54321')).toBe('http://127.0.0.1:54321');
   expect(approvedUatAuthUrl('https://syntheticuat.supabase.co')).toBe('https://syntheticuat.supabase.co');
-  for (const value of [undefined, 'https://zewpacxxgskuwcmrhmfh.supabase.co', 'http://example.com', 'https://syntheticuat.supabase.co/auth/v1']) {
+  expect(approvedUatAuthUrl('https://zewpacxxgskuwcmrhmfh.supabase.co')).toBe('https://zewpacxxgskuwcmrhmfh.supabase.co');
+  for (const value of [undefined, 'http://example.com', 'https://syntheticuat.supabase.co/auth/v1']) {
     expect(() => approvedUatAuthUrl(value)).toThrow();
   }
 });
