@@ -131,9 +131,9 @@ export function MaintenanceCalendarPage() {
   const filters = useMemo(() => ({
     from: dateKey(new Date(gridStart)),
     until: dateKey(new Date(gridStart + 42 * dayMs)),
-    kind: kind || undefined,
+    ...(kind ? { kind } : {}),
     status,
-    propertyId: propertyId || undefined,
+    ...(propertyId ? { propertyId } : {}),
   }), [gridStart, kind, status, propertyId]);
 
   function moveMonth(direction: number) {
