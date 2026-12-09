@@ -66,3 +66,58 @@ it('changes only a verified linked active user password and audits the actor wit
     vi.unstubAllEnvs();
   }
 });
+
+it('links a confirmed matching identity only to a pending hosted UAT profile', async () => {
+  await authorizationService.seedRolesAndPermissions();
+  const createAccount = async (roleName: string, status: 'ACTIVE' | 'PENDING') => {
+    const role = await prisma.role.findUniqueOrThrow({ where: { name: roleName } });
+    const id = randomUUID();
+    return prisma.user.create({ data: {
+      email: id + '@example.test', supabaseId: status === 'PENDING' ? 'pending-' + id : id,
+      status, userRoles: { create: { roleId: role.id } },
+    } });
+  };
+  const [admin, financeOfficer, pending] = await Promise.all([
+    createAccount('ADMIN', 'ACTIVE'), createAccount('FINANCE_OFFICER', 'ACTIVE'),
+    createAccount('FINANCE_OFFICER', 'PENDING'),
+  ]);
+  const authUid = randomUUID();
+  const auditId = randomUUID();
+  const verified = { id: authUid, email: pending.email, email_confirmed_at: '2026-12-01T00:00:00Z' };
+  provider.getUserById.mockReset().mockResolvedValue({ data: { user: verified }, error: null });
+  const api = request(createApp());
+  const post = () => api.post('/v1/api/users/' + pending.id + '/hosted-uat-activation');
+  vi.stubEnv('SUPABASE_URL', 'https://zewpacxxgskuwcmrhmfh.supabase.co');
+  vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'fixture-only');
+  vi.stubEnv('VITE_HOSTED_UAT', 'false');
+
+  try {
+    await post().set('x-test-user', admin.id).send({ authUid }).expect(404);
+    vi.stubEnv('VITE_HOSTED_UAT', 'true');
+    await post().send({ authUid }).expect(401);
+    await post().set('x-test-user', financeOfficer.id).send({ authUid }).expect(403);
+    expect(provider.getUserById).not.toHaveBeenCalled();
+
+    provider.getUserById.mockResolvedValueOnce({
+      data: { user: { ...verified, email: 'other@example.test' } }, error: null,
+    });
+    await post().set('x-test-user', admin.id).send({ authUid }).expect(409);
+    expect(await prisma.user.findUnique({ where: { id: pending.id } })).toMatchObject({
+      status: 'PENDING', supabaseId: pending.supabaseId,
+    });
+
+    await post().set('x-test-user', admin.id).set('x-request-id', auditId)
+      .send({ authUid }).expect(204).expect('Cache-Control', 'no-store');
+    const account = await prisma.user.findUnique({
+      where: { id: pending.id }, include: { userRoles: { include: { role: true } } },
+    });
+    expect(account).toMatchObject({ status: 'ACTIVE', supabaseId: authUid });
+    expect(account?.userRoles.map(({ role }) => role.name)).toEqual(['FINANCE_OFFICER']);
+    expect(await prisma.auditLog.findFirst({ where: { requestId: auditId } })).toMatchObject({
+      action: 'USER_ACTIVATED', userId: admin.id, entityId: pending.id,
+    });
+    await post().set('x-test-user', admin.id).send({ authUid }).expect(409);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

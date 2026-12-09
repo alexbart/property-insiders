@@ -9,6 +9,7 @@ import { NotFoundError } from '@middleware/error-handler';
 import { uatPasswordMode } from '@modules/auth/uat-password';
 import { activateUatPassword } from './uat-password-activation';
 import { changeHostedPassword } from './hosted-password';
+import { linkHostedUatIdentity } from './hosted-uat-activation';
 
 const router = Router();
 
@@ -23,6 +24,9 @@ router.post('/:id/password', asyncHandler(async (_req, _res, next) => {
   next();
 }), asyncHandler(authenticate), asyncHandler(authorizeAdmin()),
   asyncHandler(authorizePermission(Permission.USER_UPDATE)), asyncHandler(changeHostedPassword));
+
+router.post('/:id/hosted-uat-activation', asyncHandler(authenticate), asyncHandler(authorizeAdmin()),
+  asyncHandler(authorizePermission(Permission.USER_ACTIVATE)), asyncHandler(linkHostedUatIdentity));
 
 router.get('/', asyncHandler(authenticate), asyncHandler(authorizePermission(Permission.USER_LIST)), asyncHandler(userController.listUsers.bind(userController)));
 router.post('/', asyncHandler(authenticate), asyncHandler(authorizePermission(Permission.USER_CREATE)), asyncHandler(userController.createUser.bind(userController)));

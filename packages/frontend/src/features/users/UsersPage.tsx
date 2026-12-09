@@ -12,6 +12,7 @@ import { SkeletonTable } from '@/components/ui/LoadingStates';
 import { Search, Plus, ChevronLeft, ChevronRight, Edit, UserX, Shield, Mail, Phone, CheckCircle, AlertCircle, ArrowUpRight } from 'lucide-react';
 import type { CreateUserRequest, User, UserListParams, UserListResponse } from './types';
 import { createUser, listUsers, updateUserStatus, assignRoles } from './api';
+import { HostedPasswordModal } from './HostedPasswordModal';
 
 export function UsersPage(): JSX.Element {
   const { hasPermission, hasRole } = useAuth();
@@ -24,6 +25,8 @@ export function UsersPage(): JSX.Element {
   const [statusFilter, setStatusFilter] = useState<'ACTIVE' | 'INACTIVE' | 'PENDING' | ''>('');
   const [roleFilter, setRoleFilter] = useState<string>('');
   const [passwordUser, setPasswordUser] = useState<User | null>(null);
+  const [hostedAction, setHostedAction] = useState<{ user: User; kind: 'link' | 'password' } | null>(null);
+  const [hostedNotice, setHostedNotice] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showRolesModal, setShowRolesModal] = useState(false);
@@ -40,6 +43,7 @@ export function UsersPage(): JSX.Element {
   const canDeactivate = hasPermission('user:deactivate');
   const canAssignRoles = hasPermission('user:assign_roles');
   const canRead = hasPermission('user:read');
+  const hostedUatAdmin = import.meta.env.VITE_HOSTED_UAT === 'true' && hasRole('ADMIN');
 
   const fetchUsers = useCallback(async () => {
     if (!canRead) return;
@@ -387,6 +391,16 @@ export function UsersPage(): JSX.Element {
                               <Shield className="w-4 h-4" />
                             </button>
                           )}
+                          {hostedUatAdmin && canActivate && user.status === 'PENDING' && (
+                            <Button type="button" onClick={() => { setHostedNotice(''); setHostedAction({ user, kind: 'link' }); }}>
+                              Link and activate
+                            </Button>
+                          )}
+                          {hostedUatAdmin && canUpdate && user.status === 'ACTIVE' && (
+                            <Button type="button" onClick={() => { setHostedNotice(''); setHostedAction({ user, kind: 'password' }); }}>
+                              Set UAT password
+                            </Button>
+                          )}
                           {uatPasswordEnabled && hasRole('ADMIN') && canActivate && user.status === 'PENDING' && (
                             <Button type="button" onClick={() => setPasswordUser(user)}>
                               Set UAT password
@@ -445,6 +459,16 @@ export function UsersPage(): JSX.Element {
         )}
       </Card>
 
+      {hostedAction?.kind === 'link' && (
+        <LinkHostedIdentityModal user={hostedAction.user} onClose={() => setHostedAction(null)}
+          onSuccess={() => { setHostedAction(null); setHostedNotice('User activated.'); void fetchUsers(); }} />
+      )}
+      {hostedAction?.kind === 'password' && (
+        <HostedPasswordModal user={hostedAction.user} onClose={() => setHostedAction(null)}
+          onSuccess={() => { setHostedAction(null); setHostedNotice('Password changed.'); }} />
+      )}
+      {hostedNotice && <p role="status" className="mt-4 text-sm text-green-700">{hostedNotice}</p>}
+
       {passwordUser && (
         <UatPasswordModal
           user={passwordUser}
@@ -496,6 +520,46 @@ export function UsersPage(): JSX.Element {
         loading={saving}
       />
     </div>
+  );
+}
+
+function LinkHostedIdentityModal({ user, onClose, onSuccess }: {
+  user: User;
+  onClose: () => void;
+  onSuccess: () => void;
+}): JSX.Element {
+  const [authUid, setAuthUid] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  async function submit(event: React.FormEvent): Promise<void> {
+    event.preventDefault();
+    if (saving) return;
+    setError('');
+    setSaving(true);
+    try {
+      await apiClient.post(`/users/${user.id}/hosted-uat-activation`, { authUid: authUid.trim() });
+      onSuccess();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not link and activate the account');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal isOpen onClose={() => { if (!saving) onClose(); }} title="Link and activate">
+      <form onSubmit={(event) => void submit(event)} className="space-y-4">
+        <p>Use the confirmed Supabase Auth UID for <strong>{user.email}</strong>.</p>
+        <Input label="Supabase User UID" autoComplete="off" required maxLength={36} disabled={saving}
+          value={authUid} onChange={(event) => setAuthUid(event.target.value)} />
+        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        <div className="flex justify-end gap-3">
+          <Button type="button" variant="outline" disabled={saving} onClick={onClose}>Cancel</Button>
+          <Button type="submit" loading={saving} disabled={saving || authUid.trim().length !== 36}>Link and activate</Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
