@@ -836,7 +836,7 @@ paths:
                         status: { type: string }
                         startsAt: { type: string, format: date-time }
                         endsAt: { type: string, format: date-time }
-        '400': { description: Invalid calendar date window, filter or cursor }
+        '400': { description: 'Invalid calendar date window, filter or cursor' }
         '401': { description: Authentication required }
         '403': { description: Staff calendar permission required }
         '409': { description: Access changed during the request }
