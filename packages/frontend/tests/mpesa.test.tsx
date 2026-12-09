@@ -42,7 +42,13 @@ it('submits exact KES and Nairobi time and reuses the request key after a failur
     target: { value: '10000.01' },
   });
   fireEvent.change(screen.getByLabelText('Transaction time (Nairobi)'), {
-    target: { value: '2026-11-29T12:10' },
+    target: { value: '2026-11-31 12:10' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Save for confirmation' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Enter a valid Nairobi date and time');
+  expect(mocks.post).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('Transaction time (Nairobi)'), {
+    target: { value: '2026-11-29 12:10' },
   });
   fireEvent.click(
     screen.getByRole('button', { name: 'Save for confirmation' }),
