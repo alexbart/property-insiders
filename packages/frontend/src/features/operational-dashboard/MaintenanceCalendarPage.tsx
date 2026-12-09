@@ -24,6 +24,7 @@ type Entry = {
   endsAt: string;
   status: string;
 };
+type View = 'month' | 'agenda';
 type Page = { items: Entry[]; nextCursor: string | null };
 type Filters = { from: string; until: string; propertyId?: string; kind?: string; status: string };
 
@@ -32,8 +33,9 @@ function overlaps(entry: Entry, day: string) {
   return Date.parse(entry.startsAt) < start + dayMs && Date.parse(entry.endsAt) > start;
 }
 
-function CalendarResults({ filters, days, month }: { filters: Filters; days: Date[]; month: number }) {
-  const [view, setView] = useState<'month' | 'agenda'>('month');
+function CalendarResults({ filters, days, month, view, onViewChange }: {
+  filters: Filters; days: Date[]; month: number; view: View; onViewChange: (view: View) => void;
+}) {
   const [selected, setSelected] = useState('');
   const [cursor, setCursor] = useState<string>();
   const [page, setPage] = useState<Page>({ items: [], nextCursor: null });
@@ -67,8 +69,8 @@ function CalendarResults({ filters, days, month }: { filters: Filters; days: Dat
   return (
     <section className="space-y-4" aria-label="Scheduled maintenance">
       <div className="flex gap-2" role="group" aria-label="Calendar view">
-        <Button aria-pressed={view === 'month'} onClick={() => setView('month')}>Month</Button>
-        <Button aria-pressed={view === 'agenda'} onClick={() => setView('agenda')}>Agenda</Button>
+        <Button aria-pressed={view === 'month'} onClick={() => onViewChange('month')}>Month</Button>
+        <Button aria-pressed={view === 'agenda'} onClick={() => onViewChange('agenda')}>Agenda</Button>
       </div>
       {loading && <p role="status">Loading schedule…</p>}
       {error && <div role="alert">The schedule could not be loaded. <Button onClick={() => setRetry((value) => value + 1)}>Retry</Button></div>}
@@ -116,6 +118,7 @@ function CalendarResults({ filters, days, month }: { filters: Filters; days: Dat
 }
 
 export function MaintenanceCalendarPage() {
+  const [view, setView] = useState<View>('month');
   const [month, setMonth] = useState(() => nairobiDay(new Date()).slice(0, 7));
   const [kind, setKind] = useState('');
   const [status, setStatus] = useState('active');
@@ -159,7 +162,7 @@ export function MaintenanceCalendarPage() {
           <option value="active">Active</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option><option value="all">All statuses</option>
         </select></label>
       </form>
-      <CalendarResults key={JSON.stringify(filters)} filters={filters} days={days} month={first.getUTCMonth()} />
+      <CalendarResults key={JSON.stringify(filters)} filters={filters} days={days} month={first.getUTCMonth()} view={view} onViewChange={setView} />
     </main>
   );
 }
