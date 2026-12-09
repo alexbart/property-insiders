@@ -155,11 +155,12 @@ export async function suggestAllocations(
           id: string;
           reference: string;
           leaseId: string;
+          leaseReference: string;
           dueDate: string;
           balance: string;
         }>
       >`
-      SELECT c.id, c.reference, c.lease_id AS "leaseId", c.due_date::text AS "dueDate", b.balance::text
+      SELECT c.id, c.reference, c.lease_id AS "leaseId", l.reference AS "leaseReference", c.due_date::text AS "dueDate", b.balance::text
       FROM rent_charges c JOIN leases l ON l.id=c.lease_id
       CROSS JOIN LATERAL (SELECT c.amount_minor + coalesce((
         SELECT sum(CASE WHEN direction='DEBIT' THEN amount_minor ELSE -amount_minor END)
