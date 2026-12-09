@@ -783,6 +783,63 @@ paths:
         '401': { description: Authentication required }
         '403': { description: Administrator access required }
         '409': { description: Settings changed since they were loaded }
+  /operations/calendar:
+    get:
+      operationId: listMaintenanceCalendar
+      tags: [Operations]
+      description: Return staff-visible work orders and inspections overlapping a Nairobi date window of at most 42 days. The until date is exclusive.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: until
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: propertyId
+          in: query
+          schema: { type: string, minLength: 1, maxLength: 100 }
+        - name: kind
+          in: query
+          schema: { type: string, enum: [work_order, inspection] }
+        - name: status
+          in: query
+          schema: { type: string, enum: [active, completed, cancelled, all], default: active }
+        - name: cursor
+          in: query
+          schema: { type: string, maxLength: 90 }
+      responses:
+        '200':
+          description: Scoped scheduled items
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  nextCursor: { type: string, nullable: true }
+                  items:
+                    type: array
+                    maxItems: 50
+                    items:
+                      type: object
+                      required: [id, kind, property, building, unit, status, startsAt, endsAt]
+                      properties:
+                        id: { type: string, format: uuid }
+                        kind: { type: string, enum: [work_order, inspection] }
+                        property: { type: string }
+                        building: { type: string, nullable: true }
+                        unit: { type: string, nullable: true }
+                        status: { type: string }
+                        startsAt: { type: string, format: date-time }
+                        endsAt: { type: string, format: date-time }
+        '400': { description: 'Invalid calendar date window, filter or cursor' }
+        '401': { description: Authentication required }
+        '403': { description: Staff calendar permission required }
+        '409': { description: Access changed during the request }
   /operations/dashboard:
     get:
       operationId: getOperationalDashboard

@@ -9,6 +9,7 @@ import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  ValidationError,
 } from '@middleware/error-handler';
 import { Permission, RoleName } from '@security/permissions';
 import {
@@ -127,9 +128,10 @@ function entry(actor: Actor) {
   )
     throw new ForbiddenError();
 }
-async function getScope(tx: Tx, actor: Actor, asOf: Date, propertyId?: string) {
+async function getScope(tx: Tx, actor: Actor, asOf: Date, propertyId?: string, allowEmpty = false) {
   const admin = isAdmin(actor);
   if (
+    !allowEmpty &&
     propertyId &&
     admin &&
     !(await tx.property.findUnique({
@@ -186,7 +188,7 @@ async function getScope(tx: Tx, actor: Actor, asOf: Date, propertyId?: string) {
       row.capabilities.includes('INSPECTION_READ'),
     ),
   };
-  if (propertyId && !Object.values(panels).some((panel) => panel.enabled))
+  if (!allowEmpty && propertyId && !Object.values(panels).some((panel) => panel.enabled))
     throw unavailable();
   return {
     panels,
@@ -426,7 +428,7 @@ async function authoriseRelease(
 }
 export const operationalDashboardRouter = Router();
 operationalDashboardRouter.use(
-  '/operations/dashboard',
+  ['/operations/dashboard', '/operations/calendar'],
   asyncHandler(authenticate),
   (_req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
@@ -489,3 +491,100 @@ for (const detail of [false, true]) {
     }),
   );
 }
+
+const calendarKind = z.enum(['work_order', 'inspection']);
+const calendarDay = z.string().date();
+const calendarInput = z.object({
+  from: calendarDay,
+  until: calendarDay,
+  propertyId: property,
+  kind: calendarKind.optional(),
+  status: z.enum(['active', 'completed', 'cancelled', 'all']).default('active'),
+  cursor: z.string().max(90).optional(),
+}).strict();
+const calendarCursor = z.tuple([z.string().datetime(), calendarKind, z.string().uuid()]);
+const calendarPageSize = 50;
+
+type CalendarRow = {
+  id: string;
+  kind: z.infer<typeof calendarKind>;
+  property: string;
+  building: string | null;
+  unit: string | null;
+  status: string;
+  startsAt: Date;
+  endsAt: Date;
+};
+
+function calendarStatus(
+  filter: z.infer<typeof calendarInput>['status'],
+  status: Prisma.Sql,
+  completed: string,
+) {
+  switch (filter) {
+    case 'active': return Prisma.sql`${status} NOT IN (${completed}, 'CANCELLED')`;
+    case 'completed': return Prisma.sql`${status} = ${completed}`;
+    case 'cancelled': return Prisma.sql`${status} = 'CANCELLED'`;
+    case 'all': return Prisma.sql`TRUE`;
+  }
+}
+
+operationalDashboardRouter.get('/operations/calendar', asyncHandler(async (req, res) => {
+  const input = calendarInput.parse(req.query);
+  // Nairobi dates are UTC+03:00. The end of the interval is exclusive.
+  const start = new Date(input.from + 'T00:00:00+03:00');
+  const end = new Date(input.until + 'T00:00:00+03:00');
+  const days = (end.getTime() - start.getTime()) / 86400000;
+  if (days < 1 || days > 42) throw new ValidationError('Calendar range must be between 1 and 42 days');
+  const cursor = input.cursor ? calendarCursor.parse(input.cursor.split('|')) : undefined;
+
+  const result = await prisma.$transaction(async (tx) => {
+    const actor = await caller(tx, req);
+    entry(actor);
+    const scope = await getScope(tx, actor, new Date(), input.propertyId, true);
+
+    const queries: Prisma.Sql[] = [];
+    if (input.kind !== 'inspection' && scope.panels.work.enabled) {
+      const where = whereScope(scope.panels.work, Prisma.sql`w."propertyId"`, Prisma.sql`w."assignmentId"`, input.propertyId);
+      queries.push(Prisma.sql`
+        SELECT w.id, 'work_order'::text AS kind, p.name AS property, b.name AS building,
+          u.reference AS unit, w.status::text AS status,
+          w."scheduledStart" AS "startsAt", w."scheduledEnd" AS "endsAt"
+        FROM work_orders w JOIN properties p ON p.id = w."propertyId"
+        LEFT JOIN buildings b ON b.id = w."buildingId"
+        LEFT JOIN units u ON u.id = w."unitId"
+        WHERE ${where} AND w."scheduledStart" < ${end} AND w."scheduledEnd" > ${start}
+          AND ${calendarStatus(input.status, Prisma.sql`w.status::text`, 'COMPLETED')}`);
+    }
+    if (input.kind !== 'work_order' && scope.panels.inspection.enabled) {
+      const where = whereScope(scope.panels.inspection, Prisma.sql`i."propertyId"`, Prisma.sql`i."assignmentId"`, input.propertyId);
+      queries.push(Prisma.sql`
+        SELECT i.id, 'inspection'::text AS kind, p.name AS property, b.name AS building,
+          u.reference AS unit, i.status::text AS status, i."startsAt", i."endsAt"
+        FROM inspections i JOIN properties p ON p.id = i."propertyId"
+        LEFT JOIN buildings b ON b.id = i."buildingId"
+        LEFT JOIN units u ON u.id = i."unitId"
+        WHERE ${where} AND i."startsAt" < ${end} AND i."endsAt" > ${start}
+          AND ${calendarStatus(input.status, Prisma.sql`i.status::text`, 'FINALISED')}`);
+    }
+    const after = cursor
+      ? Prisma.sql`WHERE ("startsAt", kind, id) > (${new Date(cursor[0])}, ${cursor[1]}, ${cursor[2]})`
+      : Prisma.empty;
+    const rows = queries.length ? await tx.$queryRaw<CalendarRow[]>`
+      SELECT * FROM (${Prisma.join(queries, ' UNION ALL ')}) calendar
+      ${after}
+      ORDER BY "startsAt", kind, id LIMIT ${calendarPageSize + 1}
+    ` : [];
+    return { actor, assignments: scope.assignments, rows };
+  }, { isolationLevel: 'RepeatableRead', timeout: 15000 });
+
+  await authoriseRelease(req, result.actor, result.assignments);
+  const items = result.rows.slice(0, calendarPageSize);
+  const last = items.at(-1);
+  res.json({
+    items,
+    nextCursor: last && result.rows.length > calendarPageSize
+      ? [last.startsAt.toISOString(), last.kind, last.id].join('|')
+      : null,
+  });
+}));
