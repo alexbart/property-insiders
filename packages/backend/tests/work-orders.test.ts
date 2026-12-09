@@ -2164,3 +2164,41 @@ it('waits for the revocation lock before authorizing a buffered dashboard respon
   );
   expect(status).toBe(409);
 });
+
+it('scopes calendar rows before display and applies Nairobi day boundaries and status filters', async () => {
+  const f = await vendorFixture();
+  const other = await vendorFixture();
+  const path = '/v1/api/operations/calendar';
+  const query = { from: '2026-12-09', until: '2026-12-10', kind: 'work_order' };
+  const beginsBeforeMidnight = new Date('2026-12-08T20:30:00.000Z');
+  await prisma.workOrder.update({
+    where: { id: f.order.id },
+    data: { scheduledStart: beginsBeforeMidnight, scheduledEnd: new Date('2026-12-08T22:00:00.000Z') },
+  });
+  await prisma.workOrder.update({
+    where: { id: other.order.id },
+    data: { scheduledStart: beginsBeforeMidnight, scheduledEnd: new Date('2026-12-08T22:00:00.000Z') },
+  });
+  const calendar = (actor: string, extra = {}) => getAs(path, actor).query({ ...query, ...extra });
+  const scoped = await calendar(f.caretaker.id).expect(200);
+  expect(scoped.headers['cache-control']).toBe('private, no-store');
+  expect(scoped.body).toEqual({ items: [expect.objectContaining({
+    id: f.order.id,
+    kind: 'work_order',
+    startsAt: beginsBeforeMidnight.toISOString(),
+  })], nextCursor: null });
+  expect(Object.keys(scoped.body.items[0]).sort()).toEqual([
+    'building', 'endsAt', 'id', 'kind', 'property', 'startsAt', 'status', 'unit',
+  ]);
+  expect((await calendar(f.caretaker.id, { propertyId: other.property.id }).expect(200)).body.items).toEqual([]);
+  expect((await calendar(f.caretaker.id, { propertyId: randomUUID() }).expect(200)).body.items).toEqual([]);
+  expect((await calendar(f.caretaker.id, { status: 'cancelled' }).expect(200)).body.items).toEqual([]);
+  await calendar(f.resident.id).expect(403);
+  await calendar(f.staff.id, { until: '2027-01-21' }).expect(400);
+  await calendar(f.staff.id, { until: '2027-01-20' }).expect(200);
+  await prisma.workOrder.update({
+    where: { id: f.order.id },
+    data: { scheduledEnd: new Date('2026-12-08T21:00:00.000Z') },
+  });
+  expect((await calendar(f.caretaker.id).expect(200)).body.items).toEqual([]);
+});
