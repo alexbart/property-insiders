@@ -413,6 +413,14 @@ export function MpesaCapturePage({
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (submitLock.current) return;
+    const wallTime = input.transactionAt.trim().replace(' ', 'T');
+    const calendarTime = new Date(wallTime + ':00Z');
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(wallTime) ||
+        !Number.isFinite(calendarTime.getTime()) ||
+        calendarTime.toISOString().slice(0, 16) !== wallTime) {
+      setError('Enter a valid Nairobi date and time in YYYY-MM-DD HH:mm format.');
+      return;
+    }
     submitLock.current = true;
     setBusy(true);
     setError('');
@@ -420,7 +428,7 @@ export function MpesaCapturePage({
       ...Object.fromEntries(
         Object.entries(input).filter(([, value]) => value.trim()),
       ),
-      transactionAt: input.transactionAt + ':00+03:00',
+      transactionAt: wallTime + ':00+03:00',
     };
     const payload = JSON.stringify(body);
     if (replay.current.payload !== payload)
@@ -489,11 +497,16 @@ export function MpesaCapturePage({
             Transaction time (Nairobi){' '}
             <input
               className={fieldStyle}
-              type="datetime-local"
               required
+              maxLength={16}
+              placeholder="YYYY-MM-DD HH:mm"
+              aria-describedby="mpesa-transaction-time-format"
               value={input.transactionAt}
               onChange={(e) => change('transactionAt', e.target.value)}
             />
+            <span id="mpesa-transaction-time-format" className="block text-sm">
+              Use YYYY-MM-DD HH:mm in 24-hour time.
+            </span>
           </label>
           {(
             [
