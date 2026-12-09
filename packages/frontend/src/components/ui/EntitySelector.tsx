@@ -31,7 +31,8 @@ export function EntitySelector({
   const [status, setStatus] = useState<'loading' | 'done' | 'error'>();
   const latest = useRef(0);
   const source = search ? results : options ?? [];
-  const active = selected?.id === value ? selected : selection?.id === value || value === undefined ? selection : undefined;
+  const selectedId = value ?? selection?.id ?? '';
+  const active = [selected, selection].find((item) => item?.id === selectedId);
   const filtered = search || onQueryChange ? source : source.filter(({ label: text }) =>
     query.trim().toLowerCase().split(/\s+/).every((term) => text.toLowerCase().includes(term)));
   const visible = active && !filtered.some((item) => item.id === active.id) ? [active, ...filtered] : filtered;
@@ -77,7 +78,7 @@ export function EntitySelector({
     {status === 'error' && <span role="alert">Search failed. Try again.</span>}
     {status === 'done' && !results.length && <span role="status">No matching records.</span>}
     <label htmlFor={id}>{label}</label>
-    <select id={id} className={controlClass} name={name} value={value ?? selection?.id ?? ''} required={required} disabled={disabled}
+    <select id={id} className={controlClass} name={name} value={selectedId} required={required} disabled={disabled}
       onChange={(event) => {
         const next = event.target.value;
         setSelection(visible.find((item) => item.id === next));
