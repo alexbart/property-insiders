@@ -22,6 +22,12 @@ it('requires a verified tenant and explicit confirmation after validating the dr
         firstName: 'Example',
         lastName: 'Tenant',
       },
+      {
+        id: 'other-tenant',
+        reference: 'TEN-2',
+        firstName: 'Example',
+        lastName: 'Tenant',
+      },
     ],
   });
   mock.get.mockResolvedValue({
@@ -73,6 +79,7 @@ it('requires a verified tenant and explicit confirmation after validating the dr
   });
   fireEvent.click(screen.getByRole('button', { name: 'Search tenants' }));
   await screen.findByRole('option', { name: 'TEN-1 · Example Tenant' });
+  expect(screen.getByRole('option', { name: 'TEN-2 · Example Tenant' })).toBeVisible();
   expect(mock.tenants).toHaveBeenCalledWith({ search: 'Example Tenant', limit: 20 });
   fireEvent.change(screen.getByLabelText('Verified tenant'), {
     target: { value: 'tenant' },
