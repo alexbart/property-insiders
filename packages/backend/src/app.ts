@@ -37,6 +37,7 @@ import { financialDocumentsRouter } from './modules/finance/financial-documents-
 import { landlordRouter } from './modules/landlords/landlord-routes';
 import { propertyRouter } from './modules/properties/property-routes';
 import { officerPropertyRouter, officerScopeAdminRouter } from './modules/officer-scope/scope-routes';
+import { agreements, requireAgreementAcknowledgement } from './modules/agreements/agreement-routes';
 import { approvalRouter } from './modules/approvals/approval-routes';
 import { buildingRouter } from './modules/buildings/building-routes';
 import { unitRouter, buildingUnitRouter } from './modules/units/unit-routes';
@@ -79,6 +80,8 @@ export function createApp(): express.Application {
   api.use('/health', healthRouter);
   api.use(openApiRouter);
   api.use('/auth', authRouter);
+  api.use('/agreements', agreements);
+  api.use(requireAgreementAcknowledgement);
   api.use('/audit-logs', auditRouter);
   api.use('/users', userRouter);
   api.use('/settings/company', companySettingsRouter);
