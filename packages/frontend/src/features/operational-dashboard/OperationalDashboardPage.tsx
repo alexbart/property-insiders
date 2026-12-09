@@ -154,6 +154,7 @@ export function OperationalDashboardPage() {
         <h1 className="text-2xl font-semibold">
           {personal ? 'My assigned operations' : 'Operational dashboard'}
         </h1>
+        <Link className="underline" to="/maintenance-calendar">Maintenance calendar</Link>
         {overview && (
           <p className="text-sm text-gray-600">
             Overview as of {local(overview.asOf)} (Nairobi)
