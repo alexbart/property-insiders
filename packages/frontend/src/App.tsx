@@ -1,3 +1,4 @@
+import { MaintenanceCalendarPage } from '@/features/operational-dashboard/MaintenanceCalendarPage';
 import { OperationalDashboardPage } from '@/features/operational-dashboard/OperationalDashboardPage';
 import { InspectionsPage } from '@/features/inspections/InspectionsPage';
 import { VendorRegistryPage } from '@/features/vendors/VendorPages';
@@ -261,6 +262,7 @@ export function App(): JSX.Element {
 
             <Route element={<PermissionRoute permission="operations:dashboard" />}>
               <Route path="/operational-dashboard" element={<OperationalDashboardPage />} />
+              <Route path="/maintenance-calendar" element={<MaintenanceCalendarPage />} />
             </Route>
 
             {/* Vacancies & Viewings - requires vacancy:read */}
