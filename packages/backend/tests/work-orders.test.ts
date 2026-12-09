@@ -2225,3 +2225,38 @@ it('removes a cancelled inspection from the default calendar and hides it after 
   }).expect(204);
   expect((await read('all').expect(200)).body.items).toEqual([]);
 });
+
+it('commits a work-order assignment and its audit event after a delayed audit write', async () => {
+  const f = await fixture();
+  const order = (await f.convert().expect(201)).body;
+  const assignment = (await f.approve().expect(201)).body;
+  const realAudit = auditService.logInTransaction.bind(auditService);
+  const audit = vi.spyOn(auditService, 'logInTransaction').mockImplementation(
+    async (tx, event) => {
+      if (event.entityId === order.id && event.action === 'WORK_ORDER_ASSIGN') {
+        // Reproduce a transaction that outlives Prisma's five-second default.
+        await new Promise<void>((resolve) => setTimeout(resolve, 5200));
+      }
+      return realAudit(tx, event);
+    },
+  );
+
+  try {
+    await action(order.id, f.staff.id, {
+      action: 'ASSIGN',
+      expectedRevision: 0,
+      assignmentId: assignment.id,
+    }).expect(200);
+
+    expect(await prisma.workOrder.findUniqueOrThrow({ where: { id: order.id } }))
+      .toMatchObject({ assignmentId: assignment.id, revision: 1 });
+    expect(await prisma.workOrderEvent.count({
+      where: { workOrderId: order.id, kind: 'ASSIGN', revision: 1 },
+    })).toBe(1);
+    expect(await prisma.auditLog.count({
+      where: { entityId: order.id, action: 'WORK_ORDER_ASSIGN', userId: f.staff.id },
+    })).toBe(1);
+  } finally {
+    audit.mockRestore();
+  }
+}, 20000);
