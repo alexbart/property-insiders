@@ -260,7 +260,61 @@ model OfficerScopeGrant {
   @@map("officer_scope_grants")
 }
 
+model PortalAgreementVersion {
+  id String @id
+  kind String
+  title String
+  version String
+  approvalReference String @map("approval_reference")
+  sha256 String
+  pdf Bytes
+  createdAt DateTime @default(now()) @db.Timestamptz(6) @map("created_at")
+  publishedAt DateTime? @db.Timestamptz(6) @map("published_at")
+  scanReference String? @map("scan_reference")
+  withdrawnAt DateTime? @db.Timestamptz(6) @map("withdrawn_at")
+  assignments PortalAgreementAssignment[]
+  acknowledgements PortalAgreementAcknowledgement[]
+
+  @@unique([kind, version], map: "agreement_versions_kind_version_key")
+  @@map("agreement_versions")
+}
+
+model PortalAgreementAssignment {
+  id String @id
+  versionId String @map("version_id")
+  leaseId String? @map("lease_id")
+  ownershipId String? @map("ownership_id")
+  contractReference String? @map("contract_reference")
+  userId String @map("user_id")
+  bindingRevision Int @map("binding_revision")
+  identityId String @map("identity_id")
+  effectiveOn DateTime @db.Date @map("effective_on")
+  supersededAt DateTime? @db.Timestamptz(6) @map("superseded_at")
+  version PortalAgreementVersion @relation(fields: [versionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  lease Lease? @relation(fields: [leaseId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  ownership OwnershipShare? @relation(fields: [ownershipId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user User @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  acknowledgement PortalAgreementAcknowledgement?
+
+  @@map("agreement_assignments")
+}
+
+model PortalAgreementAcknowledgement {
+  assignmentId String @id @map("assignment_id")
+  userId String @map("user_id")
+  versionId String @map("version_id")
+  sha256 String
+  acknowledgedAt DateTime @default(now()) @db.Timestamptz(6) @map("acknowledged_at")
+  assignment PortalAgreementAssignment @relation(fields: [assignmentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user User @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  version PortalAgreementVersion @relation(fields: [versionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("agreement_acknowledgements")
+}
+
 model User {
+  agreementAssignments PortalAgreementAssignment[]
+  agreementAcknowledgements PortalAgreementAcknowledgement[]
   approvalRequests ApprovalRequest[]
   approvalEvents ApprovalEvent[]
   officerScopeGrants OfficerScopeGrant[]
@@ -494,6 +548,7 @@ model Property {
 }
 
 model OwnershipShare {
+  agreementAssignments PortalAgreementAssignment[]
   id            String   @id @default(cuid())
   propertyId    String   @map("property_id")
   landlordId    String   @map("landlord_id")
@@ -737,6 +792,7 @@ enum LeaseDocumentType {
 }
 
 model Lease {
+  agreementAssignments PortalAgreementAssignment[]
   maintenanceRequests MaintenanceRequest[]
   suggestedPayments Payment[] @relation("SuggestedPaymentLease")
   id                 String @id @default(cuid())

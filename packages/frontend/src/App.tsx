@@ -4,6 +4,7 @@ import { VendorRegistryPage } from '@/features/vendors/VendorPages';
 import { OperationsAssignmentsPage, WorkOrdersPage } from '@/features/work-orders/WorkOrdersPage';
 import { MaintenancePage } from '@/features/maintenance/MaintenancePage';
 import { Routes, Route, Navigate, useSearchParams } from 'react-router-dom';
+import { AgreementAdministrationPage, AgreementGate, AgreementsPage } from '@/features/agreements/AgreementsPage';
 import { AuthProvider } from '@/features/auth/AuthContext';
 import { ProtectedRoute, PublicOnlyRoute, PermissionRoute } from '@/components/auth/ProtectedRoute';
 import { Layout } from '@/components/ui/Layout';
@@ -89,9 +90,14 @@ export function App(): JSX.Element {
             <Route path="/auth/forgot-password" element={<ForgotPasswordPage />} />
           </Route>
 
+          <Route element={<AgreementGate />}>
           {/* Protected routes - no specific permission required beyond authentication */}
           <Route element={<ProtectedRoute />}>
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/agreements" element={<AgreementsPage />} />
+            <Route element={<PermissionRoute permission="system:admin" role="ADMIN" />}>
+              <Route path="/agreement-administration" element={<AgreementAdministrationPage />} />
+            </Route>
             <Route path="/approvals" element={<ApprovalsPage />} />
             <Route element={<PermissionRoute permission="officer-property:read" role="OPERATIONS_OFFICER" />}>
               <Route path="/assigned-properties" element={<AssignedPropertiesPage />} />
@@ -285,6 +291,7 @@ export function App(): JSX.Element {
 
           <Route path="/forbidden" element={<ForbiddenPage />} />
           <Route path="*" element={<NotFoundPage />} />
+          </Route>
         </Routes>
       </Layout>
     </AuthProvider>

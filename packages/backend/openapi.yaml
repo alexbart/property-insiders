@@ -21,6 +21,62 @@ tags:
   - name: Finance
     description: Permission-scoped rental receivables and ledger entries
 paths:
+  /agreements/status:
+    get:
+      summary: Check whether the signed-in user has a pending agreement
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Feature and pending acknowledgement status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled, pending]
+                properties:
+                  enabled: { type: boolean }
+                  pending: { type: boolean }
+  /agreements:
+    get:
+      summary: List the signed-in user's current agreements
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: after, schema: { type: string } }
+      responses:
+        '200': { description: Scoped agreement versions and acknowledgement status }
+  /agreements/{id}/document:
+    get:
+      summary: Download the exact assigned PDF
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Private PDF download
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '404': { description: Agreement unavailable }
+  /agreements/{id}/acknowledge:
+    post:
+      summary: Record acknowledgement of the exact assigned PDF
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [read, sha256]
+              properties:
+                read: { type: boolean, enum: [true] }
+                sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+      responses:
+        '204': { description: Acknowledgement recorded or already present }
+        '404': { description: Agreement unavailable }
+        '409': { description: The submitted hash does not match the current assignment }
   /approvals:
     get:
       summary: List own requests or the administrator review inbox

@@ -66,6 +66,8 @@ const navigationSections: NavigationSection[] = [
       { name: 'User Management', href: '/users', icon: Users, permission: 'user:list' },
       { name: 'Roles & Permissions', href: '/roles', icon: Shield, permission: 'role:read' },
       { name: 'Review inbox', href: '/approvals', icon: ClipboardList, permission: 'system:admin', role: 'ADMIN' },
+      { name: 'Agreement administration', href: '/agreement-administration', icon: FileText, permission: 'system:admin', role: 'ADMIN' },
+      { name: 'My agreements', href: '/agreements', icon: FileText, roles: ['TENANT', 'LANDLORD'] },
       { name: 'Audit Logs', href: '/audit-logs', icon: ClipboardList, permission: 'audit:list' },
       { name: 'Settings', href: '/settings', icon: Settings, permission: 'system:admin', role: 'ADMIN' },
     ],
