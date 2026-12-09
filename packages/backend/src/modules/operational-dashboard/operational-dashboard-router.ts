@@ -128,9 +128,10 @@ function entry(actor: Actor) {
   )
     throw new ForbiddenError();
 }
-async function getScope(tx: Tx, actor: Actor, asOf: Date, propertyId?: string) {
+async function getScope(tx: Tx, actor: Actor, asOf: Date, propertyId?: string, allowEmpty = false) {
   const admin = isAdmin(actor);
   if (
+    !allowEmpty &&
     propertyId &&
     admin &&
     !(await tx.property.findUnique({
@@ -187,7 +188,7 @@ async function getScope(tx: Tx, actor: Actor, asOf: Date, propertyId?: string) {
       row.capabilities.includes('INSPECTION_READ'),
     ),
   };
-  if (propertyId && !Object.values(panels).some((panel) => panel.enabled))
+  if (!allowEmpty && propertyId && !Object.values(panels).some((panel) => panel.enabled))
     throw unavailable();
   return {
     panels,
@@ -540,11 +541,7 @@ operationalDashboardRouter.get('/operations/calendar', asyncHandler(async (req, 
   const result = await prisma.$transaction(async (tx) => {
     const actor = await caller(tx, req);
     entry(actor);
-    const scope = await getScope(tx, actor, new Date(), input.propertyId).catch((error: unknown) => {
-      if (error instanceof NotFoundError) return null;
-      throw error;
-    });
-    if (!scope) return { actor, assignments: [], rows: [] as CalendarRow[] };
+    const scope = await getScope(tx, actor, new Date(), input.propertyId, true);
 
     const queries: Prisma.Sql[] = [];
     if (input.kind !== 'inspection' && scope.panels.work.enabled) {
