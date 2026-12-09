@@ -2173,11 +2173,11 @@ it('scopes calendar rows before display and applies Nairobi day boundaries and s
   const beginsBeforeMidnight = new Date('2026-12-08T20:30:00.000Z');
   await prisma.workOrder.update({
     where: { id: f.order.id },
-    data: { scheduledStart: beginsBeforeMidnight, scheduledEnd: new Date('2026-12-08T22:00:00.000Z') },
+    data: { revision: { increment: 1 }, scheduledStart: beginsBeforeMidnight, scheduledEnd: new Date('2026-12-08T22:00:00.000Z') },
   });
   await prisma.workOrder.update({
     where: { id: other.order.id },
-    data: { scheduledStart: beginsBeforeMidnight, scheduledEnd: new Date('2026-12-08T22:00:00.000Z') },
+    data: { revision: { increment: 1 }, scheduledStart: beginsBeforeMidnight, scheduledEnd: new Date('2026-12-08T22:00:00.000Z') },
   });
   const calendar = (actor: string, extra = {}) => getAs(path, actor).query({ ...query, ...extra });
   const scoped = await calendar(f.caretaker.id).expect(200);
@@ -2198,7 +2198,7 @@ it('scopes calendar rows before display and applies Nairobi day boundaries and s
   await calendar(f.staff.id, { until: '2027-01-20' }).expect(200);
   await prisma.workOrder.update({
     where: { id: f.order.id },
-    data: { scheduledEnd: new Date('2026-12-08T21:00:00.000Z') },
+    data: { revision: { increment: 1 }, scheduledEnd: new Date('2026-12-08T21:00:00.000Z') },
   });
   expect((await calendar(f.caretaker.id).expect(200)).body.items).toEqual([]);
 });
@@ -2209,13 +2209,13 @@ it('removes a cancelled inspection from the default calendar and hides it after 
   const range = { from: '2026-12-09', until: '2026-12-10', kind: 'inspection' };
   await prisma.inspection.update({
     where: { id: f.scheduled.id },
-    data: { startsAt: new Date('2026-12-09T01:00:00Z'), endsAt: new Date('2026-12-09T02:00:00Z') },
+    data: { revision: { increment: 1 }, startsAt: new Date('2026-12-09T01:00:00Z'), endsAt: new Date('2026-12-09T02:00:00Z') },
   });
   const read = (status?: string) => getAs(path, f.inspector.id).query({ ...range, ...(status ? { status } : {}) });
   expect((await read().expect(200)).body.items).toEqual([
     expect.objectContaining({ kind: 'inspection', id: f.scheduled.id, status: 'SCHEDULED' }),
   ]);
-  await f.execute({ action: 'CANCEL', expectedRevision: 0, reason: 'Synthetic calendar cancellation' }, f.staff.id).expect(200);
+  await f.execute({ action: 'CANCEL', expectedRevision: 1, reason: 'Synthetic calendar cancellation' }, f.staff.id).expect(200);
   expect((await read().expect(200)).body.items).toEqual([]);
   expect((await read('cancelled').expect(200)).body.items).toEqual([
     expect.objectContaining({ id: f.scheduled.id, status: 'CANCELLED' }),
