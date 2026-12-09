@@ -20,3 +20,21 @@ it('keeps the chosen reference and ignores results from a superseded query', asy
   fireEvent.change(screen.getByLabelText('Tenant'), { target: { value: 'new' } });
   expect(onChange).toHaveBeenCalledWith('new');
 });
+
+it('keeps the vendor property in form data after a search with no matches', async () => {
+  const search = vi.fn().mockResolvedValueOnce([{ id: 'property-1', label: 'PROP-01 · Example Court' }]).mockResolvedValueOnce([]);
+  const { container } = render(<form><EntitySelector label="Property" name="propertyId" required search={search} /></form>);
+  const input = screen.getByLabelText('Search property');
+  const picker = screen.getByLabelText('Property');
+  fireEvent.change(input, { target: { value: 'PROP-01' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await screen.findByRole('option', { name: 'PROP-01 · Example Court' });
+  fireEvent.change(picker, { target: { value: 'property-1' } });
+  fireEvent.change(input, { target: { value: 'unknown property' } });
+  expect(picker).toHaveValue('property-1');
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await screen.findByText('No matching records.');
+  expect(new FormData(container.querySelector('form')!).get('propertyId')).toBe('property-1');
+  fireEvent.change(picker, { target: { value: '' } });
+  expect(picker).toHaveValue('');
+});
