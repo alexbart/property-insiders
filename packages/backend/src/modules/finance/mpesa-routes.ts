@@ -345,6 +345,14 @@ mpesaRouter.get(
             newValues: true,
           },
         });
+        const userIds = [...new Set([payment.actorId, payment.confirmedBy, ...events.map(({ userId }) => userId)]
+          .filter((userId): userId is string => Boolean(userId)))];
+        const users = await tx.user.findMany({
+          where: { id: { in: userIds } },
+          select: { id: true, fullName: true, email: true },
+        });
+        const names = new Map(users.map(({ id, fullName, email }) => [id, fullName?.trim() || email]));
+        const displayName = (userId: string | null) => userId ? names.get(userId) ?? null : null;
         const [balance] = await tx.$queryRaw<Array<{ remaining: string }>>`
     SELECT (${unallocated})::text AS remaining FROM payments p WHERE p.id=${payment.id} AND p.active_recognition`;
         const remaining = BigInt(balance?.remaining ?? '0');
@@ -356,6 +364,8 @@ mpesaRouter.get(
           suggestedLeaseId: payment.suggestedLeaseId,
           capturedBy: payment.actorId,
           confirmedBy: payment.confirmedBy,
+          capturedByName: displayName(payment.actorId),
+          confirmedByName: displayName(payment.confirmedBy),
           replacesPaymentId: payment.replacesPaymentId,
           replacedBy: payment.replacedBy,
           allocated: moneyString(
@@ -376,7 +386,7 @@ mpesaRouter.get(
             const allowed =
               rejection.shape.reason.safeParse(reason).success ||
               correctionReason.safeParse(reason).success;
-            return { ...event, reason: allowed ? reason : null };
+            return { ...event, actorName: displayName(event.userId), reason: allowed ? reason : null };
           }),
         };
       },

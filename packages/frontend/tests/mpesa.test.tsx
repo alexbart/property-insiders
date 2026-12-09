@@ -73,6 +73,7 @@ it('hides confirmation from the maker and requires explicit verification for a r
     id: 'p',
     reference: 'PAY-2026-000001',
     capturedBy: 'maker',
+    capturedByName: 'Capture Operator',
     status: 'PENDING_CONFIRMATION',
     transactionAt: time,
     recordedAt: time,
@@ -82,7 +83,7 @@ it('hides confirmation from the maker and requires explicit verification for a r
     allocated: '0.00',
     unallocated: '0.00',
     unidentified: true,
-    events: [],
+    events: [{ action: 'PAYMENT_CAPTURED', userId: 'maker', actorName: 'Capture Operator', requestId: 'capture', createdAt: time, reason: null }],
   };
   mocks.get.mockImplementation((path: string) => Promise.resolve({
     data: path.endsWith('/allocations') ? { rows: [], page: 1, hasNext: false } : payment,
@@ -105,6 +106,9 @@ it('hides confirmation from the maker and requires explicit verification for a r
   expect(
     screen.queryByRole('button', { name: 'Confirm payment' }),
   ).not.toBeInTheDocument();
+  expect(screen.getByText('Capture Operator', { exact: true })).toBeVisible();
+  expect(screen.getByText(/payment captured.*Capture Operator/i)).toBeVisible();
+  expect(screen.queryByText('maker', { exact: true })).not.toBeInTheDocument();
   maker.unmount();
   mocks.userId = 'checker';
   mocks.post.mockResolvedValue({ data: { id: 'p', status: 'CONFIRMED' } });

@@ -9754,6 +9754,8 @@ components:
             notes: { type: string, nullable: true }
             capturedBy: { type: string }
             confirmedBy: { type: string, nullable: true }
+            capturedByName: { type: string, nullable: true }
+            confirmedByName: { type: string, nullable: true }
             suggestedTenantId: { type: string, nullable: true }
             suggestedLeaseId: { type: string, nullable: true }
             replacesPaymentId: { type: string, nullable: true }
@@ -9773,6 +9775,7 @@ components:
                 properties:
                   action: { type: string }
                   userId: { type: string, nullable: true }
+                  actorName: { type: string, nullable: true }
                   requestId: { type: string, format: uuid }
                   createdAt: { type: string, format: date-time }
                   reason: { type: string, nullable: true }

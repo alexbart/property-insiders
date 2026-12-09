@@ -71,6 +71,8 @@ type Detail = Row & {
   notes: string | null;
   capturedBy: string;
   confirmedBy: string | null;
+  capturedByName?: string | null;
+  confirmedByName?: string | null;
   suggestedTenantId: string | null;
   suggestedLeaseId: string | null;
   replacesPaymentId: string | null;
@@ -80,6 +82,7 @@ type Detail = Row & {
   events: Array<{
     action: string;
     userId: string | null;
+    actorName?: string | null;
     requestId: string;
     createdAt: string;
     reason: string | null;
@@ -651,8 +654,8 @@ export function MpesaPaymentDetailPage() {
                 readableTime(payment.transactionAt),
               ],
               ['Captured at (Nairobi)', readableTime(payment.recordedAt)],
-              ['Captured by', payment.capturedBy],
-              ['Confirmed by', payment.confirmedBy],
+              ['Captured by', payment.capturedByName ?? 'Unknown user'],
+              ['Confirmed by', payment.confirmedBy ? payment.confirmedByName ?? 'Unknown user' : null],
               ['Notes', payment.notes],
               [
                 'Confirmed at (Nairobi)',
@@ -784,7 +787,7 @@ export function MpesaPaymentDetailPage() {
                 key={event.requestId + event.action}
               >
                 {labels(event.action)} · {readableTime(event.createdAt)} ·{' '}
-                {event.userId ?? 'System'}{' '}
+                {event.actorName ?? (event.userId ? 'Unknown user' : 'System')}{' '}
                 {event.reason && `· ${labels(event.reason)}`}
               </li>
             ))}
