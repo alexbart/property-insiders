@@ -1,6 +1,6 @@
 # M008 Slice 2 — Local UAT administrator and role checks
 
-Use the existing seeded `property_insiders_uat` database. Preserve the portfolio during account setup. Create or confirm `admin@property-insiders.com` in a separate test Supabase project or a local Supabase instance with a fresh UAT-only password. Keep passwords and provider keys in approved local secret storage.
+Use the existing seeded `property_insiders_uat` database. Preserve the portfolio during account setup. Create or confirm `admin@property-insiders.com` in the `propertyinsiders-uat` Supabase project (`zewpacxxgskuwcmrhmfh`), another dedicated test project, or a local Supabase instance with a fresh UAT-only password. Keep passwords and provider keys in approved local secret storage.
 
 Load these settings in an untracked local environment before running the provisioning command.
 
@@ -11,7 +11,7 @@ Load these settings in an untracked local environment before running the provisi
 | `UAT_SUPABASE_URL` | Isolated test Auth project origin or local Supabase origin |
 | `UAT_SUPABASE_SERVICE_ROLE_KEY` | Server-only service credential for the isolated project |
 
-Run `pnpm --filter @property-insiders/backend auth:provision:uat <verified-auth-uuid> admin@property-insiders.com ADMIN`. The command checks the database identity and dataset marker, rejects the production Auth project and invokes the existing confirmed-identity provisioner.
+Run `pnpm --filter @property-insiders/backend auth:provision:uat <verified-auth-uuid> admin@property-insiders.com ADMIN`. The command checks the database identity and dataset marker, validates the Auth URL and invokes the existing confirmed-identity provisioner. It writes the application profile to the seeded local database.
 
 For the backend runtime, set `DATABASE_URL` to the same UAT database and `SUPABASE_URL` and `SUPABASE_ANON_KEY` to the isolated test provider. Set the frontend Auth URL and publishable key for that same provider. Use the existing local API and frontend endpoints. Do not send test credentials to production or modify production configuration.
 
