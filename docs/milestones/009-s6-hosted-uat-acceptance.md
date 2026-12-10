@@ -19,6 +19,17 @@
 
 Each test account downloaded its assigned version, recorded the read acknowledgement, and continued to its dashboard. The hosted [Acknowledgement register](https://property-insiders-c4ld.vercel.app/agreement-administration) showed **Acknowledged** for both versions. Each `AGREEMENT_ACKNOWLEDGED` event matched the account, assignment, version, and PDF hash.
 
+## PR #90 hosted register retest · 10 December 2026
+
+**Result: Pass on c4ld hosted UAT.** GitHub CI and deployment checks passed for the exact c4ld preview and for merge commit `8127f09aa97973220c7e407213629eefc40ffb39`. After the merge, the live administrator register displayed Agreement, Relationship, Effective date, Acknowledged at, and Status columns. [PR #90](https://github.com/alexbart/property-insiders/pull/90) · [c4ld preview](https://property-insiders-c4ld-git-2c4e29-alexbart695gmailcoms-projects.vercel.app) · [Merged deployment](https://vercel.com/alexbart695gmailcoms-projects/property-insiders-c4ld/F33AUyZ42pcqkTNB3T1yorQQm8Pc) · [Hosted register](https://property-insiders-c4ld.vercel.app/agreement-administration)
+
+| Agreement version | Effective date | Acknowledged at (Nairobi, UTC+3) | Stored timestamp (UTC) | Register status |
+| --- | --- | --- | --- | --- |
+| `UAT-20261210-TENANT-01` | 10 Dec 2026 | 10 Dec 2026, 11:53:49 | `2026-12-10T08:53:49.954Z` | Acknowledged |
+| `UAT-20261210-LANDLORD-01` | 10 Dec 2026 | 10 Dec 2026, 11:59:54 | `2026-12-10T08:59:54.726Z` | Acknowledged |
+
+Both displayed timestamps matched the stored UTC instants at second precision in Nairobi time. Both effective dates matched the stored date `2026-12-10`.
+
 Acceptance covers hosted UAT read acknowledgement for the synthetic fixtures and the two approved template versions. Contract execution, electronic signatures, and automation based on agreement terms remain separate scope decisions. Any migration of legacy officer role assignments still requires review and explicit approval of the mapping under the Slice 1 procedure.
 
 M006 restrictions remain in place, and the PR #38 retry remains separately gated.
