@@ -205,6 +205,29 @@ paths:
         '201': { description: Draft created }
         '403': { description: Administrator access required }
         '409': { description: Invalid listing source or photo selection }
+  /admin/listings/{id}/photos:
+    patch:
+      summary: Update explicitly approved listing photos in cover-first order
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [photoIds, expectedPhotoIds]
+              additionalProperties: false
+              properties:
+                photoIds: { type: array, items: { type: string }, maxItems: 8, uniqueItems: true }
+                expectedPhotoIds: { type: array, items: { type: string }, maxItems: 8, uniqueItems: true }
+      responses:
+        '200': { description: Listing with updated photo order }
+        '403': { description: Administrator access required }
+        '404': { description: Listing unavailable }
+        '409': { description: Selection invalid or stale, or listing withdrawn }
   /admin/listings/{id}/{action}:
     post:
       summary: Publish or withdraw a listing

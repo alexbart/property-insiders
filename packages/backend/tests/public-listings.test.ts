@@ -249,9 +249,47 @@ it('only delivers selected photos and strips metadata from the public image', as
     if (previous === undefined) delete process.env['CLOUDINARY_URL'];
     else process.env['CLOUDINARY_URL'] = previous;
   }
+  const manager = await actor('PROPERTY_MANAGER');
+  const replacement = await prisma.propertyMedia.create({
+    data: {
+      propertyId: land.id,
+      storageKey: 'cloudinary:property-insiders/' + land.id + '/' + randomUUID(),
+      fileName: 'replacement.jpg',
+      contentType: 'image/jpeg',
+      sizeBytes: 300,
+    },
+  });
+  const offProperty = await prisma.property.create({
+    data: { reference: randomUUID(), name: 'A different parcel' },
+  });
+  const unrelated = await prisma.propertyMedia.create({
+    data: {
+      propertyId: offProperty.id,
+      storageKey: 'cloudinary:unrelated',
+      fileName: 'unrelated.jpg',
+      contentType: 'image/jpeg',
+      sizeBytes: 300,
+    },
+  });
+  const edit = (ids: string[], expected: string[], user = admin) =>
+    app.patch(adminPath + '/' + saved.id + '/photos')
+      .set('x-test-user', user).send({ photoIds: ids, expectedPhotoIds: expected });
+  await edit([replacement.id], [photo.id], manager).expect(403);
+  await edit([unrelated.id], [photo.id]).expect(409);
+  await edit([replacement.id, photo.id], [photo.id]).expect(200);
+  expect((await app.get(catalogue + '/' + saved.id).expect(200)).body.photoIds)
+    .toEqual([replacement.id, photo.id]);
+  await edit([], [photo.id]).expect(409);
+  await edit([replacement.id], [replacement.id, photo.id]).expect(200);
+  await app.get(url).expect(404);
+  expect(await prisma.propertyMedia.findUnique({ where: { id: photo.id } })).not.toBeNull();
+  expect(await prisma.auditLog.count({
+    where: { entityId: saved.id, action: 'PUBLIC_LISTING_PHOTOS_UPDATED' },
+  })).toBe(2);
   await app
     .post(adminPath + '/' + saved.id + '/withdraw')
     .set('x-test-user', admin)
     .expect(200);
+  await edit([], [replacement.id]).expect(409);
   await app.get(url).expect(404);
 });

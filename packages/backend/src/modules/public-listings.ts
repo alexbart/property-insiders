@@ -20,17 +20,20 @@ const money = z
   .string()
   .regex(/^\d{1,10}(\.\d{1,2})?$/)
   .refine((value) => Number(value) > 0);
+const photoIds = z.array(z.string().cuid()).max(8)
+  .refine((ids) => new Set(ids).size === ids.length);
+const photoUpdate = z.object({
+  photoIds,
+  expectedPhotoIds: photoIds,
+}).strict();
+
 const fields = z.object({
   propertyId: z.string().cuid(),
   title: z.string().trim().min(3).max(120),
   description: z.string().trim().min(10).max(3000),
   area: z.string().trim().min(2).max(100),
   price: money,
-  photoIds: z
-    .array(z.string().cuid())
-    .max(8)
-    .default([])
-    .refine((ids) => new Set(ids).size === ids.length),
+  photoIds: photoIds.default([]),
 });
 const draft = z.discriminatedUnion('kind', [
   fields
@@ -253,6 +256,44 @@ adminListings.post(
       return listing;
     });
     res.status(201).json(row);
+  }),
+);
+adminListings.patch(
+  '/:id/photos',
+  asyncHandler(async (req, res) => {
+    const id = z.string().uuid().parse(req.params['id']);
+    const input = photoUpdate.parse(req.body);
+    const row = await prisma.$transaction(async (tx) => {
+      await checkAdmin(tx, req.user!, true);
+      await tx.$queryRaw`SELECT id FROM public_listings WHERE id = ${id} FOR UPDATE`;
+      const prior = await tx.publicListing.findUnique({ where: { id } });
+      if (!prior) throw new NotFoundError('Listing');
+      if (prior.status === 'WITHDRAWN')
+        throw new ConflictError('Withdrawn listings cannot be edited.');
+      const matches = (ids: string[]) =>
+        prior.photoIds.length === ids.length && prior.photoIds.every((photo, index) => photo === ids[index]);
+      if (matches(input.photoIds)) return prior;
+      if (!matches(input.expectedPhotoIds))
+        throw new ConflictError('Photos changed since this review opened. Reopen the listing and try again.');
+      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${'property-photo:' + prior.propertyId}, 0))`;
+      await validateSource(tx, { ...prior, photoIds: input.photoIds }, false);
+      const listing = await tx.publicListing.update({
+        where: { id },
+        data: { photoIds: input.photoIds },
+      });
+      await auditService.logInTransaction(tx, {
+        requestId: req.id,
+        userId: req.user!.id,
+        actorType: ActorType.USER,
+        entity: 'PublicListing',
+        entityId: id,
+        action: 'PUBLIC_LISTING_PHOTOS_UPDATED',
+        oldValues: { photoIds: prior.photoIds },
+        newValues: { photoIds: listing.photoIds },
+      });
+      return listing;
+    }, { timeout: 15_000 });
+    res.json(row);
   }),
 );
 adminListings.post(

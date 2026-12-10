@@ -6,6 +6,7 @@ import {
   TableRow,
   TableCell,
 } from '@/components/ui/Table';
+import { ListingPhotoEditor } from './ListingPhotoEditor';
 import { PublicEnquiry } from './ListingEnquiries';
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -30,7 +31,7 @@ type Listing = {
   photoIds: string[];
 };
 type ListingPage<T> = { listings: T[]; hasMore: boolean };
-type StaffListing = Listing & { status: 'DRAFT' | 'PUBLISHED' | 'WITHDRAWN' };
+type StaffListing = Listing & { propertyId: string; status: 'DRAFT' | 'PUBLISHED' | 'WITHDRAWN' };
 const control =
   'rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900';
 const action =
@@ -317,6 +318,7 @@ export function AdminListings() {
   const [page, setPage] = useState(1);
   const [refresh, setRefresh] = useState(0);
   const [results, setResults] = useState<ListingPage<StaffListing>>();
+  const [editing, setEditing] = useState<StaffListing>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
@@ -577,6 +579,16 @@ export function AdminListings() {
           Save draft
         </button>
       </form>
+      {editing && <ListingPhotoEditor
+        key={editing.id}
+        listing={editing}
+        onClose={() => setEditing(undefined)}
+        onSave={() => {
+          setEditing(undefined);
+          setFeedback('Listing photos updated.');
+          setRefresh((value) => value + 1);
+        }}
+      />}
       {error && <p role="alert">{error}</p>}
       {feedback && <p role="status">{feedback}</p>}
       <h2 id="listing-register-heading" className="text-lg font-semibold">
@@ -650,6 +662,11 @@ export function AdminListings() {
                 </TableCell>
                 <TableCell className="py-3">
                   <div className="flex flex-wrap items-center gap-2">
+                    {listing.status !== 'WITHDRAWN' && (
+                      <button className={control} disabled={busy} onClick={() => setEditing(listing)}>
+                        Review / Edit
+                      </button>
+                    )}
                     {listing.status === 'DRAFT' && (
                       <button
                         className={action}
