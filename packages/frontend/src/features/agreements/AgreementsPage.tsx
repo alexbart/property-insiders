@@ -2,11 +2,13 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { apiClient } from '@/lib/api';
 import { useAuth } from '@/features/auth/AuthContext';
+import { Badge } from '@/components/ui/Badge';
 
 type Agreement = {
   id: string; title: string; version: string; kind: 'TENANT' | 'LANDLORD';
   sha256: string; relationship: string; acknowledgedAt: string | null;
 };
+type RegisterAssignment = Agreement & { effectiveOn: string };
 type Version = {
   id: string; title: string; version: string; kind: 'TENANT' | 'LANDLORD';
   sha256: string; publishedAt: string | null; withdrawnAt: string | null;
@@ -16,6 +18,13 @@ const field = 'rounded border border-gray-400 bg-white px-3 py-2';
 const button = 'rounded border px-3 py-2 font-medium text-primary-700 disabled:opacity-50';
 const panel = 'space-y-3 rounded-lg border p-4';
 const reportError = 'The agreement request could not be completed. Reload and try again.';
+const dateOnly = new Intl.DateTimeFormat('en-KE', {
+  day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+});
+const nairobiTimestamp = new Intl.DateTimeFormat('en-KE', {
+  day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+  second: '2-digit', hourCycle: 'h23', timeZone: 'Africa/Nairobi',
+});
 
 async function download(path: string) {
   const { data } = await apiClient.get<Blob>(path, { responseType: 'blob' });
@@ -100,7 +109,7 @@ export function AgreementsPage(): JSX.Element {
 
 export function AgreementAdministrationPage(): JSX.Element {
   const [versions, setVersions] = useState<Page<Version>>();
-  const [assignments, setAssignments] = useState<Page<Agreement>>();
+  const [assignments, setAssignments] = useState<Page<RegisterAssignment>>();
   const [type, setType] = useState<'TENANT' | 'LANDLORD'>('TENANT');
   const [available, setAvailable] = useState<boolean>();
   const [error, setError] = useState('');
@@ -109,7 +118,7 @@ export function AgreementAdministrationPage(): JSX.Element {
     const status = await apiClient.get<{ enabled: boolean }>('/agreements/status');
     setAvailable(status.data.enabled);
     if (!status.data.enabled) return;
-    const [v, a] = await Promise.all([apiClient.get<Page<Version>>('/agreements/admin/versions'), apiClient.get<Page<Agreement>>('/agreements/admin/assignments')]);
+    const [v, a] = await Promise.all([apiClient.get<Page<Version>>('/agreements/admin/versions'), apiClient.get<Page<RegisterAssignment>>('/agreements/admin/assignments')]);
     setVersions(v.data);
     setAssignments(a.data);
   }
@@ -175,10 +184,57 @@ export function AgreementAdministrationPage(): JSX.Element {
         <label className="block">Effective date (Nairobi) <input className={field} type="date" name="effectiveOn" required /></label>
         <button className={button} disabled={busy}>Assign version</button>
       </form>
-      <section className={panel}><h2 className="font-semibold">Acknowledgement register</h2>
-        {assignments?.items.map((item) => <p key={item.id}>{item.relationship} · {item.title} · Version {item.version} · {item.acknowledgedAt ? 'Acknowledged' : 'Awaiting acknowledgement'}</p>)}
+      <section className={panel} aria-labelledby="agreement-register-heading">
+        <h2 id="agreement-register-heading" className="font-semibold">Acknowledgement register</h2>
+        <p className="text-sm text-gray-600">Dates and times shown in Nairobi time.</p>
+        {assignments?.items.length === 0 && <p className="text-sm text-gray-600">No agreement assignments yet.</p>}
+        {!!assignments?.items.length && (
+          <div className="overflow-x-auto rounded-lg border focus-ring" role="region" aria-label="Agreement assignments" tabIndex={0}>
+            <table className="w-full min-w-[48rem] text-left text-sm">
+              <caption className="sr-only">Agreement assignments and acknowledgement status</caption>
+              <thead className="border-b bg-gray-50 text-gray-700">
+                <tr>
+                  <th scope="col" className="px-4 py-3 font-semibold">Agreement</th>
+                  <th scope="col" className="px-4 py-3 font-semibold">Relationship</th>
+                  <th scope="col" className="px-4 py-3 font-semibold">Effective date</th>
+                  <th scope="col" className="px-4 py-3 font-semibold">Acknowledged at</th>
+                  <th scope="col" className="px-4 py-3 font-semibold">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {assignments.items.map((item) => (
+                  <tr key={item.id} className="align-top">
+                    <th scope="row" className="px-4 py-3 font-medium">
+                      {item.title}
+                      <span className="mt-1 block break-words text-xs font-normal text-gray-600">{item.version}</span>
+                    </th>
+                    <td className="px-4 py-3">
+                      <span className="block text-xs text-gray-600">{item.kind === 'TENANT' ? 'Tenant' : 'Landlord'}</span>
+                      <span className="break-words">{item.relationship}</span>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      {item.effectiveOn
+                        ? <time dateTime={item.effectiveOn}>{dateOnly.format(new Date(item.effectiveOn))}</time>
+                        : <span aria-label="Effective date unavailable">—</span>}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      {item.acknowledgedAt
+                        ? <time dateTime={item.acknowledgedAt}>{nairobiTimestamp.format(new Date(item.acknowledgedAt))}</time>
+                        : <span aria-label="Acknowledgement pending">—</span>}
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge size="sm" variant={item.acknowledgedAt ? 'success' : 'warning'} className="whitespace-nowrap">
+                        {item.acknowledgedAt ? 'Acknowledged' : 'Awaiting acknowledgement'}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
         {assignments?.next && <button type="button" className={button} onClick={() => {
-          void apiClient.get<Page<Agreement>>('/agreements/admin/assignments', { params: { after: assignments.next } })
+          void apiClient.get<Page<RegisterAssignment>>('/agreements/admin/assignments', { params: { after: assignments.next } })
             .then(({ data }) => setAssignments({ ...data, items: [...assignments.items, ...data.items] })).catch(() => setError(reportError));
         }}>More assignments</button>}
       </section>
