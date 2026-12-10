@@ -38,3 +38,22 @@ it('keeps the vendor property in form data after a search with no matches', asyn
   fireEvent.change(picker, { target: { value: '' } });
   expect(picker).toHaveValue('');
 });
+
+it('preloads enabled options and restores them after clearing a search', async () => {
+  const search = vi.fn()
+    .mockResolvedValueOnce([{ id: 'unit-1', label: 'A101' }])
+    .mockResolvedValueOnce([]);
+  const { rerender } = render(<EntitySelector label="Available unit" disabled preload search={search} />);
+  expect(search).not.toHaveBeenCalled();
+  rerender(<EntitySelector label="Available unit" preload search={search} />);
+  await screen.findByRole('option', { name: 'A101' });
+  expect(search).toHaveBeenCalledWith('');
+  fireEvent.change(screen.getByLabelText('Available unit'), { target: { value: 'unit-1' } });
+  const searchInput = screen.getByLabelText('Search available unit');
+  fireEvent.change(searchInput, { target: { value: 'unknown' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await screen.findByText('No matching records.');
+  expect(screen.getByLabelText('Available unit')).toHaveValue('unit-1');
+  fireEvent.change(searchInput, { target: { value: '' } });
+  expect(screen.getByRole('option', { name: 'A101' })).toBeInTheDocument();
+});

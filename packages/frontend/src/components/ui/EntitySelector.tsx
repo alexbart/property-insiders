@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from './Button';
 
 export type EntityOption = { id: string; label: string };
@@ -14,6 +14,7 @@ type Props = {
   selected?: EntityOption | undefined;
   onChange?: (id: string) => void;
   search?: (query: string) => Promise<EntityOption[]>;
+  preload?: boolean;
   searchLabel?: string;
   searchAction?: string;
   onQueryChange?: (query: string) => void;
@@ -22,20 +23,36 @@ type Props = {
 export function EntitySelector({
   label, controlClass, name, value, required, disabled, placeholder = 'Select ' + label.toLowerCase(),
   options, selected, onChange, search, searchLabel = 'Search ' + label.toLowerCase(),
-  searchAction = 'Search', onQueryChange,
+  searchAction = 'Search', onQueryChange, preload = false,
 }: Props): JSX.Element {
   const id = useId();
   const [query, setQuery] = useState('');
+  const [initial, setInitial] = useState<EntityOption[]>([]);
+  const [initialStatus, setInitialStatus] = useState<'loading' | 'done' | 'error'>();
   const [results, setResults] = useState<EntityOption[]>([]);
   const [selection, setSelection] = useState<EntityOption>();
   const [status, setStatus] = useState<'loading' | 'done' | 'error'>();
   const latest = useRef(0);
-  const source = search ? results : options ?? [];
+  const source = search ? (query.trim() ? results : initial) : options ?? [];
   const selectedId = value ?? selection?.id ?? '';
   const active = [selected, selection].find((item) => item?.id === selectedId);
   const filtered = search || onQueryChange ? source : source.filter(({ label: text }) =>
     query.trim().toLowerCase().split(/\s+/).every((term) => text.toLowerCase().includes(term)));
   const visible = active && !filtered.some((item) => item.id === active.id) ? [active, ...filtered] : filtered;
+
+  useEffect(() => {
+    if (!preload || disabled || !search) return;
+    let current = true;
+    setInitialStatus('loading');
+    void search('').then((matches) => {
+      if (!current) return;
+      setInitial(matches);
+      setInitialStatus('done');
+    }).catch(() => {
+      if (current) setInitialStatus('error');
+    });
+    return () => { current = false; };
+  }, [preload, disabled, search]);
 
   async function find() {
     if (!search || !query.trim()) return;
@@ -74,6 +91,9 @@ export function EntitySelector({
       {search && <Button type="button" variant="outline" disabled={disabled || !query.trim() || status === 'loading'}
         onClick={() => void find()}>{searchAction}</Button>}
     </div>
+    {preload && !query.trim() && initialStatus === 'loading' && <span role="status">Loading options…</span>}
+    {preload && !query.trim() && initialStatus === 'error' && <span role="alert">Could not load options. Search to try again.</span>}
+    {preload && !query.trim() && initialStatus === 'done' && !initial.length && <span role="status">No records available.</span>}
     {status === 'loading' && <span role="status">Searching…</span>}
     {status === 'error' && <span role="alert">Search failed. Try again.</span>}
     {status === 'done' && !results.length && <span role="status">No matching records.</span>}

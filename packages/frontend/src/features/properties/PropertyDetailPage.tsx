@@ -1,7 +1,7 @@
 import { PortfolioPanel } from '@/features/portfolio/PortfolioPanel';
 import { LeaseDirectory } from '@/features/leases/LeasesPage';
 import { useState, useEffect, useCallback } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -16,6 +16,7 @@ import { getProperty, updatePropertyStatus, listOwnershipShares, endOwnershipSha
 export function PropertyDetailPage(): JSX.Element {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { state } = useLocation() as { state: { photoFailures?: string[] } | null };
   const { hasPermission, hasRole } = useAuth();
   const [property, setProperty] = useState<Property | null>(null);
   const [ownershipShares, setOwnershipShares] = useState<OwnershipShare[]>([]);
@@ -182,6 +183,14 @@ export function PropertyDetailPage(): JSX.Element {
 
   return (
     <div className="space-y-6">
+      {!!state?.photoFailures?.length && (
+        <Alert variant="warning">
+          <p>Property created. Retry these photos in the gallery below.</p>
+          <ul className="list-disc pl-5">
+            {state.photoFailures.map((failure, index) => <li key={index}>{failure}</li>)}
+          </ul>
+        </Alert>
+      )}
       <div className="flex items-center gap-4">
         <Button variant="ghost" onClick={() => window.history.back()}>
           <ArrowLeft className="mr-2 h-4 w-4" />

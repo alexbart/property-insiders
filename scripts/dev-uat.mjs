@@ -104,12 +104,13 @@ async function main() {
   const frontendOrigin = 'http://' + browserHost + ':' + webPort;
   const env = { ...process.env };
   for (const name of Object.keys(env)) {
-    if (/^(?:DATABASE_URL|SUPABASE_|VITE_|UAT_|CORS_ORIGIN|PORT|API_PREFIX)/i.test(name)) delete env[name];
+    if (/^(?:DATABASE_URL|SUPABASE_|VITE_|UAT_|CORS_ORIGIN|PORT|API_PREFIX|CLOUDINARY_URL)/i.test(name)) delete env[name];
   }
   launch('Backend', backend, ['--import', 'tsx', 'src/server.ts'], {
     ...env, NODE_ENV: 'development', UAT_MODE: 'true', UAT_PASSWORD_AUTH: 'true',
     DATABASE_URL: db.href, CORS_ORIGIN: frontendOrigin, API_PREFIX: '/v1/api',
     PORT: apiPort, LOG_LEVEL: api.LOG_LEVEL || 'info',
+    CLOUDINARY_URL: api.CLOUDINARY_URL || '',
     DOTENV_CONFIG_PATH: process.platform === 'win32' ? 'NUL' : '/dev/null',
     FORMER_OWNER_DISCLOSURE_RELEASE_ENABLED: 'false', LANDLORD_FINANCIAL_REPORTING_ENABLED: 'false',
     PENALTY_POSTING_ENABLED: 'false', RENT_BILLING_SCHEDULER_ENABLED: 'false',

@@ -7,7 +7,7 @@ import {
   TableCell,
 } from '@/components/ui/Table';
 import { PublicEnquiry } from './ListingEnquiries';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { env } from '@/lib/api/env';
@@ -358,6 +358,35 @@ export function AdminListings() {
     };
   }, [propertyId]);
 
+  const searchListingProperties = useCallback(async (search: string) => {
+    const result = await listProperties({
+      search,
+      limit: 30,
+      ...(kind === 'LAND' ? { type: 'LAND_PARCEL' as const } : {}),
+    });
+    return result.properties
+      .filter(
+        (property) =>
+          (property.type === 'LAND_PARCEL') === (kind === 'LAND'),
+      )
+      .map(({ id, name, reference }) => ({
+        id,
+        label: reference + ' · ' + name,
+      }));
+  }, [kind]);
+
+  const searchAvailableUnits = useCallback(async (search: string) => {
+    const result = await unitsApi.listByProperty(propertyId, {
+      search,
+      limit: 30,
+      status: 'AVAILABLE',
+    });
+    return result.units.map(({ id, reference }) => ({
+      id,
+      label: reference,
+    }));
+  }, [propertyId]);
+
   function selectProperty(id: string) {
     setPropertyId(id);
     setUnitId('');
@@ -444,22 +473,8 @@ export function AdminListings() {
           required
           value={propertyId}
           onChange={selectProperty}
-          search={async (search) => {
-            const result = await listProperties({
-              search,
-              limit: 30,
-              ...(kind === 'LAND' ? { type: 'LAND_PARCEL' as const } : {}),
-            });
-            return result.properties
-              .filter(
-                (property) =>
-                  (property.type === 'LAND_PARCEL') === (kind === 'LAND'),
-              )
-              .map(({ id, name, reference }) => ({
-                id,
-                label: reference + ' · ' + name,
-              }));
-          }}
+          preload
+          search={searchListingProperties}
         />
         {kind === 'RENTAL' && (
           <EntitySelector
@@ -470,17 +485,8 @@ export function AdminListings() {
             required
             value={unitId}
             onChange={setUnitId}
-            search={async (search) => {
-              const result = await unitsApi.listByProperty(propertyId, {
-                search,
-                limit: 30,
-                status: 'AVAILABLE',
-              });
-              return result.units.map(({ id, reference }) => ({
-                id,
-                label: reference,
-              }));
-            }}
+            preload
+            search={searchAvailableUnits}
           />
         )}
         <label className="grid gap-1">

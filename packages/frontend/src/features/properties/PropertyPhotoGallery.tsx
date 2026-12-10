@@ -8,8 +8,26 @@ import { ConfirmModal } from '@/components/ui/Modal';
 import { Card } from '@/components/ui/Card';
 import type { Property, PropertyMedia } from './types';
 
-const supportedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+export const supportedTypes = ['image/jpeg', 'image/png', 'image/webp'];
 const photoLimit = 3 * 1024 * 1024;
+
+export function isSupportedPropertyPhoto(file: File) {
+  return supportedTypes.includes(file.type) && file.size > 0 && file.size <= photoLimit;
+}
+
+export async function uploadPropertyPhoto(propertyId: string, file: File) {
+  const { data } = await apiClient.post<PropertyMedia>('/properties/' + propertyId + '/photos', file, {
+    params: { name: file.name },
+    headers: { 'Content-Type': file.type },
+  });
+  return data;
+}
+
+export function propertyPhotoUploadError(cause: unknown) {
+  return isAxiosError<{ error?: { message?: string } }>(cause)
+    ? cause.response?.data?.error?.message ?? 'Photo upload failed. Try again.'
+    : 'Photo upload failed. Try again.';
+}
 
 function Photo({ photo, endpoint, onRemove }: { photo: PropertyMedia; endpoint: string; onRemove?: () => void }) {
   const [url, setUrl] = useState('');
@@ -99,23 +117,19 @@ export function PropertyPhotoGallery({ property, canUpload }: { property: Proper
     const form = event.currentTarget;
     setError('');
     setNotice('');
-    if (!supportedTypes.includes(file.type) || file.size > photoLimit) {
+    if (!isSupportedPropertyPhoto(file)) {
       setError('Choose a JPEG, PNG, or WebP photo up to 3 MB.');
       return;
     }
     setBusy(true);
     try {
-      const { data } = await apiClient.post<PropertyMedia>(endpoint, file, {
-        params: { name: file.name },
-        headers: { 'Content-Type': file.type },
-      });
+      const data = await uploadPropertyPhoto(property.id, file);
       setAdded((current) => [...current, data]);
       setFile(undefined);
       form.reset();
       setNotice('Photo uploaded.');
     } catch (cause) {
-      const message = isAxiosError<{error?: {message?: string}}>(cause) ? cause.response?.data?.error?.message : undefined;
-      setError(message ?? 'Photo upload failed. Try again.');
+      setError(propertyPhotoUploadError(cause));
     } finally {
       setBusy(false);
     }
