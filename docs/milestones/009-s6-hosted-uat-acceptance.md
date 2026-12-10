@@ -8,6 +8,17 @@
 - **Landlord:** The linked test account saw the agreement prompt for synthetic property `PROP-2026-0003`, downloaded the assigned PDF, recorded the acknowledgement, and continued to the landlord portfolio dashboard.
 - Both downloads matched their synthetic source PDFs by SHA-256. Hosted database verification found exactly one `AGREEMENT_ACKNOWLEDGED` audit event per test account. Each actor and PDF hash matched the acknowledgement for version `UAT-20261209-S6-01`.
 
-Acceptance covers the hosted UAT read-acknowledgement workflows for synthetic PDFs. Contract execution, electronic signatures, and automation based on agreement terms remain separate scope decisions. Any migration of legacy officer role assignments still requires review and explicit approval of the mapping under the Slice 1 procedure.
+## Approved template versions · 10 December 2026
+
+**Result: Pass on hosted UAT.** Both approved PDFs were uploaded, published, and assigned to the designated test accounts. Microsoft Defender reported no threats for either exact PDF, and the stored document hashes matched the approved SHA-256 values.
+
+| Agreement version | Test relationship | Effective date (Nairobi) | Acknowledged at (Nairobi) | Matching audit events |
+| --- | --- | --- | --- | --- |
+| `UAT-20261210-TENANT-01` | Tenant lease `LSE-2026-0002` | 10 Dec 2026 | 10 Dec 2026, 11:53:49 | 1 |
+| `UAT-20261210-LANDLORD-01` | Verified ownership for `PROP-2026-0003` | 10 Dec 2026 | 10 Dec 2026, 11:59:54 | 1 |
+
+Each test account downloaded its assigned version, recorded the read acknowledgement, and continued to its dashboard. The hosted [Acknowledgement register](https://property-insiders-c4ld.vercel.app/agreement-administration) showed **Acknowledged** for both versions. Each `AGREEMENT_ACKNOWLEDGED` event matched the account, assignment, version, and PDF hash.
+
+Acceptance covers hosted UAT read acknowledgement for the synthetic fixtures and the two approved template versions. Contract execution, electronic signatures, and automation based on agreement terms remain separate scope decisions. Any migration of legacy officer role assignments still requires review and explicit approval of the mapping under the Slice 1 procedure.
 
 M006 restrictions remain in place, and the PR #38 retry remains separately gated.
