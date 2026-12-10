@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
 import request from 'supertest';
@@ -5,6 +6,7 @@ import { expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 import { prisma } from '../src/lib/prisma';
 import { UnauthorizedError } from '../src/middleware/error-handler';
+import { authorizationService } from '../src/security/authorization-service';
 import { auditService } from '../src/modules/audit/audit.service';
 
 vi.mock('@middleware/authenticate', () => ({
@@ -45,7 +47,7 @@ async function property() {
   });
 }
 
-it('receives anonymous callbacks and emails, scopes staff, and audits successful changes', async () => {
+it('receives enquiries and completes scoped assignments despite a slow assignee lookup', async () => {
   const admin = await user('ADMIN');
   const manager = await user('PROPERTY_MANAGER');
   const outsider = await user('PROPERTY_MANAGER');
@@ -142,11 +144,22 @@ it('receives anonymous callbacks and emails, scopes staff, and audits successful
   expect(options.body.assignments.map((row: { id: string }) => row.id)).toEqual(
     [assignment.id],
   );
-  await change(callbackId, admin.id, {
-    action: 'ASSIGN',
-    revision: 0,
-    assignmentId: assignment.id,
-  }).expect(200);
+  const resolvePermissions = authorizationService.getUserPermissionsInTransaction.bind(authorizationService);
+  const slowAssignee = vi.spyOn(authorizationService, 'getUserPermissionsInTransaction')
+    .mockImplementation(async (tx, userId) => {
+      if (userId === manager.id) await delay(5100);
+      return resolvePermissions(tx, userId);
+    });
+  try {
+    const assigned = await change(callbackId, admin.id, {
+      action: 'ASSIGN',
+      revision: 0,
+      assignmentId: assignment.id,
+    }).expect(200);
+    expect(assigned.body).toMatchObject({ assignmentId: assignment.id, revision: 1, status: 'ASSIGNED' });
+  } finally {
+    slowAssignee.mockRestore();
+  }
   await get('/' + callbackId, outsider.id).expect(404);
   await get('/' + emailId, manager.id).expect(404);
   expect(
@@ -225,4 +238,4 @@ it('receives anonymous callbacks and emails, scopes staff, and audits successful
   ]);
   expect(JSON.stringify(audit)).not.toContain('Internal note');
   expect(JSON.stringify(audit)).not.toContain('700000111');
-});
+}, 20000);
