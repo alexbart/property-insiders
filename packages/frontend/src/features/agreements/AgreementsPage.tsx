@@ -3,6 +3,7 @@ import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { apiClient } from '@/lib/api';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Badge } from '@/components/ui/Badge';
+import { AgreementSigning } from './AgreementSigning';
 
 type Agreement = {
   id: string; title: string; version: string; kind: 'TENANT' | 'LANDLORD';
@@ -14,6 +15,7 @@ type Version = {
   sha256: string; publishedAt: string | null; withdrawnAt: string | null;
 };
 type Page<T> = { items: T[]; next: string | null };
+type AgreementStatus = { enabled: boolean; signingEnabled?: boolean };
 const field = 'rounded border border-gray-400 bg-white px-3 py-2';
 const button = 'rounded border px-3 py-2 font-medium text-primary-700 disabled:opacity-50';
 const panel = 'space-y-3 rounded-lg border p-4';
@@ -62,12 +64,14 @@ export function AgreementGate(): JSX.Element {
 
 export function AgreementsPage(): JSX.Element {
   const [page, setPage] = useState<Page<Agreement>>();
+  const [canUseSigning, setCanUseSigning] = useState(false);
   const [opened, setOpened] = useState<string[]>([]);
   const [checked, setChecked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function load(after?: string) {
-    const status = await apiClient.get<{ enabled: boolean }>('/agreements/status');
+    const status = await apiClient.get<AgreementStatus>('/agreements/status');
+    setCanUseSigning(Boolean(status.data.signingEnabled));
     if (!status.data.enabled) { setPage({ items: [], next: null }); return; }
     const { data } = await apiClient.get<Page<Agreement>>('/agreements', { params: after ? { after } : {} });
     setPage((current) => after && current ? { ...data, items: [...current.items, ...data.items] } : data);
@@ -103,6 +107,7 @@ export function AgreementsPage(): JSX.Element {
     </section>)}
     {page?.next && <button type="button" className={button} disabled={busy} onClick={() => void act(() => load(page.next!))}>More agreements</button>}
     {page && !page.next && !page.items.some((item) => !item.acknowledgedAt) && <Link className={button} to="/dashboard">Continue to dashboard</Link>}
+    {canUseSigning && <AgreementSigning />}
     <Link className="underline" to="/help">Get help</Link>
   </main>;
 }
@@ -112,10 +117,12 @@ export function AgreementAdministrationPage(): JSX.Element {
   const [assignments, setAssignments] = useState<Page<RegisterAssignment>>();
   const [type, setType] = useState<'TENANT' | 'LANDLORD'>('TENANT');
   const [available, setAvailable] = useState<boolean>();
+  const [canUseSigning, setCanUseSigning] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   async function load() {
-    const status = await apiClient.get<{ enabled: boolean }>('/agreements/status');
+    const status = await apiClient.get<AgreementStatus>('/agreements/status');
+    setCanUseSigning(Boolean(status.data.signingEnabled));
     setAvailable(status.data.enabled);
     if (!status.data.enabled) return;
     const [v, a] = await Promise.all([apiClient.get<Page<Version>>('/agreements/admin/versions'), apiClient.get<Page<RegisterAssignment>>('/agreements/admin/assignments')]);
@@ -184,6 +191,10 @@ export function AgreementAdministrationPage(): JSX.Element {
         <label className="block">Effective date (Nairobi) <input className={field} type="date" name="effectiveOn" required /></label>
         <button className={button} disabled={busy}>Assign version</button>
       </form>
+      {canUseSigning && <AgreementSigning administration={{
+        assignments: assignments?.items ?? [],
+        versions: versions?.items.filter(item => item.publishedAt && !item.withdrawnAt) ?? [],
+      }} />}
       <section className={panel} aria-labelledby="agreement-register-heading">
         <h2 id="agreement-register-heading" className="font-semibold">Acknowledgement register</h2>
         <p className="text-sm text-gray-600">Dates and times shown in Nairobi time.</p>

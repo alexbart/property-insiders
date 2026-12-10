@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import request from 'supertest';
+import { PDFDocument } from 'pdf-lib';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 import { prisma } from '../src/lib/prisma';
@@ -100,6 +101,57 @@ it('pins the exact PDF, gates only applicable portal users, and preserves acknow
   expect(await prisma.auditLog.count({ where: { action: 'AGREEMENT_ACKNOWLEDGED', entityId: tenantAssignment } })).toBe(1);
   expect((await get(base + '/status', tenantUser).expect(200)).body.pending).toBe(false);
   await get('/v1/api/tenants/me', tenantUser).expect(200);
+
+  vi.stubEnv('AGREEMENT_SIGNING_UAT_ENABLED', 'true');
+  vi.stubEnv('AGREEMENT_SIGNING_UAT_RELEASE_ENABLED', 'false');
+  vi.stubEnv('AGREEMENT_SIGNING_UAT_MD_USER_ID', staff.id);
+  const signing = base + '/signing';
+  const pdf = await PDFDocument.create();
+  pdf.addPage();
+  const pdfBytes = Buffer.from(await pdf.save());
+  const prepare = async (kind: string, assignmentId: string) => {
+    const version = (await post(base + '/admin/versions').query({ kind, title: 'Synthetic signing test',
+      version: randomUUID(), approvalReference: 'UAT signing review' })
+      .set('Content-Type', 'application/pdf').send(pdfBytes).expect(201)).body.id as string;
+    await publish(version);
+    const packet = (await post(signing + '/drafts').send({ assignmentId, versionId: version }).expect(201)).body.id as string;
+    const prepared = await prisma.portalAgreementSigningRequest.findUniqueOrThrow({ where: { id: packet } });
+    expect((await PDFDocument.load(prepared.documentPdf)).getPageCount()).toBe(2);
+    return { packet, hash: prepared.documentHash };
+  };
+  const tenantSigning = await prepare('TENANT', tenantAssignment);
+  const landlordSigning = await prepare('LANDLORD', landlordAssignment);
+  expect((await get(signing + '?scope=admin', staff).expect(200)).body.items).toHaveLength(2);
+  expect((await get(signing, tenantUser).expect(200)).body.items).toEqual([]);
+  const release = ({ packet, hash }: typeof tenantSigning) =>
+    post(signing + '/' + packet + '/release').send({ approved: true, sha256: hash });
+  await release(tenantSigning).expect(403);
+  await get(signing + '/' + tenantSigning.packet + '/document', tenantUser).expect(404);
+  const asset = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==';
+  await api.put(signing + '/assets/STAMP').set(headers(tenantUser)).send({ png: asset }).expect(403);
+  await api.put(signing + '/assets/STAMP').set(headers(staff)).send({ png: asset }).expect(204);
+  await api.put(signing + '/assets/SIGNATURE').set(headers(staff)).send({ png: asset }).expect(204);
+  vi.stubEnv('AGREEMENT_SIGNING_UAT_RELEASE_ENABLED', 'true');
+  const sign = ({ packet, hash }: typeof tenantSigning, user: { id: string }, useAssets = false) =>
+    post(signing + '/' + packet + '/sign', user).send({ consent: true, sha256: hash,
+      ...(useAssets ? { useStoredSignature: true, applyStamp: true } : { strokes: [[[0.1, 0.2], [0.7, 0.8]]] }) });
+  for (const [prepared, counterparty] of [[tenantSigning, tenantUser], [landlordSigning, landlordUser]] as const) {
+    await release(prepared).expect(204);
+    await get(signing + '/' + prepared.packet + '/document', counterparty).expect(200);
+    await get(signing + '/' + prepared.packet + '/document', stranger).expect(404);
+    await sign(prepared, staff, true).expect(409);
+    await sign({ ...prepared, hash: '0'.repeat(64) }, counterparty).expect(409);
+    await sign(prepared, counterparty, true).expect(403);
+    await Promise.all([1, 2].map(() => sign(prepared, counterparty).expect(204)));
+    await sign(prepared, staff, true).expect(204);
+    const finished = await prisma.portalAgreementSigningRequest.findUniqueOrThrow({ where: { id: prepared.packet } });
+    expect(finished.completedHash).toMatch(/^[a-f0-9]{64}$/);
+    expect((await PDFDocument.load(finished.completedPdf!)).getPageCount()).toBe(2);
+    expect(await prisma.portalAgreementSigningMark.count({ where: { requestId: prepared.packet } })).toBe(2);
+    await get(signing + '/' + prepared.packet + '/document?copy=signed', counterparty).expect(200);
+  }
+  vi.stubEnv('AGREEMENT_SIGNING_UAT_ENABLED', 'false');
+
   const next = await draft('TENANT');
   await publish(next.id);
   const replacement = await assignTenant(next.id);

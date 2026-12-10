@@ -274,6 +274,7 @@ model PortalAgreementVersion {
   withdrawnAt DateTime? @db.Timestamptz(6) @map("withdrawn_at")
   assignments PortalAgreementAssignment[]
   acknowledgements PortalAgreementAcknowledgement[]
+  signingRequests PortalAgreementSigningRequest[]
 
   @@unique([kind, version], map: "agreement_versions_kind_version_key")
   @@map("agreement_versions")
@@ -295,6 +296,7 @@ model PortalAgreementAssignment {
   ownership OwnershipShare? @relation(fields: [ownershipId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   user User @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   acknowledgement PortalAgreementAcknowledgement?
+  signingRequests PortalAgreementSigningRequest[]
 
   @@map("agreement_assignments")
 }
@@ -312,9 +314,62 @@ model PortalAgreementAcknowledgement {
   @@map("agreement_acknowledgements")
 }
 
+model PortalAgreementSigningRequest {
+  id String @id
+  assignmentId String @map("assignment_id")
+  versionId String @map("version_id")
+  documentHash String @map("document_hash")
+  documentPdf Bytes @map("document_pdf")
+  agencyUserId String @map("agency_user_id")
+  agencyIdentityId String @map("agency_identity_id")
+  createdAt DateTime @default(now()) @db.Timestamptz(6) @map("created_at")
+  releasedAt DateTime? @db.Timestamptz(6) @map("released_at")
+  completedAt DateTime? @db.Timestamptz(6) @map("completed_at")
+  completedPdf Bytes? @map("completed_pdf")
+  completedHash String? @map("completed_hash")
+  assignment PortalAgreementAssignment @relation(fields: [assignmentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  version PortalAgreementVersion @relation(fields: [versionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  agencyUser User @relation(fields: [agencyUserId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  marks PortalAgreementSigningMark[]
+
+  @@unique([assignmentId, versionId], map: "agreement_signing_requests_assignment_id_version_id_key")
+  @@map("agreement_signing_requests")
+}
+
+model PortalAgreementSigningMark {
+  requestId String @map("request_id")
+  signerRole String @map("signer_role")
+  userId String @map("user_id")
+  documentHash String @map("document_hash")
+  strokes Json?
+  signaturePng Bytes? @map("signature_png")
+  stampPng Bytes? @map("stamp_png")
+  signedAt DateTime @db.Timestamptz(6) @map("signed_at")
+  request PortalAgreementSigningRequest @relation(fields: [requestId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user User @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([requestId, signerRole])
+  @@unique([requestId, userId], map: "agreement_signing_marks_request_id_user_id_key")
+  @@map("agreement_signing_marks")
+}
+
+model PortalAgreementAgencyAsset {
+  userId String @map("user_id")
+  identityId String @map("identity_id")
+  assetType String @map("asset_type")
+  png Bytes
+  user User @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([userId, identityId, assetType])
+  @@map("agreement_agency_assets")
+}
+
 model User {
   agreementAssignments PortalAgreementAssignment[]
   agreementAcknowledgements PortalAgreementAcknowledgement[]
+  agreementSigningRequests PortalAgreementSigningRequest[]
+  agreementSigningMarks PortalAgreementSigningMark[]
+  agreementAgencyAssets PortalAgreementAgencyAsset[]
   approvalRequests ApprovalRequest[]
   approvalEvents ApprovalEvent[]
   officerScopeGrants OfficerScopeGrant[]
