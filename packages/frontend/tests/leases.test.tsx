@@ -125,6 +125,18 @@ describe('Lease screens', () => {
     mocks.post.mockResolvedValue({ data: lease });
   });
 
+  it('keeps a cancelled lease reference as one click target and opens its details', async () => {
+    const cancelled = { ...lease, reference: 'LSE-2026-0003', status: 'CANCELLED' };
+    mocks.get.mockResolvedValue({ data: { leases: [cancelled], total: 1, limit: 20 } });
+    show(<LeasesPage />, '/leases');
+
+    const reference = await screen.findByRole('link', { name: cancelled.reference });
+    expect(reference).toHaveClass('inline-block', 'whitespace-nowrap');
+    expect(reference).toHaveAttribute('href', '/leases/lease');
+    fireEvent.click(reference);
+    expect(await screen.findByText('Saved lease')).toBeInTheDocument();
+  });
+
   it('shows scoped lease rows and hides mutation controls from a read-only user', async () => {
     mocks.hasRole.mockReturnValue(false);
     show(<LeasesPage />, '/leases');
