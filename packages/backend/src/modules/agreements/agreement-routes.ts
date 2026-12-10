@@ -10,6 +10,7 @@ import { authorizationService } from '@security/authorization-service';
 import { Permission, RoleName } from '@security/permissions';
 import { auditService } from '../audit/audit.service';
 import { ActorType } from '../audit/audit.types';
+import { registerSigningRoutes, signingEnabled } from './signing-routes';
 
 type Tx = Prisma.TransactionClient;
 type Kind = 'TENANT' | 'LANDLORD';
@@ -76,9 +77,27 @@ agreements.use(asyncHandler(authenticate), (_req, res, next) => { res.set('Cache
 
 agreements.get('/status', asyncHandler(async (req, res) => {
   const pending = enabled() && await hasPending(req);
-  res.json({ enabled: enabled(), pending });
+  res.json({ enabled: enabled(), pending, ...(enabled() && signingEnabled() ? { signingEnabled: true } : {}) });
 }));
 agreements.use((_req, _res, next) => next(enabled() ? undefined : unavailable()));
+
+registerSigningRoutes(agreements, {
+  staff, audit,
+  async eligible(tx, assignmentId, userId, roles) {
+    const [link] = await tx.$queryRaw<Array<{ leaseId: string | null; ownershipId: string | null }>>`SELECT
+      a.lease_id AS "leaseId", a.ownership_id AS "ownershipId" FROM agreement_assignments a
+      JOIN agreement_versions v ON v.id = a.version_id JOIN users u ON u.id = a.user_id
+      WHERE a.id = ${assignmentId} AND a.user_id = ${userId} FOR SHARE OF a, v, u`;
+    if (!link) return false;
+    if (link.leaseId) {
+      await tx.$queryRaw`SELECT le.id FROM leases le JOIN tenants te ON te.id = le.tenant_id WHERE le.id = ${link.leaseId} FOR SHARE OF le, te`;
+    } else {
+      await tx.$queryRaw`SELECT os.id FROM ownership_shares os JOIN landlords lo ON lo.id = os.landlord_id WHERE os.id = ${link.ownershipId} FOR SHARE OF os, lo`;
+    }
+    const [record] = await tx.$queryRaw<Assignment[]>`${projection} ${eligibility} ${portalWhere(userId, roles)} AND a.id = ${assignmentId}`;
+    return Boolean(record);
+  },
+});
 
 async function hasPending(req: Request) {
   const userId = req.user!.id;
