@@ -1,3 +1,5 @@
+import { ArrowLeft, ArrowRight, Building2, ImageIcon, MapPin, Search, Trees } from 'lucide-react';
+import { CompanyLogo } from '@/components/ui/CompanyLogo';
 import { Badge } from '@/components/ui/Badge';
 import {
   Table,
@@ -70,7 +72,9 @@ function Photo({
 }) {
   const [failed, setFailed] = useState(false);
   return failed ? (
-    <p className="bg-slate-100 p-4">Photo unavailable</p>
+    <div className="grid h-full place-items-center bg-stone-100 px-4 text-sm text-slate-600">
+      Photo unavailable
+    </div>
   ) : (
     <img
       className={className}
@@ -81,12 +85,96 @@ function Photo({
     />
   );
 }
+
 function Price({ listing }: { listing: Listing }) {
   return (
-    <p className="font-semibold text-teal-900">
+    <p className="text-2xl font-bold tracking-tight text-teal-950">
       {currency.format(Number(listing.price))}
-      {listing.kind === 'RENTAL' && ' per month'}
+      {listing.kind === 'RENTAL' && <span className="ml-1 text-sm font-normal text-slate-600">/ month</span>}
     </p>
+  );
+}
+
+function listingType(listing: Listing) {
+  return listing.kind === 'LAND' ? 'Land for sale' : 'For rent';
+}
+
+function listingSize(listing: Listing) {
+  if (listing.kind === 'LAND' && listing.acreage) {
+    return new Intl.NumberFormat('en-KE', { maximumFractionDigits: 4 }).format(Number(listing.acreage)) + ' acres';
+  }
+  return listing.unitType?.replace(/_/g, ' ').toLowerCase() ?? '';
+}
+
+function ListingGallery({ listing }: { listing: Listing }) {
+  const [current, setCurrent] = useState(listing.photoIds[0]);
+  if (!current) return null;
+
+  return (
+    <section aria-label="Listing photos" className="space-y-3">
+      <div className="aspect-video overflow-hidden rounded-2xl bg-stone-100">
+        <Photo key={current} id={current} listing={listing} className="h-full w-full object-contain" />
+      </div>
+      {listing.photoIds.length > 1 && (
+        <div className="flex gap-2 overflow-x-auto p-1">
+          {listing.photoIds.map((photo, index) => (
+            <button
+              key={photo}
+              type="button"
+              aria-label={'View photo ' + (index + 1)}
+              aria-pressed={photo === current}
+              onClick={() => setCurrent(photo)}
+              className="aspect-video w-24 shrink-0 overflow-hidden rounded-lg border-2 border-transparent aria-pressed:border-teal-700"
+            >
+              <Photo id={photo} listing={listing} className="h-full w-full object-cover" />
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ListingCard({ listing }: { listing: Listing }) {
+  const photo = listing.photoIds[0];
+  const size = listingSize(listing);
+  return (
+    <article className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm transition-shadow hover:shadow-lg">
+      <Link
+        aria-label={'View ' + listing.title}
+        to={'/browse/' + listing.id}
+        className="relative block aspect-[16/10] overflow-hidden bg-stone-100"
+      >
+        {photo ? (
+          <Photo key={photo} id={photo} listing={listing} className="h-full w-full object-cover transition-transform duration-300 motion-safe:group-hover:scale-105" />
+        ) : (
+          <span className="grid h-full place-items-center text-slate-500">
+            <span className="grid justify-items-center gap-2 text-sm">
+              <ImageIcon className="h-7 w-7" aria-hidden="true" /> No photo listed
+            </span>
+          </span>
+        )}
+        <span className="absolute left-4 top-4 rounded-full bg-white px-3 py-1 text-xs font-semibold text-teal-950 shadow-sm">
+          {listingType(listing)}
+        </span>
+      </Link>
+      <div className="flex flex-1 flex-col gap-3 p-5">
+        <Price listing={listing} />
+        <h3 className="break-words text-lg font-semibold leading-snug text-slate-950">
+          <Link to={'/browse/' + listing.id} className="hover:underline">{listing.title}</Link>
+        </h3>
+        <p className="flex items-start gap-1.5 break-words text-sm text-slate-600">
+          <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-teal-800" aria-hidden="true" />
+          {listing.area}
+        </p>
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-4">
+          {size && <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-medium capitalize text-slate-700">{size}</span>}
+          <Link to={'/browse/' + listing.id} aria-label={'View details for ' + listing.title} className="ml-auto inline-flex items-center gap-2 text-sm font-semibold text-teal-800 hover:underline">
+            View details <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </div>
+      </div>
+    </article>
   );
 }
 
@@ -143,168 +231,147 @@ export function PublicCatalogue() {
     setParams(next);
   }
 
+  const currentKind = params.get('kind') ?? '';
+  const activeFilters = ['area', 'minPrice', 'maxPrice'].some((key) => params.has(key));
+  const categoryLinks = [
+    { name: 'All listings', value: '', icon: null },
+    { name: 'Rentals', value: 'RENTAL', icon: Building2 },
+    { name: 'Land for sale', value: 'LAND', icon: Trees },
+  ];
+  const categoryUrl = (value: string) => {
+    const next = new URLSearchParams(id ? '' : params);
+    next.delete('page');
+    if (value) next.set('kind', value);
+    else next.delete('kind');
+    return '/browse' + (next.size ? '?' + next.toString() : '');
+  };
+  const resultTitle = currentKind === 'RENTAL' ? 'Rental listings' :
+    currentKind === 'LAND' ? 'Land listings' : 'Available listings';
+
   return (
-    <div className="min-h-screen bg-stone-50 text-slate-900">
-      <header className="border-b bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-5">
-          <Link to="/browse" className="font-semibold text-teal-900">
-            Property Insiders
+    <div className="flex min-h-screen flex-col bg-stone-50 text-slate-900">
+      <header className="border-b border-stone-200 bg-white">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 sm:px-7">
+          <Link to="/browse" className="flex items-center gap-3 text-teal-950">
+            <CompanyLogo className="h-12 w-12" decorative />
+            <span className="text-lg font-bold tracking-tight">Property Insiders</span>
           </Link>
-          <Link to="/login" className="underline">
+          <Link to="/login" className="rounded-lg border border-stone-200 px-3 py-2 text-sm font-semibold text-teal-950 hover:bg-stone-50">
             Staff and client sign-in
           </Link>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl space-y-6 px-5 py-9">
-        {id ? (
-          <Link to="/browse" className="text-teal-800 underline">
-            Browse all listings
-          </Link>
-        ) : (
-          <>
-            <h1 className="text-3xl font-semibold">
-              Rentals and land for sale
-            </h1>
-            <form
-              key={query}
-              className="flex flex-wrap items-end gap-3"
-              onSubmit={filter}
-            >
-              <label className="grid gap-1">
-                Listing type
-                <select
-                  className={control}
-                  name="kind"
-                  defaultValue={params.get('kind') ?? ''}
-                >
-                  <option value="">All listings</option>
-                  <option value="RENTAL">Rentals</option>
-                  <option value="LAND">Land for sale</option>
-                </select>
-              </label>
-              <label className="grid gap-1">
+
+      {!id && (
+        <section className="bg-teal-950 text-white">
+          <div className="mx-auto max-w-7xl px-4 pb-8 pt-10 sm:px-7 sm:pt-14">
+            <h1 className="max-w-3xl text-4xl font-bold tracking-tight sm:text-5xl">Find rentals and land for sale</h1>
+            <p className="mt-3 text-base text-teal-100">Explore available properties in Eldama Ravine and beyond.</p>
+            <nav aria-label="Listing categories" className="mt-7 flex flex-wrap gap-2">
+              {categoryLinks.map(({ name, value, icon: Icon }) => (
+                <Link key={name} to={categoryUrl(value)} aria-current={currentKind === value ? 'page' : undefined}
+                  className="inline-flex items-center gap-2 rounded-full border border-white/30 px-4 py-2 text-sm font-semibold hover:bg-white/10 aria-[current=page]:border-white aria-[current=page]:bg-white aria-[current=page]:text-teal-950">
+                  {Icon && <Icon className="h-4 w-4" aria-hidden="true" />}
+                  {name}
+                </Link>
+              ))}
+            </nav>
+            <form key={query} onSubmit={filter} className="mt-5 grid gap-3 rounded-2xl bg-white p-4 text-slate-900 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_auto] lg:items-end">
+              <input type="hidden" name="kind" value={currentKind} />
+              <label className="grid min-w-0 gap-1 text-sm font-semibold">
                 Area
-                <input
-                  className={control}
-                  name="area"
-                  maxLength={100}
-                  defaultValue={params.get('area') ?? ''}
-                />
+                <input className={control} name="area" placeholder="e.g. Eldama Ravine" maxLength={100}
+                  defaultValue={params.get('area') ?? ''} />
               </label>
-              <label className="grid gap-1">
+              <label className="grid min-w-0 gap-1 text-sm font-semibold">
                 Minimum price (KES)
-                <input
-                  className={control}
-                  name="minPrice"
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  defaultValue={params.get('minPrice') ?? ''}
-                />
+                <input className={control} name="minPrice" type="number" min="0.01" step="0.01"
+                  defaultValue={params.get('minPrice') ?? ''} />
               </label>
-              <label className="grid gap-1">
+              <label className="grid min-w-0 gap-1 text-sm font-semibold">
                 Maximum price (KES)
-                <input
-                  className={control}
-                  name="maxPrice"
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  defaultValue={params.get('maxPrice') ?? ''}
-                />
+                <input className={control} name="maxPrice" type="number" min="0.01" step="0.01"
+                  defaultValue={params.get('maxPrice') ?? ''} />
               </label>
-              <button className={action}>Apply filters</button>
+              <button className={action + ' inline-flex items-center justify-center gap-2'}>
+                <Search className="h-4 w-4" aria-hidden="true" /> Search listings
+              </button>
             </form>
-          </>
+          </div>
+        </section>
+      )}
+
+      <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-8 sm:px-7">
+        {id && (
+          <Link to="/browse" className="inline-flex items-center gap-2 text-sm font-semibold text-teal-800 hover:underline">
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Browse all listings
+          </Link>
+        )}
+        {!id && (
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="text-2xl font-bold tracking-tight">{resultTitle}</h2>
+              {list && <p className="mt-1 text-sm text-slate-600">
+                {list.listings.length} {list.listings.length === 1 ? 'listing' : 'listings'} on this page
+              </p>}
+            </div>
+            {activeFilters && (
+              <Link to={currentKind ? '/browse?kind=' + currentKind : '/browse'} className="text-sm font-semibold text-teal-800 underline">
+                Clear search filters
+              </Link>
+            )}
+          </div>
         )}
         {loading && <p role="status">Loading listings…</p>}
-        {error && <p role="alert">{error}</p>}
+        {error && <p role="alert" className="rounded-xl border border-stone-200 bg-white p-4">{error}</p>}
         {detail && (
-          <article className="space-y-4">
-            <h1 className="text-3xl font-semibold">{detail.title}</h1>
-            <p>
-              {detail.area} ·{' '}
-              {detail.kind === 'LAND'
-                ? detail.acreage + ' acres'
-                : detail.unitType?.replace(/_/g, ' ').toLowerCase()}
-            </p>
-            <Price listing={detail} />
-            <p className="whitespace-pre-wrap">{detail.description}</p>
-            <div className="grid gap-4 sm:grid-cols-2">
-              {detail.photoIds.map((photo) => (
-                <Photo
-                  key={photo}
-                  id={photo}
-                  listing={detail}
-                  className="aspect-video w-full rounded-lg object-cover"
-                />
-              ))}
+          <article className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <div className="min-w-0 space-y-5">
+              <header className="space-y-2">
+                <span className="inline-block rounded-full bg-teal-100 px-3 py-1 text-sm font-semibold text-teal-950">{listingType(detail)}</span>
+                <h1 className="break-words text-3xl font-bold tracking-tight sm:text-4xl">{detail.title}</h1>
+                <p className="flex items-center gap-2 text-slate-600">
+                  <MapPin className="h-4 w-4 shrink-0 text-teal-800" aria-hidden="true" /> {detail.area}
+                </p>
+              </header>
+              <ListingGallery key={detail.id} listing={detail} />
+              <section className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6">
+                <h2 className="mb-3 text-xl font-bold">About this listing</h2>
+                <p className="whitespace-pre-wrap break-words leading-relaxed text-slate-700">{detail.description}</p>
+              </section>
             </div>
-            <PublicEnquiry
-              key={detail.id}
-              listingId={detail.id}
-              title={detail.title}
-            />
+            <aside aria-label="Price and enquiry" className="space-y-4 self-start rounded-2xl border border-stone-200 bg-white p-5 shadow-sm lg:sticky lg:top-6">
+              <Price listing={detail} />
+              {listingSize(detail) && <p className="capitalize text-slate-600">{listingSize(detail)}</p>}
+              <PublicEnquiry key={detail.id} listingId={detail.id} title={detail.title} />
+            </aside>
           </article>
         )}
         {list && (
           <>
             {!list.listings.length && (
-              <p>No available listings match these filters.</p>
+              <p className="rounded-2xl border border-stone-200 bg-white p-8 text-slate-600">No available listings match these filters.</p>
             )}
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {list.listings.map((listing) => (
-                <article
-                  key={listing.id}
-                  className="overflow-hidden rounded-xl border bg-white"
-                >
-                  {listing.photoIds[0] && (
-                    <Photo
-                      key={listing.photoIds[0]}
-                      id={listing.photoIds[0]}
-                      listing={listing}
-                      className="aspect-video w-full object-cover"
-                    />
-                  )}
-                  <div className="space-y-2 p-4">
-                    <p className="text-sm">
-                      {listing.kind === 'RENTAL' ? 'For rent' : 'Land for sale'}{' '}
-                      · {listing.area}
-                    </p>
-                    <h2 className="text-lg font-semibold">
-                      <Link
-                        className="hover:underline"
-                        to={'/browse/' + listing.id}
-                      >
-                        {listing.title}
-                      </Link>
-                    </h2>
-                    <Price listing={listing} />
-                  </div>
-                </article>
-              ))}
+              {list.listings.map((listing) => <ListingCard key={listing.id} listing={listing} />)}
             </div>
-            <div className="flex gap-3">
-              {pageNumber > 1 && (
-                <button
-                  className={control}
-                  onClick={() => page(pageNumber - 1)}
-                >
-                  Previous
-                </button>
-              )}
-              {list.hasMore && pageNumber < 1000 && (
-                <button
-                  className={control}
-                  onClick={() => page(pageNumber + 1)}
-                >
-                  Next
-                </button>
-              )}
-            </div>
+            {(pageNumber > 1 || list.hasMore) && (
+              <nav aria-label="Listing pages" className="flex items-center justify-center gap-3">
+                {pageNumber > 1 && <button className={control} onClick={() => page(pageNumber - 1)}>Previous</button>}
+                <span className="text-sm text-slate-700">Page {pageNumber}</span>
+                {list.hasMore && pageNumber < 1000 && <button className={control} onClick={() => page(pageNumber + 1)}>Next</button>}
+              </nav>
+            )}
           </>
         )}
       </main>
+
+      <footer className="border-t border-stone-200 bg-white">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-sm text-slate-600 sm:px-7">
+          <p>Property Insiders Commercial Agency Ltd. · Eldama Ravine, Kenya</p>
+          <a href="tel:+254723030033" className="font-semibold text-teal-800 hover:underline">+254 723 030 033</a>
+        </div>
+      </footer>
     </div>
   );
 }
