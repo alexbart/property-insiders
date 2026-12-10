@@ -29,7 +29,7 @@ export function propertyPhotoUploadError(cause: unknown) {
     : 'Photo upload failed. Try again.';
 }
 
-function Photo({ photo, endpoint, onRemove }: { photo: PropertyMedia; endpoint: string; onRemove?: () => void }) {
+export function PropertyPhotoPreview({ photo, endpoint, onRemove, showPrimary = true }: { photo: PropertyMedia; endpoint: string; onRemove?: () => void; showPrimary?: boolean }) {
   const [url, setUrl] = useState('');
   const [failed, setFailed] = useState(false);
 
@@ -65,7 +65,7 @@ function Photo({ photo, endpoint, onRemove }: { photo: PropertyMedia; endpoint: 
       </div>
       <figcaption className="flex items-center justify-between gap-2 px-3 py-2 text-sm text-gray-700">
         <span className="min-w-0 truncate" title={photo.fileName}>{photo.fileName}</span>
-        {photo.isPrimary && <span className="rounded bg-primary-50 px-2 py-0.5 text-xs text-primary-700">Primary</span>}
+        {showPrimary && photo.isPrimary && <span className="rounded bg-primary-50 px-2 py-0.5 text-xs text-primary-700">Primary</span>}
       </figcaption>
     </figure>
   );
@@ -170,7 +170,7 @@ export function PropertyPhotoGallery({ property, canUpload }: { property: Proper
       {notice && <p role="status" className="my-2 text-sm text-green-700">{notice}</p>}
       {photos.length === 0 ? <p className="mt-3 text-sm text-gray-600">No photos yet.</p> : (
         <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {photos.map((photo, index) => <Photo key={photo.id} photo={index === 0 && primaryRemoved ? { ...photo, isPrimary: true } : photo}
+          {photos.map((photo, index) => <PropertyPhotoPreview key={photo.id} photo={index === 0 && primaryRemoved ? { ...photo, isPrimary: true } : photo}
             endpoint={endpoint} {...(canUpload ? { onRemove: () => setRemoveCandidate(photo) } : {})} />)}
         </div>
       )}
