@@ -2005,6 +2005,8 @@ model PublicListing {
   @@index([propertyId])
   @@index([unitId])
   @@map("public_listings")
+}
+
 enum TenantNoticeStatus {
   SUBMITTED
   ACCEPTED
