@@ -229,6 +229,17 @@ agreements.get('/admin/assignments', asyncHandler(async (req, res) => {
     WHERE a.id > ${after ?? ''} ORDER BY a.id LIMIT 51`;
   res.json({ items: rows.slice(0, 50), next: rows.length > 50 ? rows[49]?.id : null });
 }));
+agreements.get('/admin/assignments/:id/document', asyncHandler(async (req, res) => {
+  await staff(req);
+  const assignment = id.parse(req.params['id']);
+  const [document] = await prisma.$queryRaw<Array<{ pdf: Buffer }>>`SELECT v.pdf FROM agreement_assignments a
+    JOIN agreement_versions v ON v.id = a.version_id WHERE a.id = ${assignment}`;
+  if (!document) throw unavailable();
+  res.type('application/pdf').set({
+    'Content-Disposition': 'inline; filename="agreement.pdf"',
+    'X-Content-Type-Options': 'nosniff',
+  }).send(document.pdf);
+}));
 agreements.post('/admin/assignments', asyncHandler(async (req, res) => {
   await staff(req);
   const input = assignmentInput.parse(req.body);
