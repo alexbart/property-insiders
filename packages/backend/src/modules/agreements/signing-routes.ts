@@ -248,7 +248,7 @@ export function registerSigningRoutes(router: Router, binding: Bindings) {
           completed_hash = ${finishedHash} WHERE id = ${key}`;
         await binding.audit(tx, req, 'SIGNING_COMPLETED', key, { documentHash: input.sha256, completedHash: finishedHash });
       }
-    });
+    }, { timeout: 15000 });
     res.status(204).end();
   }));
 }
