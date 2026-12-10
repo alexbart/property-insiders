@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Button } from '@/components/ui/Button';
+import { RegisterTable, TableHeader, TableHead, TableBody, TableRow, TableCell } from '@/components/ui/Table';
 import { Input } from '@/components/ui/Input';
 import { leaseApi, message, money, statuses, type LeaseListing } from './api';
 
@@ -129,37 +130,46 @@ export function LeaseDirectory({
           <p className="text-sm text-gray-600">
             {listing.total} matching leases
           </p>
-          <ul className="grid gap-2">
-            {listing.leases.map((lease) => (
-              <li
-                key={lease.id}
-                className="flex flex-wrap justify-between gap-2 rounded border bg-white p-3"
-              >
-                <div>
-                  <Link
-                    className="font-semibold text-primary-700"
-                    to={`/leases/${lease.id}`}
-                  >
-                    {lease.reference}
-                  </Link>
-                  <p>
+          <RegisterTable label={embedded ? 'Lease history' : 'Leases'}>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Reference</TableHead>
+                <TableHead>Tenant</TableHead>
+                <TableHead>Property / Unit</TableHead>
+                <TableHead>Lease period</TableHead>
+                <TableHead>Monthly rent</TableHead>
+                <TableHead>Status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {listing.leases.map((lease) => (
+                <TableRow key={lease.id}>
+                  <TableCell>
+                    <Link
+                      className="font-semibold text-primary-700 hover:underline dark:text-primary-400"
+                      to={`/leases/${lease.id}`}
+                    >
+                      {lease.reference}
+                    </Link>
+                  </TableCell>
+                  <TableCell>
                     {lease.tenant
-                      ? `${lease.tenant.firstName} ${lease.tenant.lastName} · `
-                      : ''}
-                    {lease.unit.property.name} · {lease.unit.reference}
-                  </p>
-                </div>
-                <div>
-                  <p>
-                    {money(lease.monthlyRent)} monthly · {lease.status}
-                  </p>
-                  <p>
+                      ? `${lease.tenant.firstName} ${lease.tenant.lastName}`
+                      : '—'}
+                  </TableCell>
+                  <TableCell>
+                    <div className="font-medium">{lease.unit.property.name}</div>
+                    <div className="text-gray-500 dark:text-slate-400">{lease.unit.reference}</div>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
                     {lease.startDate} to {lease.endDate ?? 'Open ended'}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">{money(lease.monthlyRent)}</TableCell>
+                  <TableCell>{lease.status}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </RegisterTable>
           {listing.total > listing.limit && (
             <div className="flex items-center gap-2">
               <Button

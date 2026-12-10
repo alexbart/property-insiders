@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import {
-  Table,
+  RegisterTable,
   TableHeader,
   TableBody,
   TableRow,
@@ -95,7 +95,7 @@ export function TenantsPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Tenants</h1>
-          <p className="text-gray-500">Manage tenant records</p>
+          <p className="text-gray-500 dark:text-slate-400">Manage tenant records</p>
         </div>
         <Button onClick={handleCreate} icon={<Plus className="w-4 h-4" />}>
           Add Tenant
@@ -156,7 +156,7 @@ export function TenantsPage() {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <Table>
+              <RegisterTable label="Tenants">
                 <TableHeader>
                   <TableRow>
                     <TableHead>Reference</TableHead>
@@ -173,7 +173,7 @@ export function TenantsPage() {
                     <TableRow
                       key={tenant.id}
                       onClick={() => handleView(tenant)}
-                      className="cursor-pointer hover:bg-gray-50"
+                      className="cursor-pointer"
                     >
                       <TableCell className="font-medium">
                         {tenant.reference}
@@ -185,6 +185,7 @@ export function TenantsPage() {
                       </TableCell>
                       <TableCell>{tenant.phoneNumber}</TableCell>
                       <TableCell>{tenant.email || '—'}</TableCell>
+                      <TableCell>{tenant.identificationType?.replace(/_/g, ' ') || '—'}</TableCell>
                       <TableCell>{getStatusBadge(tenant.status)}</TableCell>
                       <TableCell>
                         <Button
@@ -198,7 +199,7 @@ export function TenantsPage() {
                     </TableRow>
                   ))}
                 </TableBody>
-              </Table>
+              </RegisterTable>
             </div>
             <Pagination
               currentPage={page}
