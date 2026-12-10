@@ -520,7 +520,7 @@ staffEnquiries.post(
         },
       });
       return findScoped(tx, id, actor);
-    });
+    }, { timeout: 15_000 });
     res.json(result);
   }),
 );
