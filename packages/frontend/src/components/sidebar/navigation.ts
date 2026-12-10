@@ -54,6 +54,8 @@ const navigationSections: NavigationSection[] = [
       { name: 'Vendors', href: '/vendors', icon: Wrench, permission: 'vendor:admin', role: 'ADMIN' },
       { name: 'Work Orders', href: '/work-orders', icon: Wrench, permission: 'work-order:read', roles: ['ADMIN', 'PROPERTY_MANAGER', 'CARETAKER'] },
       { name: 'Operations Assignments', href: '/operations-assignments', icon: ClipboardList, permission: 'work-assignment:admin', role: 'ADMIN' },
+      { name: 'My Move-out Notices', href: '/my-notices', icon: FileText, permission: 'maintenance:own', role: 'TENANT' },
+      { name: 'Tenant Notices', href: '/tenant-notices', icon: FileText, permission: 'lease:terminate', role: 'ADMIN' },
       { name: 'My Maintenance', href: '/my-maintenance', icon: Wrench, permission: 'maintenance:own', role: 'TENANT' },
       { name: 'Vacancies & Viewings', href: '/vacancies', icon: Eye, permission: 'vacancy:read' },
       { name: 'Property Listings', href: '/listings', icon: Home, permission: 'listing:read' },

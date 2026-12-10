@@ -55,6 +55,26 @@ export function Header({ onMenuClick, darkTheme, onToggleTheme }: HeaderProps): 
     };
   }, [canReview, notificationsOpen, user?.id]);
 
+
+  const noticeStaff = hasRole('ADMIN') && hasPermission('lease:terminate');
+  const noticeTenant = hasRole('TENANT') && hasPermission('maintenance:own');
+  const [noticeSummary, setNoticeSummary] = useState<Partial<Record<'SUBMITTED' | 'ACCEPTED' | 'REJECTED', number>>>({});
+  useEffect(() => {
+    setNoticeSummary({});
+    if (!notificationsOpen || (!noticeStaff && !noticeTenant)) return;
+    let current = true;
+    const endpoint = noticeStaff ? '/admin/tenant-notices' : '/tenant/notices';
+    void apiClient.get<{ counts: typeof noticeSummary }>(endpoint + '/status-summary').then(
+      ({ data }) => { if (current) setNoticeSummary(data.counts); },
+      () => { if (current) setNoticeSummary({}); },
+    );
+    return () => { current = false; };
+  }, [notificationsOpen, noticeStaff, noticeTenant, user?.id]);
+  const pendingNotices = noticeSummary.SUBMITTED ?? 0;
+  const acceptedNotices = noticeSummary.ACCEPTED ?? 0;
+  const rejectedNotices = noticeSummary.REJECTED ?? 0;
+  const hasNoticeSummary = pendingNotices + acceptedNotices + rejectedNotices > 0;
+
   const sections = useNavigationSections();
   const navigate = useNavigate();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -131,11 +151,19 @@ export function Header({ onMenuClick, darkTheme, onToggleTheme }: HeaderProps): 
                     <h3 className="text-sm font-semibold text-gray-900">Notifications</h3>
                   </div>
                   <div className="py-2">
+
+                    {hasNoticeSummary && (
+                      <NavLink to={noticeStaff ? '/tenant-notices' : '/my-notices'} onClick={() => setNotificationsOpen(false)}
+                        className="block px-4 py-2 text-sm font-medium text-primary-700">
+                        {noticeStaff ? 'Tenant notices awaiting review (' + pendingNotices + ')' :
+                          'Move-out notices · ' + pendingNotices + ' pending, ' + acceptedNotices + ' accepted, ' + rejectedNotices + ' rejected'}
+                      </NavLink>
+                    )}
                     {canReview && pendingCount ? (
                       <NavLink to="/approvals" onClick={() => setNotificationsOpen(false)} className="block px-4 py-2 text-sm font-medium text-primary-700">
                         Pending approvals ({pendingCount})
                       </NavLink>
-                    ) : <p className="px-4 text-sm text-gray-500">
+                    ) : !hasNoticeSummary && <p className="px-4 text-sm text-gray-500">
                       {canReview && notificationError ? 'Pending approvals unavailable' : canReview && pendingCount === null ? 'Loading notifications…' : 'No new notifications'}
                     </p>}
                   </div>

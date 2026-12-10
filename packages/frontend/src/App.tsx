@@ -1,3 +1,4 @@
+import { TenantNoticesPage } from '@/features/tenants/TenantNoticesPage';
 import { MaintenanceCalendarPage } from '@/features/operational-dashboard/MaintenanceCalendarPage';
 import { OperationalDashboardPage } from '@/features/operational-dashboard/OperationalDashboardPage';
 import { InspectionsPage } from '@/features/inspections/InspectionsPage';
@@ -242,7 +243,11 @@ export function App(): JSX.Element {
             <Route element={<PermissionRoute permission="maintenance:read" role="ADMIN" />}>
               <Route path="/maintenance" element={<OperationalRecordPage key="staff-maintenance" workflow="maintenance" />} />
             </Route>
+            <Route element={<PermissionRoute permission="lease:terminate" role="ADMIN" />}>
+              <Route path="/tenant-notices" element={<TenantNoticesPage key="staff" staff />} />
+            </Route>
             <Route element={<PermissionRoute permission="maintenance:own" role="TENANT" />}>
+              <Route path="/my-notices" element={<TenantNoticesPage key="tenant" />} />
               <Route path="/my-maintenance" element={<MaintenancePage key="tenant-maintenance" />} />
             </Route>
             <Route element={<PermissionRoute permission="work-order:read" />}>
