@@ -61,6 +61,12 @@ it('pins the exact PDF, gates only applicable portal users, and preserves acknow
   const tenantAssignment = await assignTenant(tenantVersion.id);
   const landlordAssignment = (await post(base + '/admin/assignments')
     .send({ kind: 'LANDLORD', versionId: landlordVersion.id, ownershipId: share.id, contractReference: 'UAT-MANAGEMENT', effectiveOn }).expect(201)).body.id as string;
+  const pendingRegister = (await get(base + '/admin/assignments', staff).expect(200)).body;
+  expect(pendingRegister.items).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: tenantAssignment, effectiveOn, acknowledgedAt: null }),
+    expect.objectContaining({ id: landlordAssignment, effectiveOn, acknowledgedAt: null }),
+  ]));
+  await get(base + '/admin/assignments', tenantUser).expect(403);
   expect((await get(base + '/status', tenantUser).expect(200)).body.pending).toBe(true);
   expect((await get(base + '/status', landlordUser).expect(200)).body.pending).toBe(true);
   expect((await get(base + '/status', stranger).expect(200)).body.pending).toBe(false);
@@ -84,6 +90,13 @@ it('pins the exact PDF, gates only applicable portal users, and preserves acknow
   expect(await prisma.portalAgreementAcknowledgement.count({ where: { assignmentId: tenantAssignment } })).toBe(0);
   await Promise.all([1, 2].map(() => acknowledge(tenantAssignment, tenantUser, tenantVersion.sha256).expect(204)));
   await acknowledge(landlordAssignment, landlordUser, landlordVersion.sha256).expect(204);
+  const acknowledgedRegister = (await get(base + '/admin/assignments', staff).expect(200)).body;
+  for (const assignmentId of [tenantAssignment, landlordAssignment]) {
+    const acknowledgement = await prisma.portalAgreementAcknowledgement.findUniqueOrThrow({ where: { assignmentId } });
+    expect(acknowledgedRegister.items).toContainEqual(expect.objectContaining({
+      id: assignmentId, effectiveOn, acknowledgedAt: acknowledgement.acknowledgedAt.toISOString(),
+    }));
+  }
   expect(await prisma.auditLog.count({ where: { action: 'AGREEMENT_ACKNOWLEDGED', entityId: tenantAssignment } })).toBe(1);
   expect((await get(base + '/status', tenantUser).expect(200)).body.pending).toBe(false);
   await get('/v1/api/tenants/me', tenantUser).expect(200);

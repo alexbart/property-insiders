@@ -42,6 +42,7 @@ async function audit(tx: Tx, req: Request, action: string, entityId: string, met
 
 type Assignment = { id: string; versionId: string; kind: Kind; title: string; version: string; sha256: string;
   relationship: string; acknowledgedAt: Date | null };
+type RegisterAssignment = Assignment & { effectiveOn: string };
 const eligibility = Prisma.sql`
   FROM agreement_assignments a
   JOIN agreement_versions v ON v.id = a.version_id
@@ -204,7 +205,8 @@ agreements.post('/admin/versions/:id/withdraw', asyncHandler(async (req, res) =>
 agreements.get('/admin/assignments', asyncHandler(async (req, res) => {
   await staff(req);
   const after = id.optional().parse(req.query['after']);
-  const rows = await prisma.$queryRaw<Assignment[]>`${projection} ${eligibility}
+  const rows = await prisma.$queryRaw<RegisterAssignment[]>`${projection},
+    to_char(a.effective_on, 'YYYY-MM-DD') AS "effectiveOn" ${eligibility}
     WHERE a.id > ${after ?? ''} ORDER BY a.id LIMIT 51`;
   res.json({ items: rows.slice(0, 50), next: rows.length > 50 ? rows[49]?.id : null });
 }));
