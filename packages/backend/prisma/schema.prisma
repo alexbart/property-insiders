@@ -849,6 +849,7 @@ enum LeaseDocumentType {
 }
 
 model Lease {
+  tenantNotices TenantNotice[]
   agreementAssignments PortalAgreementAssignment[]
   maintenanceRequests MaintenanceRequest[]
   suggestedPayments Payment[] @relation("SuggestedPaymentLease")
@@ -2004,4 +2005,30 @@ model PublicListing {
   @@index([propertyId])
   @@index([unitId])
   @@map("public_listings")
+enum TenantNoticeStatus {
+  SUBMITTED
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+model TenantNotice {
+  id String @id @default(uuid())
+  leaseId String @map("lease_id")
+  lease Lease @relation(fields: [leaseId], references: [id], onDelete: Restrict)
+  submitterId String @map("submitter_id")
+  identityRevision Int @map("identity_revision")
+  bindingRevision Int @map("binding_revision")
+  submittedAt DateTime @map("submitted_at")
+  receivedOn DateTime @db.Date @map("received_on")
+  earliestMoveOutOn DateTime @db.Date @map("earliest_move_out_on")
+  moveOutOn DateTime @db.Date @map("move_out_on")
+  status TenantNoticeStatus @default(SUBMITTED)
+  decidedAt DateTime? @map("decided_at")
+  decidedBy String? @map("decided_by")
+  message String?
+
+  @@index([leaseId, submittedAt])
+  @@index([status, submittedAt])
+  @@map("tenant_notices")
 }

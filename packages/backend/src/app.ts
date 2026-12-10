@@ -1,4 +1,5 @@
 import { adminListings, publicListings } from './modules/public-listings';
+import { tenantNoticeRouter } from './modules/tenant-notice-routes';
 import { operationalDashboardRouter } from './modules/operational-dashboard/operational-dashboard-router';
 import { inspectionRouter } from './modules/inspections/inspection-router';
 import { vendorRouter } from './modules/vendors/vendor-router';
@@ -102,6 +103,7 @@ export function createApp(): express.Application {
 
   api.use(relatedLeaseRouter);
   api.use(maintenanceRouter);
+  api.use(tenantNoticeRouter);
   api.use(operationalDashboardRouter);
   api.use(inspectionRouter);
   api.use(vendorRouter);
