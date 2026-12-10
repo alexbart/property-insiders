@@ -146,7 +146,7 @@ export function LeaseDirectory({
                 <TableRow key={lease.id}>
                   <TableCell>
                     <Link
-                      className="font-semibold text-primary-700 hover:underline dark:text-primary-400"
+                      className="inline-block whitespace-nowrap font-semibold text-primary-700 hover:underline dark:text-primary-400"
                       to={`/leases/${lease.id}`}
                     >
                       {lease.reference}
