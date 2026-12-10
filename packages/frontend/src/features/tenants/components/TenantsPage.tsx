@@ -163,7 +163,6 @@ export function TenantsPage() {
                     <TableHead>Name</TableHead>
                     <TableHead>Phone</TableHead>
                     <TableHead>Email</TableHead>
-                    <TableHead>ID Type</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="w-40">Actions</TableHead>
                   </TableRow>
@@ -185,7 +184,6 @@ export function TenantsPage() {
                       </TableCell>
                       <TableCell>{tenant.phoneNumber}</TableCell>
                       <TableCell>{tenant.email || '—'}</TableCell>
-                      <TableCell>{tenant.identificationType?.replace(/_/g, ' ') || '—'}</TableCell>
                       <TableCell>{getStatusBadge(tenant.status)}</TableCell>
                       <TableCell>
                         <Button
