@@ -108,8 +108,8 @@ publicListings.get(
     res.json({ listings: rows.slice(0, 24), hasMore: rows.length > 24 });
   }),
 );
-async function publicListing(id: string) {
-  const [row] = await prisma.$queryRaw<
+export async function getAvailableListing(id: string, client: Prisma.TransactionClient = prisma) {
+  const [row] = await client.$queryRaw<
     PublishedListing[]
   >`${publicRows} AND l.id = ${id}`;
   if (!row) throw new NotFoundError('Listing');
@@ -118,13 +118,13 @@ async function publicListing(id: string) {
 publicListings.get(
   '/:id',
   asyncHandler(async (req, res) => {
-    res.json(await publicListing(z.string().uuid().parse(req.params['id'])));
+    res.json(await getAvailableListing(z.string().uuid().parse(req.params['id'])));
   }),
 );
 publicListings.get(
   '/:id/photos/:photoId',
   asyncHandler(async (req, res) => {
-    const row = await publicListing(z.string().uuid().parse(req.params['id']));
+    const row = await getAvailableListing(z.string().uuid().parse(req.params['id']));
     const photoId = z.string().cuid().parse(req.params['photoId']);
     if (!row.photoIds.includes(photoId))
       throw new NotFoundError('Listing photo');

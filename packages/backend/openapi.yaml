@@ -70,6 +70,105 @@ paths:
           content:
             image/webp: { schema: { type: string, format: binary } }
         '404': { description: Photo or listing unavailable }
+  /public/listings/{id}/enquiries:
+    post:
+      summary: Submit an anonymous enquiry for an available listing
+      security: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, channel, contact]
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 2, maxLength: 100 }
+                channel: { type: string, enum: [CALLBACK, EMAIL] }
+                contact: { type: string, maxLength: 254, description: Phone number for a callback or email address for an email reply }
+                callbackWindow: { type: string, maxLength: 100, description: Optional callback time in Nairobi and valid for callbacks only }
+                message: { type: string, maxLength: 1000 }
+      responses:
+        '201':
+          description: Enquiry received
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ListingEnquiryReceipt' }
+        '200':
+          description: Existing receipt for an identical retry
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ListingEnquiryReceipt' }
+        '400': { description: Invalid enquiry details or idempotency key }
+        '404': { description: Listing unavailable }
+        '409': { description: Idempotency key used for different details }
+        '429': { description: Enquiry rate limit reached }
+  /operations/listing-enquiries:
+    get:
+      summary: Browse the scoped staff enquiry inbox
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 } }
+        - { in: query, name: propertyId, schema: { type: string } }
+        - { in: query, name: assignmentId, schema: { type: string, format: uuid } }
+        - { in: query, name: kind, schema: { type: string, enum: [RENTAL, LAND] } }
+        - { in: query, name: status, schema: { type: string, enum: [NEW, ASSIGNED, IN_PROGRESS, CLOSED] } }
+        - { in: query, name: due, schema: { type: string, enum: ['true'] } }
+      responses:
+        '200': { description: Paginated summaries without customer contact details }
+        '401': { description: Authentication required }
+        '403': { description: Eligible staff permissions required }
+  /operations/listing-enquiries/{id}:
+    get:
+      summary: View an enquiry within staff scope
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Private enquiry detail and recent history }
+        '404': { description: Enquiry unavailable }
+  /operations/listing-enquiries/{id}/eligible-assignments:
+    get:
+      summary: List eligible manager assignments for an enquiry
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Administrator view of eligible property manager assignments }
+        '404': { description: Enquiry unavailable }
+  /operations/listing-enquiries/{id}/actions:
+    post:
+      summary: Assign an enquiry or record contact and follow-up outcomes
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, revision]
+              additionalProperties: false
+              properties:
+                action: { type: string, enum: [ASSIGN, CALLBACK, EMAIL_RECORDED, FOLLOW_UP, CLOSE] }
+                revision: { type: integer, minimum: 0, maximum: 2147483646 }
+                assignmentId: { type: string, format: uuid, description: Required for administrator assignment }
+                followUpAt: { type: string, format: date-time, nullable: true }
+                outcome: { type: string, description: Required outcome for callback or email recording and closure }
+                note: { type: string, maxLength: 1000 }
+      responses:
+        '200': { description: Updated enquiry with recorded action }
+        '403': { description: Required staff permission missing }
+        '404': { description: Enquiry or assignment unavailable }
+        '409': { description: Invalid transition or stale revision }
   /admin/listings:
     get:
       summary: List staff drafts and publications
@@ -8218,6 +8317,12 @@ components:
       type: http
       scheme: bearer
   schemas:
+    ListingEnquiryReceipt:
+      type: object
+      required: [reference]
+      additionalProperties: false
+      properties:
+        reference: { type: string, format: uuid }
     PublicCatalogueListing:
       type: object
       required: [id, kind, title, description, area, price, acreage, unitType, photoIds]
@@ -9334,7 +9439,7 @@ components:
           type: "array"
           items:
             type: "string"
-            enum: ["READ","ASSIGN","SCHEDULE","EXECUTE","VERIFY","CANCEL","ESTIMATE","VENDOR_READ","VENDOR_MANAGE","INSPECTION_READ","INSPECTION_SCHEDULE","INSPECTION_EXECUTE","INSPECTION_REVIEW","INSPECTION_REFER"]
+            enum: ["READ","ASSIGN","SCHEDULE","EXECUTE","VERIFY","CANCEL","ESTIMATE","VENDOR_READ","VENDOR_MANAGE","INSPECTION_READ","INSPECTION_SCHEDULE","INSPECTION_EXECUTE","INSPECTION_REVIEW","INSPECTION_REFER","LISTING_ENQUIRY"]
           minItems: 1
           maxItems: 14
           uniqueItems: true
@@ -9376,7 +9481,7 @@ components:
           type: "array"
           items:
             type: "string"
-            enum: ["READ","ASSIGN","SCHEDULE","EXECUTE","VERIFY","CANCEL","ESTIMATE","VENDOR_READ","VENDOR_MANAGE","INSPECTION_READ","INSPECTION_SCHEDULE","INSPECTION_EXECUTE","INSPECTION_REVIEW","INSPECTION_REFER"]
+            enum: ["READ","ASSIGN","SCHEDULE","EXECUTE","VERIFY","CANCEL","ESTIMATE","VENDOR_READ","VENDOR_MANAGE","INSPECTION_READ","INSPECTION_SCHEDULE","INSPECTION_EXECUTE","INSPECTION_REVIEW","INSPECTION_REFER","LISTING_ENQUIRY"]
         startsAt:
           type: "string"
           format: "date-time"

@@ -1,3 +1,4 @@
+import { publicEnquiries, staffEnquiries } from './modules/listing-enquiries';
 import { adminListings, publicListings } from './modules/public-listings';
 import { tenantNoticeRouter } from './modules/tenant-notice-routes';
 import { operationalDashboardRouter } from './modules/operational-dashboard/operational-dashboard-router';
@@ -83,9 +84,10 @@ export function createApp(): express.Application {
   api.use(openApiRouter);
   api.use('/auth', authRouter);
   api.use('/agreements', agreements);
-  api.use('/public/listings', publicListings);
+  api.use('/public/listings', publicEnquiries, publicListings);
   api.use(requireAgreementAcknowledgement);
   api.use('/admin/listings', adminListings);
+  api.use('/operations/listing-enquiries', staffEnquiries);
   api.use('/audit-logs', auditRouter);
   api.use('/users', userRouter);
   api.use('/settings/company', companySettingsRouter);
