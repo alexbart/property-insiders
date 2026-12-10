@@ -134,6 +134,7 @@ export function effective(
   };
 }
 const caps = {
+  LISTING_ENQUIRY: Permission.PROPERTY_READ,
   INSPECTION_READ: Permission.INSPECTION_READ,
   INSPECTION_SCHEDULE: Permission.INSPECTION_SCHEDULE,
   INSPECTION_EXECUTE: Permission.INSPECTION_EXECUTE,
@@ -470,7 +471,8 @@ assignments.post(
         const subject = await principal(tx, value.userId, undefined, true);
         if (
           !subject.roles.includes(value.staffRole as unknown as RoleName) ||
-          value.capabilities.some((action) => !can(subject, caps[action]))
+          value.capabilities.some((action) => !can(subject, caps[action])) ||
+          (value.staffRole !== 'PROPERTY_MANAGER' && value.capabilities.includes('LISTING_ENQUIRY'))
         )
           throw new ConflictError(
             'Staff role and permissions do not support this assignment',

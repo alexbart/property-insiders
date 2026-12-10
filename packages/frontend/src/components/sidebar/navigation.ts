@@ -58,6 +58,8 @@ const navigationSections: NavigationSection[] = [
       { name: 'Tenant Notices', href: '/tenant-notices', icon: FileText, permission: 'lease:terminate', role: 'ADMIN' },
       { name: 'My Maintenance', href: '/my-maintenance', icon: Wrench, permission: 'maintenance:own', role: 'TENANT' },
       { name: 'Vacancies & Viewings', href: '/vacancies', icon: Eye, permission: 'vacancy:read' },
+      { name: 'Listing Enquiries', href: '/listing-enquiries', icon: ClipboardList, permission: 'system:admin', role: 'ADMIN' },
+      { name: 'Listing Enquiries', href: '/listing-enquiries', icon: ClipboardList, permission: 'property:read', role: 'PROPERTY_MANAGER' },
       { name: 'Property Listings', href: '/listings', icon: Home, permission: 'system:admin', role: 'ADMIN' },
     ],
   },
@@ -83,6 +85,7 @@ export function useNavigationSections(): NavigationSection[] {
     items: section.items.filter((item) =>
       (!item.permission || hasPermission(item.permission)) &&
       (!item.role || hasRole(item.role)) &&
+      !(item.href === '/listing-enquiries' && item.role === 'PROPERTY_MANAGER' && hasRole('ADMIN') && hasPermission('system:admin')) &&
       (!item.roles || item.roles.some(hasRole)),
     ),
   })).filter((section) => section.items.length > 0);

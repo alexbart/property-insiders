@@ -538,6 +538,7 @@ model Landlord {
 }
 
 model Property {
+  listingEnquiries ListingEnquiry[]
   publicListings PublicListing[]
   approvalRequests ApprovalRequest[]
   officerLocationTag OfficerPropertyLocation?
@@ -1647,6 +1648,7 @@ model MaintenanceRequestEvent {
 }
 
 enum WorkCapability {
+  LISTING_ENQUIRY
   INSPECTION_READ
   INSPECTION_SCHEDULE
   INSPECTION_EXECUTE
@@ -1675,6 +1677,7 @@ enum WorkOrderStatus {
   CANCELLED
 }
 model PropertyManagementAssignment {
+  listingEnquiries ListingEnquiry[]
   inspections Inspection[]
   id String @id @default(uuid())
   userId String
@@ -1985,6 +1988,7 @@ enum PublicListingStatus {
 }
 
 model PublicListing {
+  listingEnquiries ListingEnquiry[]
   id String @id @default(uuid())
   kind PublicListingKind
   status PublicListingStatus @default(DRAFT)
@@ -2033,4 +2037,65 @@ model TenantNotice {
   @@index([leaseId, submittedAt])
   @@index([status, submittedAt])
   @@map("tenant_notices")
+}
+
+
+enum ListingEnquiryChannel {
+  CALLBACK
+  EMAIL
+}
+
+enum ListingEnquiryStatus {
+  NEW
+  ASSIGNED
+  IN_PROGRESS
+  CLOSED
+}
+
+model ListingEnquiry {
+  id String @id @default(uuid())
+  listingId String @map("listing_id")
+  listing PublicListing @relation(fields: [listingId], references: [id], onDelete: Restrict)
+  propertyId String @map("property_id")
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  listingTitle String @map("listing_title")
+  listingKind PublicListingKind @map("listing_kind")
+  listingPrice Decimal @db.Decimal(12, 2) @map("listing_price")
+  currency String @default("KES")
+  name String
+  channel ListingEnquiryChannel
+  contact String
+  callbackWindow String? @map("callback_window")
+  message String?
+  requestKey String @map("request_key")
+  requestHash String @map("request_hash")
+  rateKey String @map("rate_key")
+  status ListingEnquiryStatus @default(NEW)
+  assignmentId String? @map("assignment_id")
+  assignment PropertyManagementAssignment? @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
+  followUpAt DateTime? @map("follow_up_at")
+  revision Int @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+  events ListingEnquiryEvent[]
+
+  @@unique([listingId, requestKey])
+  @@index([propertyId, status, createdAt])
+  @@index([assignmentId, createdAt])
+  @@index([rateKey, createdAt])
+  @@map("listing_enquiries")
+}
+
+model ListingEnquiryEvent {
+  id String @id @default(uuid())
+  enquiryId String @map("enquiry_id")
+  enquiry ListingEnquiry @relation(fields: [enquiryId], references: [id], onDelete: Restrict)
+  revision Int
+  action String
+  actorId String? @map("actor_id")
+  outcome String?
+  note String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([enquiryId, revision])
+  @@map("listing_enquiry_events")
 }

@@ -1,3 +1,4 @@
+import { ListingEnquiriesInbox, ListingEnquiriesRouteGuard } from '@/features/properties/ListingEnquiries';
 import { AdminListings, PublicCatalogue } from '@/features/properties/PublicListings';
 import { TenantNoticesPage } from '@/features/tenants/TenantNoticesPage';
 import { MaintenanceCalendarPage } from '@/features/operational-dashboard/MaintenanceCalendarPage';
@@ -107,6 +108,9 @@ function StaffApplication(): JSX.Element {
           {/* Protected routes - no specific permission required beyond authentication */}
           <Route element={<ProtectedRoute />}>
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route element={<ListingEnquiriesRouteGuard />}>
+              <Route path="/listing-enquiries" element={<ListingEnquiriesInbox />} />
+            </Route>
             <Route path="/agreements" element={<AgreementsPage />} />
             <Route element={<PermissionRoute permission="system:admin" role="ADMIN" />}>
               <Route path="/agreement-administration" element={<AgreementAdministrationPage />} />

@@ -1,3 +1,4 @@
+import { PublicEnquiry } from './ListingEnquiries';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
@@ -230,6 +231,7 @@ export function PublicCatalogue() {
                 />
               ))}
             </div>
+            <PublicEnquiry key={detail.id} listingId={detail.id} title={detail.title} />
           </article>
         )}
         {list && (
