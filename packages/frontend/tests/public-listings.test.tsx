@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { App } from '../src/App';
@@ -47,14 +47,12 @@ it('browses and opens a filtered listing without an authentication session', asy
   expect(
     await screen.findByRole('link', { name: rental.title }),
   ).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText('Listing type'), {
-    target: { value: 'LAND' },
-  });
-  fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
+  const category = screen.getByRole('navigation', { name: 'Listing categories' });
+  fireEvent.click(within(category).getByRole('link', { name: 'Land for sale' }));
+  expect(await screen.findByRole('heading', { name: 'Land listings' })).toBeInTheDocument();
   const landLink = await screen.findByRole('link', { name: land.title });
-  expect(
-    screen.queryByRole('link', { name: rental.title }),
-  ).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: rental.title })).not.toBeInTheDocument();
+  expect(fetch.mock.calls.some(([url]) => url.includes('kind=LAND'))).toBe(true);
   fireEvent.click(landLink);
   expect(
     await screen.findByRole('heading', { name: land.title }),
