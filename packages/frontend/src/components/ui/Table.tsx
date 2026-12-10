@@ -2,11 +2,21 @@ import type { HTMLAttributes } from 'react';
 import { forwardRef } from 'react';
 import { twMerge } from 'tailwind-merge';
 
-interface TableProps extends HTMLAttributes<HTMLTableElement> {}
+interface TableProps extends HTMLAttributes<HTMLTableElement> {
+  scrollLabel?: string;
+}
 
 export const Table = forwardRef<HTMLTableElement, TableProps>(
-  ({ className, children, ...props }, ref) => (
-    <div className="overflow-x-auto">
+  ({ className, children, scrollLabel, ...props }, ref) => (
+    <div
+      className={twMerge(
+        'overflow-x-auto',
+        scrollLabel && 'rounded-lg border border-gray-200 focus-ring dark:border-slate-700'
+      )}
+      role={scrollLabel ? 'region' : undefined}
+      aria-label={scrollLabel}
+      tabIndex={scrollLabel ? 0 : undefined}
+    >
       <table
         ref={ref}
         className={twMerge('w-full caption-bottom text-sm', className)}
@@ -19,6 +29,24 @@ export const Table = forwardRef<HTMLTableElement, TableProps>(
 );
 
 Table.displayName = 'Table';
+
+export function RegisterTable({
+  label,
+  children,
+}: {
+  label: string;
+  children: TableProps['children'];
+}) {
+  return (
+    <Table
+      aria-label={label}
+      scrollLabel={label + ' register'}
+      className="min-w-[54rem] text-left [&_td]:py-3 [&_th]:h-auto [&_th]:py-3 [&_th]:font-semibold [&_th]:text-gray-700 [&_thead]:bg-gray-50 [&_thead_tr]:hover:bg-transparent dark:[&_thead]:bg-slate-800 dark:[&_th]:text-slate-200 dark:[&_tr]:border-slate-700 dark:[&_tbody_tr]:hover:bg-slate-800/60"
+    >
+      {children}
+    </Table>
+  );
+}
 
 interface TableHeaderProps extends HTMLAttributes<HTMLTableSectionElement> {}
 

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Badge } from '@/components/ui/Badge';
-import { Table, TableHeader, TableBody, TableRow, TableCell, TableHead } from '@/components/ui/Table';
+import { RegisterTable, TableHeader, TableBody, TableRow, TableCell, TableHead } from '@/components/ui/Table';
 import { Pagination } from '@/components/ui/Pagination';
 import { Search, Plus, Eye, Home, Building, Loader2, MapPin } from 'lucide-react';
 import { listProperties, type Property, type PropertyListParams, type PropertyListResponse, type PropertyClassification, type PropertyType, type PropertyStatus } from './api';
@@ -91,7 +91,7 @@ export function PropertiesPage(): JSX.Element {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Properties</h1>
-          <p className="text-gray-500">Manage property portfolio and assets</p>
+          <p className="text-gray-500 dark:text-slate-400">Manage property portfolio and assets</p>
         </div>
         {canCreate && (
           <Button onClick={() => navigate('/properties/create')}>
@@ -178,15 +178,15 @@ export function PropertiesPage(): JSX.Element {
         </div>
 
         <div className="overflow-x-auto">
-          <Table>
+          <RegisterTable label="Properties">
             <TableHeader>
               <TableRow>
                 <TableHead>Reference</TableHead>
                 <TableHead>Name</TableHead>
                 <TableHead>Classification</TableHead>
                 <TableHead>Type</TableHead>
-                <TableHead className="hidden md:table-cell">Location</TableHead>
-                <TableHead className="hidden md:table-cell">Status</TableHead>
+                <TableHead>Location</TableHead>
+                <TableHead>Status</TableHead>
                 <TableHead className="w-32">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -214,11 +214,11 @@ export function PropertiesPage(): JSX.Element {
                         {property.classification}
                       </Badge>
                     </TableCell>
-                    <TableCell className="hidden sm:table-cell">{property.type}</TableCell>
-                    <TableCell className="hidden md:table-cell text-gray-500 text-sm">
+                    <TableCell>{property.type}</TableCell>
+                    <TableCell className="text-gray-500 text-sm dark:text-slate-400">
                       {property.city || property.county || '—'}
                     </TableCell>
-                    <TableCell className="hidden md:table-cell">
+                    <TableCell>
                       <Badge variant={getStatusBadgeVariant(property.status)}>
                         {property.status.replace('_', ' ')}
                       </Badge>
@@ -238,7 +238,7 @@ export function PropertiesPage(): JSX.Element {
                 ))
               )}
             </TableBody>
-          </Table>
+          </RegisterTable>
         </div>
 
         {total > limit && (

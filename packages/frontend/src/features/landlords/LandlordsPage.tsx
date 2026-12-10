@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Badge } from '@/components/ui/Badge';
-import { Table, TableHeader, TableBody, TableRow, TableCell, TableHead } from '@/components/ui/Table';
+import { RegisterTable, TableHeader, TableBody, TableRow, TableCell, TableHead } from '@/components/ui/Table';
 import { Pagination } from '@/components/ui/Pagination';
 import { Search, Plus, Eye, Building2, User, Loader2 } from 'lucide-react';
 import { listLandlords, type Landlord, type LandlordListParams, type LandlordListResponse } from './api';
@@ -65,7 +65,7 @@ export function LandlordsPage(): JSX.Element {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Landlords</h1>
-          <p className="text-gray-500">Manage landlord profiles and ownership relationships</p>
+          <p className="text-gray-500 dark:text-slate-400">Manage landlord profiles and ownership relationships</p>
         </div>
         {canCreate && (
           <Button onClick={() => navigate('/landlords/create')}>
@@ -118,14 +118,14 @@ export function LandlordsPage(): JSX.Element {
         </div>
 
         <div className="overflow-x-auto">
-          <Table>
+          <RegisterTable label="Landlords">
             <TableHeader>
               <TableRow>
                 <TableHead>Name</TableHead>
                 <TableHead>Type</TableHead>
-                <TableHead className="hidden md:table-cell">Contact</TableHead>
-                <TableHead className="hidden lg:table-cell">Identification</TableHead>
-                <TableHead className="hidden md:table-cell">Status</TableHead>
+                <TableHead>Contact</TableHead>
+                <TableHead>Identification</TableHead>
+                <TableHead>Status</TableHead>
                 <TableHead className="w-32">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -152,13 +152,13 @@ export function LandlordsPage(): JSX.Element {
                         {landlord.type}
                       </Badge>
                     </TableCell>
-                    <TableCell className="hidden md:table-cell text-gray-500">
+                    <TableCell className="text-gray-500 dark:text-slate-400">
                       {landlord.email || landlord.phone || '—'}
                     </TableCell>
-                    <TableCell className="hidden lg:table-cell text-gray-500 text-sm">
+                    <TableCell className="text-gray-500 text-sm dark:text-slate-400">
                       {landlord.type === 'CORPORATE' ? landlord.registrationNo : landlord.identification || '—'}
                     </TableCell>
-                    <TableCell className="hidden md:table-cell">
+                    <TableCell>
                       <Badge variant={landlord.status === 'ACTIVE' ? 'success' : 'secondary'}>
                         {landlord.status}
                       </Badge>
@@ -178,7 +178,7 @@ export function LandlordsPage(): JSX.Element {
                 ))
               )}
             </TableBody>
-          </Table>
+          </RegisterTable>
         </div>
 
         {total > limit && (
