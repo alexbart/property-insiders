@@ -58,7 +58,7 @@ const navigationSections: NavigationSection[] = [
       { name: 'Tenant Notices', href: '/tenant-notices', icon: FileText, permission: 'lease:terminate', role: 'ADMIN' },
       { name: 'My Maintenance', href: '/my-maintenance', icon: Wrench, permission: 'maintenance:own', role: 'TENANT' },
       { name: 'Vacancies & Viewings', href: '/vacancies', icon: Eye, permission: 'vacancy:read' },
-      { name: 'Property Listings', href: '/listings', icon: Home, permission: 'listing:read' },
+      { name: 'Property Listings', href: '/listings', icon: Home, permission: 'system:admin', role: 'ADMIN' },
     ],
   },
   {

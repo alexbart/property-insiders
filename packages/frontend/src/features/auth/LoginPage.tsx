@@ -60,6 +60,8 @@ export function LoginPage(): JSX.Element {
             <a href="/auth/forgot-password" className="font-medium text-primary-600 hover:text-primary-500">
               reset your password
             </a>
+            <span aria-hidden="true"> · </span>
+            <a href="/browse" className="font-medium text-primary-600 hover:text-primary-500">Browse rentals and land</a>
           </p>
         </div>
 

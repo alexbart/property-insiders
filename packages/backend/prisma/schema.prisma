@@ -538,6 +538,7 @@ model Landlord {
 }
 
 model Property {
+  publicListings PublicListing[]
   approvalRequests ApprovalRequest[]
   officerLocationTag OfficerPropertyLocation?
   officerScopeGrants OfficerScopeGrant[]
@@ -777,6 +778,7 @@ model TenantReferenceCounter {
 }
 
 model Unit {
+  publicListings PublicListing[]
   inspections Inspection[]
   workOrders WorkOrder[]
   maintenanceRequests MaintenanceRequest[]
@@ -1971,6 +1973,38 @@ model CompanySettings {
 }
 
 
+enum PublicListingKind {
+  RENTAL
+  LAND
+}
+
+enum PublicListingStatus {
+  DRAFT
+  PUBLISHED
+  WITHDRAWN
+}
+
+model PublicListing {
+  id String @id @default(uuid())
+  kind PublicListingKind
+  status PublicListingStatus @default(DRAFT)
+  propertyId String @map("property_id")
+  unitId String? @map("unit_id")
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  unit Unit? @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  title String
+  description String
+  area String
+  price Decimal @db.Decimal(12, 2)
+  acreage Decimal? @db.Decimal(12, 4)
+  photoIds String[] @default([]) @map("photo_ids")
+  publishedAt DateTime? @map("published_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([status, publishedAt, id])
+  @@index([propertyId])
+  @@index([unitId])
+  @@map("public_listings")
 enum TenantNoticeStatus {
   SUBMITTED
   ACCEPTED

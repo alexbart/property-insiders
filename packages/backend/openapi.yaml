@@ -21,6 +21,104 @@ tags:
   - name: Finance
     description: Permission-scoped rental receivables and ledger entries
 paths:
+  /public/listings:
+    get:
+      summary: Browse currently available rental and land listings
+      security: []
+      parameters:
+        - { in: query, name: kind, schema: { type: string, enum: [RENTAL, LAND] } }
+        - { in: query, name: area, schema: { type: string, maxLength: 100 } }
+        - { in: query, name: minPrice, schema: { type: string }, description: Minimum advertised price in KES }
+        - { in: query, name: maxPrice, schema: { type: string }, description: Maximum advertised price in KES }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 } }
+      responses:
+        '200':
+          description: Public catalogue page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [listings, hasMore]
+                properties:
+                  listings:
+                    type: array
+                    items: { $ref: '#/components/schemas/PublicCatalogueListing' }
+                  hasMore: { type: boolean }
+  /public/listings/{id}:
+    get:
+      summary: View an available public listing
+      security: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Public listing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicCatalogueListing' }
+        '404': { description: Listing unavailable }
+  /public/listings/{id}/photos/{photoId}:
+    get:
+      summary: View an approved public listing photo
+      security: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: photoId, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Approved listing image
+          content:
+            image/webp: { schema: { type: string, format: binary } }
+        '404': { description: Photo or listing unavailable }
+  /admin/listings:
+    get:
+      summary: List staff drafts and publications
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 } }
+      responses:
+        '200': { description: Administrator listing page }
+        '403': { description: Administrator access required }
+    post:
+      summary: Create a staff listing draft
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, propertyId, title, description, area, price]
+              additionalProperties: false
+              properties:
+                kind: { type: string, enum: [RENTAL, LAND] }
+                propertyId: { type: string }
+                unitId: { type: string, description: Required for rentals }
+                acreage: { type: string, description: Required for land in acres }
+                title: { type: string, maxLength: 120 }
+                description: { type: string, maxLength: 3000 }
+                area: { type: string, maxLength: 100 }
+                price: { type: string, description: Advertised amount in KES }
+                photoIds: { type: array, items: { type: string }, maxItems: 8, uniqueItems: true }
+      responses:
+        '201': { description: Draft created }
+        '403': { description: Administrator access required }
+        '409': { description: Invalid listing source or photo selection }
+  /admin/listings/{id}/{action}:
+    post:
+      summary: Publish or withdraw a listing
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: action, required: true, schema: { type: string, enum: [publish, withdraw] } }
+      responses:
+        '200': { description: Listing transition recorded }
+        '403': { description: Administrator access required }
+        '404': { description: Listing unavailable }
+        '409': { description: Source unavailable or transition invalid }
   /agreements/status:
     get:
       summary: Check whether the signed-in user has a pending agreement
@@ -8120,6 +8218,20 @@ components:
       type: http
       scheme: bearer
   schemas:
+    PublicCatalogueListing:
+      type: object
+      required: [id, kind, title, description, area, price, acreage, unitType, photoIds]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [RENTAL, LAND] }
+        title: { type: string }
+        description: { type: string }
+        area: { type: string }
+        price: { type: string }
+        acreage: { type: string, nullable: true }
+        unitType: { type: string, nullable: true }
+        photoIds: { type: array, items: { type: string }, maxItems: 8 }
     TenantNotice:
       type: object
       required: [id, leaseId, lease, submittedAt, receivedOn, earliestMoveOutOn, moveOutOn, status, decidedAt, message]

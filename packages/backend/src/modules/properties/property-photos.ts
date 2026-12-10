@@ -94,7 +94,16 @@ export async function uploadPropertyPhoto(req: Request, res: Response) {
 export async function readPropertyPhoto(req: Request, res: Response) {
   const { id, photoId } = z.object({ id: z.string().cuid(), photoId: z.string().cuid() }).parse(req.params);
   const photo = await prisma.propertyMedia.findFirst({ where: { id: photoId, propertyId: id } });
-  if (!photo?.storageKey.startsWith(storagePrefix + prefix + id + '/')) throw new NotFoundError('Property photo');
+  if (!photo) throw new NotFoundError('Property photo');
+  await sendPropertyPhoto(res, photo);
+}
+
+export async function sendPropertyPhoto(
+  res: Response,
+  photo: { propertyId: string; storageKey: string; contentType: string },
+  publicDisplay = false,
+) {
+  if (!photo.storageKey.startsWith(storagePrefix + prefix + photo.propertyId + '/')) throw new NotFoundError('Property photo');
   const contentType = photoContentType.safeParse(photo.contentType);
   if (!contentType.success) throw new NotFoundError('Property photo');
   const format = formats[contentType.data];
@@ -103,16 +112,26 @@ export async function readPropertyPhoto(req: Request, res: Response) {
     public_id: photo.storageKey.slice(storagePrefix.length), format, type: 'authenticated',
     expires_at: String(Math.floor(Date.now() / 1000) + 120),
   }, config);
-  let bytes: ArrayBuffer;
+  let bytes: Buffer;
+  let responseType: string = photo.contentType;
   try {
     const result = await fetch(config.endpoint + 'download?' + query.toString(), { signal: AbortSignal.timeout(12000) });
     if (!result.ok) throw new Error('Unavailable');
-    bytes = await result.arrayBuffer();
-    if (bytes.byteLength > maxPhotoBytes || !matchesPhoto(Buffer.from(bytes), format)) throw new Error('Invalid image');
+    bytes = Buffer.from(await result.arrayBuffer());
+    if (bytes.byteLength > maxPhotoBytes || !matchesPhoto(bytes, format)) throw new Error('Invalid image');
+    if (publicDisplay) {
+      const { default: sharp } = await import('sharp');
+      bytes = await sharp(bytes, { limitInputPixels: 24_000_000 })
+        .rotate()
+        .resize({ width: 1280, height: 960, fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 82 })
+        .toBuffer();
+      responseType = 'image/webp';
+    }
   } catch {
     throw new AppError('PHOTO_STORAGE_ERROR', 'The photo could not be loaded.', 502);
   }
-  res.set('Cache-Control', 'private, no-store').type(photo.contentType).send(Buffer.from(bytes));
+  res.set('Cache-Control', 'private, no-store').type(responseType).send(bytes);
 }
 
 export async function removePropertyPhoto(req: Request, res: Response) {
