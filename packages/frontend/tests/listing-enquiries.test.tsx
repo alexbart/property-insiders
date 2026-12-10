@@ -1,8 +1,24 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { PublicEnquiry } from '../src/features/properties/ListingEnquiries';
+import { MemoryRouter } from 'react-router-dom';
+import { apiClient } from '@/lib/api';
+import {
+  ListingEnquiriesInbox,
+  PublicEnquiry,
+} from '../src/features/properties/ListingEnquiries';
+
+vi.mock('@/features/auth/AuthContext', () => ({
+  useAuth: () => ({ hasRole: () => false, hasPermission: () => false }),
+}));
 
 afterEach(() => {
+  vi.restoreAllMocks();
   cleanup();
   vi.unstubAllGlobals();
 });
@@ -49,3 +65,69 @@ it('requests only the preferred contact detail and retries anonymously with the 
     }),
   );
 });
+
+it('lists all enquiry statuses in a register and opens contact details only on demand', async () => {
+  const rows = ['NEW', 'ASSIGNED', 'IN_PROGRESS', 'CLOSED'].map(
+    (status, index) => ({
+      id: 'test-row-' + index,
+      listingTitle: 'Synthetic listing ' + index,
+      listingKind: index % 2 ? 'LAND' : 'RENTAL',
+      channel: index % 2 ? 'EMAIL' : 'CALLBACK',
+      status,
+      listingPrice: '12500',
+      currency: 'KES',
+      revision: 0,
+      createdAt: '2026-12-10T08:00:00.000Z',
+      followUpAt: index === 1 ? '2026-12-11T08:30:00.000Z' : null,
+      assignment:
+        index === 1
+          ? {
+              user: {
+                fullName: 'Synthetic Manager',
+                email: 'manager@example.test',
+              },
+            }
+          : null,
+    }),
+  );
+  const contact = 'customer@example.test';
+  vi.spyOn(apiClient, 'get').mockImplementation(async (path) => ({
+    data: path.endsWith('/test-row-1')
+      ? {
+          ...rows[1],
+          name: 'Synthetic customer',
+          contact,
+          message: null,
+          events: [],
+        }
+      : { enquiries: rows, hasMore: false },
+  }));
+  render(
+    <MemoryRouter>
+      <ListingEnquiriesInbox />
+    </MemoryRouter>,
+  );
+  const table = screen.getByRole('table', { name: 'Listing enquiry records' });
+  expect(
+    within(table).getByRole('columnheader', { name: 'Assigned to' }),
+  ).toBeInTheDocument();
+  for (const status of ['New', 'Assigned', 'In progress', 'Closed']) {
+    expect(
+      await within(table).findByRole('cell', { name: status, exact: true }),
+    ).toBeInTheDocument();
+  }
+  expect(
+    within(table).getByRole('cell', { name: 'Synthetic Manager' }),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(contact)).not.toBeInTheDocument();
+  fireEvent.click(
+    within(table).getByRole('button', {
+      name: 'Open enquiry for Synthetic listing 1 (email)',
+    }),
+  );
+  expect(
+    await within(
+      await screen.findByRole('region', { name: 'Enquiry detail' }, {}, { timeout: 10000 }),
+    ).findByText(contact),
+  ).toBeInTheDocument();
+}, 15000);

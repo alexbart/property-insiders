@@ -1,3 +1,11 @@
+import { Badge } from '@/components/ui/Badge';
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableCell,
+} from '@/components/ui/Table';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, Navigate, Outlet } from 'react-router-dom';
@@ -19,6 +27,7 @@ type Summary = {
   revision: number;
   assignmentId: string | null;
   followUpAt: string | null;
+  createdAt: string;
   assignment: { user: { fullName: string | null; email: string } } | null;
 };
 type Detail = Summary & {
@@ -455,18 +464,59 @@ function EnquiryDetail({
         </>
       )}
       <h3 className="font-semibold">Enquiry history</h3>
-      <ol className="space-y-2">
-        {row.events.map((event) => (
-          <li key={event.revision}>
-            <p>
-              {label(event.action)}
-              {event.outcome && ' · ' + label(event.outcome)} ·{' '}
-              {time.format(new Date(event.createdAt))}
-            </p>
-            {event.note && <p>{event.note}</p>}
-          </li>
-        ))}
-      </ol>
+      <div
+        className="rounded-lg border dark:border-slate-700"
+        role="region"
+        aria-label="Enquiry history records"
+        tabIndex={0}
+      >
+        <Table aria-label="Enquiry history" className="min-w-[31rem] text-left">
+          <TableHeader className="bg-gray-50 text-gray-700 dark:bg-slate-800 dark:text-slate-200">
+            <TableRow className="dark:border-slate-700 hover:bg-transparent">
+              {['Date (Nairobi)', 'Action', 'Outcome', 'Note'].map((column) => (
+                <th
+                  key={column}
+                  scope="col"
+                  className="whitespace-nowrap px-4 py-3 font-semibold"
+                >
+                  {column}
+                </th>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {row.events.map((event) => (
+              <TableRow
+                key={event.revision}
+                className="dark:border-slate-700 dark:hover:bg-slate-800/60"
+              >
+                <TableCell className="whitespace-nowrap py-3">
+                  <time dateTime={event.createdAt}>
+                    {time.format(new Date(event.createdAt))}
+                  </time>
+                </TableCell>
+                <th
+                  scope="row"
+                  className="whitespace-nowrap px-4 py-3 text-left font-medium capitalize"
+                >
+                  {label(event.action)}
+                </th>
+                <TableCell className="py-3 capitalize">
+                  {event.outcome ? label(event.outcome) : '—'}
+                </TableCell>
+                <TableCell className="min-w-36 whitespace-pre-wrap break-words py-3">
+                  {event.note || '—'}
+                </TableCell>
+              </TableRow>
+            ))}
+            {row.events.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={4}>No events recorded.</TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </div>
     </section>
   );
 }
@@ -576,31 +626,141 @@ export function ListingEnquiriesInbox() {
         <button className={control}>Filter enquiries</button>
       </form>
       {error && <p role="alert">{error}</p>}
-      {inbox?.enquiries.length === 0 && <p>No enquiries in this view.</p>}
-      <ul className="space-y-2">
-        {inbox?.enquiries.map((item) => (
-          <li key={item.id}>
-            <button
-              className="underline"
-              onClick={() => {
-                setDetail(undefined);
-                setDetailError('');
-                if (selected === item.id) setReload((value) => value + 1);
-                else setSelected(item.id);
-              }}
-            >
-              {item.listingTitle} · {statusLabels[item.status]} ·{' '}
-              {item.channel === 'CALLBACK' ? 'Callback' : 'Email'}
-            </button>
-            {item.assignment && (
-              <span>
-                {' '}
-                · {item.assignment.user.fullName || item.assignment.user.email}
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
+      <section aria-labelledby="enquiry-register-heading" className="space-y-3">
+        <div>
+          <h2 id="enquiry-register-heading" className="font-semibold">
+            Enquiry register
+          </h2>
+          <p className="text-sm text-gray-600 dark:text-slate-300">
+            Dates and times shown in Nairobi time.
+          </p>
+        </div>
+        <div
+          className="rounded-lg border border-gray-200 dark:border-slate-700 focus-ring"
+          role="region"
+          aria-label="Enquiry records"
+          tabIndex={0}
+        >
+          <Table
+            aria-label="Listing enquiry records"
+            className="min-w-[54rem] text-left"
+          >
+            <TableHeader className="bg-gray-50 text-gray-700 dark:bg-slate-800 dark:text-slate-200">
+              <TableRow className="dark:border-slate-700 hover:bg-transparent">
+                {[
+                  'Listing',
+                  'Channel',
+                  'Status',
+                  'Assigned to',
+                  'Received',
+                  'Follow-up',
+                  'Details',
+                ].map((column) => (
+                  <th
+                    key={column}
+                    scope="col"
+                    className="whitespace-nowrap px-4 py-3 font-semibold"
+                  >
+                    {column}
+                  </th>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {inbox?.enquiries.map((item) => (
+                <TableRow
+                  key={item.id}
+                  className="dark:border-slate-700 dark:hover:bg-slate-800/60"
+                >
+                  <th
+                    scope="row"
+                    className="min-w-48 px-4 py-3 text-left font-medium"
+                  >
+                    {item.listingTitle}
+                    <span className="mt-1 block text-xs font-normal text-gray-600 dark:text-slate-300">
+                      {item.listingKind === 'RENTAL' ? 'Rental' : 'Land'}
+                    </span>
+                  </th>
+                  <TableCell className="whitespace-nowrap py-3">
+                    {item.channel === 'CALLBACK' ? 'Callback' : 'Email'}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap py-3">
+                    <Badge
+                      size="sm"
+                      variant={
+                        item.status === 'NEW'
+                          ? 'warning'
+                          : item.status === 'CLOSED'
+                            ? 'success'
+                            : 'default'
+                      }
+                    >
+                      {statusLabels[item.status]}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="min-w-32 break-words py-3">
+                    {item.assignment
+                      ? item.assignment.user.fullName ||
+                        item.assignment.user.email
+                      : 'Unassigned'}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap py-3">
+                    <time dateTime={item.createdAt}>
+                      {time.format(new Date(item.createdAt))}
+                    </time>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap py-3">
+                    {item.followUpAt ? (
+                      <time dateTime={item.followUpAt}>
+                        {time.format(new Date(item.followUpAt))}
+                      </time>
+                    ) : (
+                      <span aria-label="No follow-up scheduled">—</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap py-3">
+                    <button
+                      type="button"
+                      className="font-medium text-primary-700 underline dark:text-teal-300"
+                      aria-label={
+                        'Open enquiry for ' +
+                        item.listingTitle +
+                        ' (' +
+                        (item.channel === 'CALLBACK' ? 'callback' : 'email') +
+                        ')'
+                      }
+                      aria-expanded={detail?.id === item.id}
+                      onClick={() => {
+                        setDetail(undefined);
+                        setDetailError('');
+                        if (selected === item.id)
+                          setReload((value) => value + 1);
+                        else setSelected(item.id);
+                      }}
+                    >
+                      View details
+                    </button>
+                  </TableCell>
+                </TableRow>
+              ))}
+              {inbox?.enquiries.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={7} className="text-center">
+                    No enquiries in this view.
+                  </TableCell>
+                </TableRow>
+              )}
+              {!inbox && !error && (
+                <TableRow>
+                  <TableCell colSpan={7} className="text-center">
+                    <span role="status">Loading enquiries…</span>
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      </section>
       <div className="flex gap-2">
         {page > 1 && (
           <button className={control} onClick={() => setPage(page - 1)}>

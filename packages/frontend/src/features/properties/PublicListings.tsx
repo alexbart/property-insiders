@@ -1,3 +1,11 @@
+import { Badge } from '@/components/ui/Badge';
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableCell,
+} from '@/components/ui/Table';
 import { PublicEnquiry } from './ListingEnquiries';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -231,7 +239,11 @@ export function PublicCatalogue() {
                 />
               ))}
             </div>
-            <PublicEnquiry key={detail.id} listingId={detail.id} title={detail.title} />
+            <PublicEnquiry
+              key={detail.id}
+              listingId={detail.id}
+              title={detail.title}
+            />
           </article>
         )}
         {list && (
@@ -561,47 +573,124 @@ export function AdminListings() {
       </form>
       {error && <p role="alert">{error}</p>}
       {feedback && <p role="status">{feedback}</p>}
-      <h2 className="text-lg font-semibold">Review and publish</h2>
-      {results?.listings.map((listing) => (
-        <article key={listing.id} className="space-y-2 rounded-xl border p-4">
-          <h3 className="font-semibold">
-            {listing.title} · {listing.status.toLowerCase()}
-          </h3>
-          <p>
-            {listing.area} · {listing.photoIds.length} approved photos
-          </p>
-          <p className="whitespace-pre-wrap">{listing.description}</p>
-          <p>
-            {currency.format(Number(listing.price))}
-            {listing.kind === 'RENTAL'
-              ? ' per month'
-              : ' · ' + listing.acreage + ' acres'}
-          </p>
-          {listing.status === 'DRAFT' && (
-            <button
-              className={action}
-              disabled={busy}
-              onClick={() => void save('/' + listing.id + '/publish')}
-            >
-              Publish listing
-            </button>
-          )}
-          {listing.status === 'PUBLISHED' && (
-            <Link className="mr-4 underline" to={'/browse/' + listing.id}>
-              View public listing
-            </Link>
-          )}
-          {listing.status !== 'WITHDRAWN' && (
-            <button
-              className={control}
-              disabled={busy}
-              onClick={() => void save('/' + listing.id + '/withdraw')}
-            >
-              Withdraw listing
-            </button>
-          )}
-        </article>
-      ))}
+      <h2 id="listing-register-heading" className="text-lg font-semibold">
+        Review and publish
+      </h2>
+      <div
+        className="rounded-lg border dark:border-slate-700"
+        role="region"
+        aria-labelledby="listing-register-heading"
+        tabIndex={0}
+      >
+        <Table aria-label="Listing records" className="min-w-[51rem] text-left">
+          <TableHeader className="bg-gray-50 text-gray-700 dark:bg-slate-800 dark:text-slate-200">
+            <TableRow className="dark:border-slate-700 hover:bg-transparent">
+              {['Listing', 'Area', 'Price', 'Status', 'Actions'].map(
+                (column) => (
+                  <th
+                    key={column}
+                    scope="col"
+                    className="whitespace-nowrap px-4 py-3 font-semibold"
+                  >
+                    {column}
+                  </th>
+                ),
+              )}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {results?.listings.map((listing) => (
+              <TableRow
+                key={listing.id}
+                className="dark:border-slate-700 dark:hover:bg-slate-800/60"
+              >
+                <th
+                  scope="row"
+                  className="max-w-lg px-4 py-3 text-left font-medium"
+                >
+                  {listing.title}
+                  <p className="mt-1 whitespace-pre-wrap break-words text-xs font-normal text-gray-600 dark:text-slate-300">
+                    {listing.description}
+                  </p>
+                </th>
+                <TableCell className="py-3">
+                  {listing.area}
+                  <span className="mt-1 block text-xs text-gray-600 dark:text-slate-300">
+                    {listing.photoIds.length} approved photos
+                  </span>
+                </TableCell>
+                <TableCell className="whitespace-nowrap py-3">
+                  {currency.format(Number(listing.price))}
+                  <span className="mt-1 block text-xs text-gray-600 dark:text-slate-300">
+                    {listing.kind === 'RENTAL'
+                      ? 'Per month'
+                      : listing.acreage + ' acres'}
+                  </span>
+                </TableCell>
+                <TableCell className="py-3">
+                  <Badge
+                    size="sm"
+                    className="capitalize"
+                    variant={
+                      listing.status === 'PUBLISHED'
+                        ? 'success'
+                        : listing.status === 'DRAFT'
+                          ? 'warning'
+                          : 'default'
+                    }
+                  >
+                    {listing.status.toLowerCase()}
+                  </Badge>
+                </TableCell>
+                <TableCell className="py-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {listing.status === 'DRAFT' && (
+                      <button
+                        className={action}
+                        disabled={busy}
+                        onClick={() => void save('/' + listing.id + '/publish')}
+                      >
+                        Publish listing
+                      </button>
+                    )}
+                    {listing.status === 'PUBLISHED' && (
+                      <Link className="underline" to={'/browse/' + listing.id}>
+                        View public listing
+                      </Link>
+                    )}
+                    {listing.status !== 'WITHDRAWN' && (
+                      <button
+                        className={control}
+                        disabled={busy}
+                        onClick={() =>
+                          void save('/' + listing.id + '/withdraw')
+                        }
+                      >
+                        Withdraw listing
+                      </button>
+                    )}
+                    {listing.status === 'WITHDRAWN' && (
+                      <span aria-label="No actions available">—</span>
+                    )}
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+            {results?.listings.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={5}>No listing records.</TableCell>
+              </TableRow>
+            )}
+            {!results && !error && (
+              <TableRow>
+                <TableCell colSpan={5}>
+                  <span role="status">Loading listings…</span>
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </div>
       <div className="flex gap-3">
         {page > 1 && (
           <button className={control} onClick={() => setPage(page - 1)}>
