@@ -67,6 +67,10 @@ it('pins the exact PDF, gates only applicable portal users, and preserves acknow
     expect.objectContaining({ id: landlordAssignment, effectiveOn, acknowledgedAt: null }),
   ]));
   await get(base + '/admin/assignments', tenantUser).expect(403);
+  const adminPreview = base + '/admin/assignments/' + tenantAssignment + '/document';
+  await get(adminPreview, tenantUser).expect(403);
+  await get(adminPreview, staff).expect(200).expect('Content-Type', /application\/pdf/)
+    .expect('Content-Disposition', /inline/).expect('Cache-Control', 'private, no-store');
   expect((await get(base + '/status', tenantUser).expect(200)).body.pending).toBe(true);
   expect((await get(base + '/status', landlordUser).expect(200)).body.pending).toBe(true);
   expect((await get(base + '/status', stranger).expect(200)).body.pending).toBe(false);

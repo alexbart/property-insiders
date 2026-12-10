@@ -36,6 +36,28 @@ async function download(path: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+async function openAssignedPdf(assignment: string) {
+  const preview = window.open('about:blank', '_blank');
+  if (!preview) throw new Error('Allow pop-ups for this site to open the agreement preview.');
+  preview.opener = null;
+  try {
+    const { data } = await apiClient.get<Blob>('/agreements/admin/assignments/' + encodeURIComponent(assignment) + '/document', {
+      responseType: 'blob',
+    });
+    if (preview.closed) return;
+    const url = URL.createObjectURL(data);
+    preview.location.replace(url);
+    const monitor = window.setInterval(() => {
+      if (!preview.closed) return;
+      window.clearInterval(monitor);
+      URL.revokeObjectURL(url);
+    }, 1000);
+  } catch (failure) {
+    preview.close();
+    throw failure;
+  }
+}
+
 export function AgreementGate(): JSX.Element {
   const { hasRole, user } = useAuth();
   const { pathname, key: locationKey } = useLocation();
@@ -190,7 +212,7 @@ export function AgreementAdministrationPage(): JSX.Element {
         {assignments?.items.length === 0 && <p className="text-sm text-gray-600">No agreement assignments yet.</p>}
         {!!assignments?.items.length && (
           <div className="overflow-x-auto rounded-lg border focus-ring" role="region" aria-label="Agreement assignments" tabIndex={0}>
-            <table className="w-full min-w-[48rem] text-left text-sm">
+            <table className="w-full min-w-[55rem] text-left text-sm">
               <caption className="sr-only">Agreement assignments and acknowledgement status</caption>
               <thead className="border-b bg-gray-50 text-gray-700">
                 <tr>
@@ -199,6 +221,7 @@ export function AgreementAdministrationPage(): JSX.Element {
                   <th scope="col" className="px-4 py-3 font-semibold">Effective date</th>
                   <th scope="col" className="px-4 py-3 font-semibold">Acknowledged at</th>
                   <th scope="col" className="px-4 py-3 font-semibold">Status</th>
+                  <th scope="col" className="px-4 py-3 font-semibold">Preview</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -226,6 +249,16 @@ export function AgreementAdministrationPage(): JSX.Element {
                       <Badge size="sm" variant={item.acknowledgedAt ? 'success' : 'warning'} className="whitespace-nowrap">
                         {item.acknowledgedAt ? 'Acknowledged' : 'Awaiting acknowledgement'}
                       </Badge>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      <button className="text-primary-700 underline" type="button"
+                        aria-label={`Open ${item.title}, version ${item.version}, in a new tab`}
+                        onClick={() => {
+                          setError('');
+                          void openAssignedPdf(item.id).catch((failure: unknown) =>
+                            setError(failure instanceof Error && failure.message.startsWith('Allow pop-ups')
+                              ? failure.message : 'The agreement preview could not be opened.'));
+                        }}>Open PDF</button>
                     </td>
                   </tr>
                 ))}
