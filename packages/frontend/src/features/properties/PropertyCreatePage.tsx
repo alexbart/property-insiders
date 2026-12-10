@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Card } from '@/components/ui/Card';
@@ -12,6 +12,8 @@ import { ArrowLeft, Save, MapPin, Plus, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { createProperty, listLandlordsForSelection, type CreatePropertyRequest, type CreateOwnershipShareRequest, type PropertyClassification, type PropertyType, PROPERTY_CLASSIFICATION_OPTIONS, PROPERTY_TYPE_OPTIONS } from './api';
 
+import { isSupportedPropertyPhoto, propertyPhotoUploadError, supportedTypes, uploadPropertyPhoto } from './PropertyPhotoGallery';
+
 type OwnershipShareForm = {
   landlordId: string;
   percentage: string;
@@ -22,7 +24,10 @@ type OwnershipShareForm = {
 
 export function PropertyCreatePage(): JSX.Element {
   const navigate = useNavigate();
-  const { hasPermission } = useAuth();
+  const { hasPermission, hasRole } = useAuth();
+  const photoPicker = useRef<HTMLInputElement>(null);
+  const [photos, setPhotos] = useState<File[]>([]);
+  const [photoError, setPhotoError] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [formData, setFormData] = useState<CreatePropertyRequest>({
@@ -62,6 +67,7 @@ export function PropertyCreatePage(): JSX.Element {
   });
 
   const canCreate = hasPermission('property:create');
+  const canUploadPhotos = hasRole('ADMIN') && hasPermission('property:read') && hasPermission('property:update');
 
   useEffect(() => {
     const fetchLandlords = async () => {
@@ -72,11 +78,21 @@ export function PropertyCreatePage(): JSX.Element {
   }, []);
 
   const handleSave = async () => {
-    if (!canCreate) return;
+    if (!canCreate || loading || photoError) return;
     try {
       setLoading(true);
       const newProperty = await createProperty(formData);
-      navigate(`/properties/${newProperty.id}`);
+      const photoFailures: string[] = [];
+      for (const file of canUploadPhotos ? photos : []) {
+        try {
+          await uploadPropertyPhoto(newProperty.id, file);
+        } catch (cause) {
+          photoFailures.push(file.name + ': ' + propertyPhotoUploadError(cause));
+        }
+      }
+      navigate(`/properties/${newProperty.id}`, {
+        state: photoFailures.length ? { photoFailures } : null,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create property');
     } finally {
@@ -179,8 +195,9 @@ export function PropertyCreatePage(): JSX.Element {
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Name <span className="text-red-500">*</span></label>
+              <label htmlFor="property-name" className="block text-sm font-medium text-gray-700 mb-1">Name <span className="text-red-500">*</span></label>
               <Input
+                id="property-name"
                 value={formData.name}
                 onChange={(e) => handleChange('name', e.target.value)}
                 placeholder="Property name"
@@ -503,11 +520,47 @@ export function PropertyCreatePage(): JSX.Element {
         </div>
       </Modal>
 
+      {canUploadPhotos && (
+        <Card className="space-y-3 p-6">
+          <h2 className="text-lg font-semibold">Property photos</h2>
+          <p id="property-create-photo-help" className="text-sm text-gray-600 dark:text-slate-300">
+            Optional. Choose up to 20 JPEG, PNG, or WebP photos, up to 3 MB each.
+            Photos upload after the property is saved.
+          </p>
+          <Input
+            ref={photoPicker}
+            label="Choose property photos"
+            type="file"
+            accept={supportedTypes.join(',')}
+            multiple
+            disabled={loading}
+            aria-describedby="property-create-photo-help"
+            onChange={(event) => {
+              const files = Array.from(event.currentTarget.files ?? []);
+              const invalid = files.length > 20 || files.some((file) => !isSupportedPropertyPhoto(file));
+              setPhotos(invalid ? [] : files);
+              setPhotoError(invalid ? 'Choose up to 20 JPEG, PNG, or WebP photos no larger than 3 MB each.' : '');
+              if (invalid) event.currentTarget.value = '';
+            }}
+          />
+          {photoError && <p role="alert">{photoError}</p>}
+          {(photos.length > 0 || photoError) && (
+            <Button type="button" variant="outline" disabled={loading} onClick={() => {
+              if (photoPicker.current) photoPicker.current.value = '';
+              setPhotos([]);
+              setPhotoError('');
+            }}>
+              Clear photo selection
+            </Button>
+          )}
+        </Card>
+      )}
+
       <div className="flex justify-end gap-4">
         <Button variant="ghost" onClick={() => navigate(-1)}>
           Cancel
         </Button>
-        <Button onClick={handleSave} disabled={loading || !formData.name.trim() || totalPercentage > 100}>
+        <Button onClick={handleSave} disabled={loading || !!photoError || !formData.name.trim() || totalPercentage > 100}>
           <Save className="mr-2 h-4 w-4" />
           {loading ? 'Creating...' : 'Create Property'}
         </Button>
