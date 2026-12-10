@@ -1,3 +1,4 @@
+import { adminListings, publicListings } from './modules/public-listings';
 import { operationalDashboardRouter } from './modules/operational-dashboard/operational-dashboard-router';
 import { inspectionRouter } from './modules/inspections/inspection-router';
 import { vendorRouter } from './modules/vendors/vendor-router';
@@ -81,7 +82,9 @@ export function createApp(): express.Application {
   api.use(openApiRouter);
   api.use('/auth', authRouter);
   api.use('/agreements', agreements);
+  api.use('/public/listings', publicListings);
   api.use(requireAgreementAcknowledgement);
+  api.use('/admin/listings', adminListings);
   api.use('/audit-logs', auditRouter);
   api.use('/users', userRouter);
   api.use('/settings/company', companySettingsRouter);

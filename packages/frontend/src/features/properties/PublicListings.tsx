@@ -1,0 +1,617 @@
+import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { env } from '@/lib/api/env';
+import { apiClient } from '@/lib/api';
+import { EntitySelector } from '@/components/ui/EntitySelector';
+import { getProperty, listProperties } from '@/features/properties/api';
+import type { PropertyMedia } from '@/features/properties/types';
+import { unitsApi } from '@/features/units/api';
+
+type Kind = 'RENTAL' | 'LAND';
+type Listing = {
+  id: string;
+  kind: Kind;
+  title: string;
+  description: string;
+  area: string;
+  price: string;
+  acreage: string | null;
+  unitType: string | null;
+  photoIds: string[];
+};
+type ListingPage<T> = { listings: T[]; hasMore: boolean };
+type StaffListing = Listing & { status: 'DRAFT' | 'PUBLISHED' | 'WITHDRAWN' };
+const control =
+  'rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900';
+const action =
+  'rounded-lg bg-teal-800 px-4 py-2 font-medium text-white disabled:opacity-50';
+const base = env.VITE_API_URL.replace(/\/$/, '');
+const publicPath = '/public/listings';
+const adminPath = '/admin/listings';
+const currency = new Intl.NumberFormat('en-KE', {
+  style: 'currency',
+  currency: 'KES',
+  currencyDisplay: 'code',
+});
+
+async function catalogue<T>(path: string, signal: AbortSignal): Promise<T> {
+  const response = await fetch(base + publicPath + path, {
+    signal,
+    credentials: 'omit',
+  });
+  if (!response.ok)
+    throw new Error(
+      response.status === 404 || response.status === 400
+        ? 'This listing is unavailable.'
+        : 'Could not load listings. Please try again.',
+    );
+  return response.json() as Promise<T>;
+}
+
+function Photo({
+  listing,
+  id,
+  className,
+}: {
+  listing: Listing;
+  id: string;
+  className: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  return failed ? (
+    <p className="bg-slate-100 p-4">Photo unavailable</p>
+  ) : (
+    <img
+      className={className}
+      loading="lazy"
+      alt={listing.title}
+      src={base + publicPath + '/' + listing.id + '/photos/' + id}
+      onError={() => setFailed(true)}
+    />
+  );
+}
+function Price({ listing }: { listing: Listing }) {
+  return (
+    <p className="font-semibold text-teal-900">
+      {currency.format(Number(listing.price))}
+      {listing.kind === 'RENTAL' && ' per month'}
+    </p>
+  );
+}
+
+export function PublicCatalogue() {
+  const { id } = useParams();
+  const [params, setParams] = useSearchParams();
+  const [list, setList] = useState<ListingPage<Listing>>();
+  const [detail, setDetail] = useState<Listing>();
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const query = params.toString();
+  const pageNumber = Number(params.get('page') ?? 1);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError('');
+    setDetail(undefined);
+    setList(undefined);
+    const load = id
+      ? catalogue<Listing>(
+          '/' + encodeURIComponent(id),
+          controller.signal,
+        ).then(setDetail)
+      : catalogue<ListingPage<Listing>>('?' + query, controller.signal).then(
+          setList,
+        );
+    void load
+      .catch((cause: unknown) => {
+        if (!controller.signal.aborted)
+          setError(
+            cause instanceof Error ? cause.message : 'Could not load listings.',
+          );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [id, query]);
+
+  function filter(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    const next = new URLSearchParams();
+    for (const key of ['kind', 'area', 'minPrice', 'maxPrice']) {
+      const value = String(values.get(key) ?? '').trim();
+      if (value) next.set(key, value);
+    }
+    setParams(next);
+  }
+  function page(nextPage: number) {
+    const next = new URLSearchParams(params);
+    next.set('page', String(nextPage));
+    setParams(next);
+  }
+
+  return (
+    <div className="min-h-screen bg-stone-50 text-slate-900">
+      <header className="border-b bg-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-5">
+          <Link to="/browse" className="font-semibold text-teal-900">
+            Property Insiders
+          </Link>
+          <Link to="/login" className="underline">
+            Staff and client sign-in
+          </Link>
+        </div>
+      </header>
+      <main className="mx-auto max-w-6xl space-y-6 px-5 py-9">
+        {id ? (
+          <Link to="/browse" className="text-teal-800 underline">
+            Browse all listings
+          </Link>
+        ) : (
+          <>
+            <h1 className="text-3xl font-semibold">
+              Rentals and land for sale
+            </h1>
+            <form
+              key={query}
+              className="flex flex-wrap items-end gap-3"
+              onSubmit={filter}
+            >
+              <label className="grid gap-1">
+                Listing type
+                <select
+                  className={control}
+                  name="kind"
+                  defaultValue={params.get('kind') ?? ''}
+                >
+                  <option value="">All listings</option>
+                  <option value="RENTAL">Rentals</option>
+                  <option value="LAND">Land for sale</option>
+                </select>
+              </label>
+              <label className="grid gap-1">
+                Area
+                <input
+                  className={control}
+                  name="area"
+                  maxLength={100}
+                  defaultValue={params.get('area') ?? ''}
+                />
+              </label>
+              <label className="grid gap-1">
+                Minimum price (KES)
+                <input
+                  className={control}
+                  name="minPrice"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  defaultValue={params.get('minPrice') ?? ''}
+                />
+              </label>
+              <label className="grid gap-1">
+                Maximum price (KES)
+                <input
+                  className={control}
+                  name="maxPrice"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  defaultValue={params.get('maxPrice') ?? ''}
+                />
+              </label>
+              <button className={action}>Apply filters</button>
+            </form>
+          </>
+        )}
+        {loading && <p role="status">Loading listings…</p>}
+        {error && <p role="alert">{error}</p>}
+        {detail && (
+          <article className="space-y-4">
+            <h1 className="text-3xl font-semibold">{detail.title}</h1>
+            <p>
+              {detail.area} ·{' '}
+              {detail.kind === 'LAND'
+                ? detail.acreage + ' acres'
+                : detail.unitType?.replace(/_/g, ' ').toLowerCase()}
+            </p>
+            <Price listing={detail} />
+            <p className="whitespace-pre-wrap">{detail.description}</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {detail.photoIds.map((photo) => (
+                <Photo
+                  key={photo}
+                  id={photo}
+                  listing={detail}
+                  className="aspect-video w-full rounded-lg object-cover"
+                />
+              ))}
+            </div>
+          </article>
+        )}
+        {list && (
+          <>
+            {!list.listings.length && (
+              <p>No available listings match these filters.</p>
+            )}
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {list.listings.map((listing) => (
+                <article
+                  key={listing.id}
+                  className="overflow-hidden rounded-xl border bg-white"
+                >
+                  {listing.photoIds[0] && (
+                    <Photo
+                      key={listing.photoIds[0]}
+                      id={listing.photoIds[0]}
+                      listing={listing}
+                      className="aspect-video w-full object-cover"
+                    />
+                  )}
+                  <div className="space-y-2 p-4">
+                    <p className="text-sm">
+                      {listing.kind === 'RENTAL' ? 'For rent' : 'Land for sale'}{' '}
+                      · {listing.area}
+                    </p>
+                    <h2 className="text-lg font-semibold">
+                      <Link
+                        className="hover:underline"
+                        to={'/browse/' + listing.id}
+                      >
+                        {listing.title}
+                      </Link>
+                    </h2>
+                    <Price listing={listing} />
+                  </div>
+                </article>
+              ))}
+            </div>
+            <div className="flex gap-3">
+              {pageNumber > 1 && (
+                <button
+                  className={control}
+                  onClick={() => page(pageNumber - 1)}
+                >
+                  Previous
+                </button>
+              )}
+              {list.hasMore && pageNumber < 1000 && (
+                <button
+                  className={control}
+                  onClick={() => page(pageNumber + 1)}
+                >
+                  Next
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+
+export function AdminListings() {
+  const [kind, setKind] = useState<Kind>('RENTAL');
+  const [propertyId, setPropertyId] = useState('');
+  const [unitId, setUnitId] = useState('');
+  const [photos, setPhotos] = useState<PropertyMedia[]>([]);
+  const [selectedPhotos, setSelectedPhotos] = useState<string[]>([]);
+  const [page, setPage] = useState(1);
+  const [refresh, setRefresh] = useState(0);
+  const [results, setResults] = useState<ListingPage<StaffListing>>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [feedback, setFeedback] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void apiClient
+      .get<ListingPage<StaffListing>>(adminPath, {
+        params: { page },
+        signal: controller.signal,
+      })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setResults(data);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setError('Could not load staff listings.');
+      });
+    return () => controller.abort();
+  }, [page, refresh]);
+
+  useEffect(() => {
+    if (!propertyId) return;
+    let current = true;
+    void getProperty(propertyId)
+      .then((property) => {
+        if (current)
+          setPhotos(
+            (property.media ?? []).filter(({ storageKey }) =>
+              storageKey.startsWith('cloudinary:'),
+            ),
+          );
+      })
+      .catch(() => {
+        if (current) setError('Could not load property photos.');
+      });
+    return () => {
+      current = false;
+    };
+  }, [propertyId]);
+
+  function selectProperty(id: string) {
+    setPropertyId(id);
+    setUnitId('');
+    setPhotos([]);
+    setSelectedPhotos([]);
+  }
+
+  async function save(suffix: string, body?: object) {
+    setBusy(true);
+    setError('');
+    setFeedback('');
+    try {
+      await apiClient.post(adminPath + suffix, body);
+      setFeedback(
+        suffix
+          ? 'Listing status updated.'
+          : 'Draft saved. Review the public details before publishing.',
+      );
+      setRefresh((value) => value + 1);
+      return true;
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : 'Could not save the listing.',
+      );
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function createDraft(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    void save('', {
+      kind,
+      propertyId,
+      title: values.get('title'),
+      description: values.get('description'),
+      area: values.get('area'),
+      price: values.get('price'),
+      photoIds: selectedPhotos,
+      ...(kind === 'RENTAL' ? { unitId } : { acreage: values.get('acreage') }),
+    }).then((saved) => {
+      if (saved) {
+        form.reset();
+        selectProperty('');
+        setPage(1);
+      }
+    });
+  }
+
+  return (
+    <section className="space-y-6">
+      <header className="space-y-2">
+        <h1 className="text-2xl font-semibold">Property listings</h1>
+        <Link className="underline" to="/browse">
+          Open the public catalogue
+        </Link>
+      </header>
+      <form
+        onSubmit={createDraft}
+        className="grid max-w-2xl gap-3 rounded-xl border p-4"
+      >
+        <h2 className="text-lg font-semibold">Create a draft</h2>
+        <label className="grid gap-1">
+          Listing type
+          <select
+            className={control}
+            value={kind}
+            onChange={(event) => {
+              setKind(event.target.value === 'LAND' ? 'LAND' : 'RENTAL');
+              selectProperty('');
+            }}
+          >
+            <option value="RENTAL">Rental unit</option>
+            <option value="LAND">Land for sale</option>
+          </select>
+        </label>
+        <EntitySelector
+          key={kind}
+          label={kind === 'LAND' ? 'Land parcel' : 'Property'}
+          controlClass={control}
+          required
+          value={propertyId}
+          onChange={selectProperty}
+          search={async (search) => {
+            const result = await listProperties({
+              search,
+              limit: 30,
+              ...(kind === 'LAND' ? { type: 'LAND_PARCEL' as const } : {}),
+            });
+            return result.properties
+              .filter(
+                (property) =>
+                  (property.type === 'LAND_PARCEL') === (kind === 'LAND'),
+              )
+              .map(({ id, name, reference }) => ({
+                id,
+                label: reference + ' · ' + name,
+              }));
+          }}
+        />
+        {kind === 'RENTAL' && (
+          <EntitySelector
+            key={propertyId}
+            label="Available unit"
+            controlClass={control}
+            disabled={!propertyId}
+            required
+            value={unitId}
+            onChange={setUnitId}
+            search={async (search) => {
+              const result = await unitsApi.listByProperty(propertyId, {
+                search,
+                limit: 30,
+                status: 'AVAILABLE',
+              });
+              return result.units.map(({ id, reference }) => ({
+                id,
+                label: reference,
+              }));
+            }}
+          />
+        )}
+        <label className="grid gap-1">
+          Public title
+          <input
+            className={control}
+            name="title"
+            minLength={3}
+            maxLength={120}
+            required
+          />
+        </label>
+        <label className="grid gap-1">
+          Approximate public area
+          <input
+            className={control}
+            name="area"
+            minLength={2}
+            maxLength={100}
+            required
+          />
+        </label>
+        <label className="grid gap-1">
+          Public description
+          <textarea
+            className={control}
+            name="description"
+            minLength={10}
+            maxLength={3000}
+            required
+          />
+        </label>
+        <label className="grid gap-1">
+          {kind === 'RENTAL' ? 'Monthly rent (KES)' : 'Asking price (KES)'}
+          <input
+            className={control}
+            name="price"
+            type="number"
+            min="0.01"
+            max="9999999999.99"
+            step="0.01"
+            required
+          />
+        </label>
+        {kind === 'LAND' && (
+          <label className="grid gap-1">
+            Parcel area (acres)
+            <input
+              className={control}
+              name="acreage"
+              type="number"
+              min="0.0001"
+              max="99999999.9999"
+              step="0.0001"
+              required
+            />
+          </label>
+        )}
+        {photos.length > 0 && (
+          <fieldset className="space-y-1">
+            <legend>Approve up to eight photos for public display</legend>
+            {photos.map((photo) => (
+              <label key={photo.id} className="flex gap-2">
+                <input
+                  type="checkbox"
+                  checked={selectedPhotos.includes(photo.id)}
+                  disabled={
+                    selectedPhotos.length >= 8 &&
+                    !selectedPhotos.includes(photo.id)
+                  }
+                  onChange={(event) =>
+                    setSelectedPhotos((current) =>
+                      event.target.checked
+                        ? [...current, photo.id]
+                        : current.filter((id) => id !== photo.id),
+                    )
+                  }
+                />
+                {photo.fileName}
+              </label>
+            ))}
+          </fieldset>
+        )}
+        <button
+          className={action}
+          disabled={busy || !propertyId || (kind === 'RENTAL' && !unitId)}
+        >
+          Save draft
+        </button>
+      </form>
+      {error && <p role="alert">{error}</p>}
+      {feedback && <p role="status">{feedback}</p>}
+      <h2 className="text-lg font-semibold">Review and publish</h2>
+      {results?.listings.map((listing) => (
+        <article key={listing.id} className="space-y-2 rounded-xl border p-4">
+          <h3 className="font-semibold">
+            {listing.title} · {listing.status.toLowerCase()}
+          </h3>
+          <p>
+            {listing.area} · {listing.photoIds.length} approved photos
+          </p>
+          <p className="whitespace-pre-wrap">{listing.description}</p>
+          <p>
+            {currency.format(Number(listing.price))}
+            {listing.kind === 'RENTAL'
+              ? ' per month'
+              : ' · ' + listing.acreage + ' acres'}
+          </p>
+          {listing.status === 'DRAFT' && (
+            <button
+              className={action}
+              disabled={busy}
+              onClick={() => void save('/' + listing.id + '/publish')}
+            >
+              Publish listing
+            </button>
+          )}
+          {listing.status === 'PUBLISHED' && (
+            <Link className="mr-4 underline" to={'/browse/' + listing.id}>
+              View public listing
+            </Link>
+          )}
+          {listing.status !== 'WITHDRAWN' && (
+            <button
+              className={control}
+              disabled={busy}
+              onClick={() => void save('/' + listing.id + '/withdraw')}
+            >
+              Withdraw listing
+            </button>
+          )}
+        </article>
+      ))}
+      <div className="flex gap-3">
+        {page > 1 && (
+          <button className={control} onClick={() => setPage(page - 1)}>
+            Previous
+          </button>
+        )}
+        {results?.hasMore && page < 1000 && (
+          <button className={control} onClick={() => setPage(page + 1)}>
+            Next
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}

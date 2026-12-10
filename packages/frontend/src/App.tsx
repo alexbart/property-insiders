@@ -1,3 +1,4 @@
+import { AdminListings, PublicCatalogue } from '@/features/properties/PublicListings';
 import { MaintenanceCalendarPage } from '@/features/operational-dashboard/MaintenanceCalendarPage';
 import { OperationalDashboardPage } from '@/features/operational-dashboard/OperationalDashboardPage';
 import { InspectionsPage } from '@/features/inspections/InspectionsPage';
@@ -31,7 +32,7 @@ import { LeaseDetailPage } from '@/features/leases/LeaseDetailPage';
 import { LeaseCreatePage, LeaseEditPage, LeaseRenewalPage } from '@/features/leases/LeaseForm';
 import { AuditLogsPage } from '@/features/audit/AuditLogsPage';
 import { CompanySettingsPage } from '@/features/settings/CompanySettingsPage';
-import { Eye, Home } from 'lucide-react';
+import { Eye } from 'lucide-react';
 import { FinancialLedgerPage } from '@/features/finance/FinancialLedgerPage';
 import { ReceiptsPage } from '@/features/finance/ReceiptsPage';
 import { FinancialEvidencePage } from '@/features/finance/FinancialEvidencePage';
@@ -77,6 +78,16 @@ function OperationalRecordPage({workflow}:{workflow:'maintenance'|'inspection'})
 }
 
 export function App(): JSX.Element {
+  return (
+    <Routes>
+      <Route path="/browse" element={<PublicCatalogue />} />
+      <Route path="/browse/:id" element={<PublicCatalogue />} />
+      <Route path="*" element={<StaffApplication />} />
+    </Routes>
+  );
+}
+
+function StaffApplication(): JSX.Element {
   return (
     <AuthProvider>
       <Layout>
@@ -275,16 +286,9 @@ export function App(): JSX.Element {
               />} />
             </Route>
 
-            {/* Property Listings - requires listing:read */}
-            <Route element={<PermissionRoute permission="listing:read" />}>
-              <Route path="/listings" element={<ComingSoonPage
-                title="Property Listings"
-                description="Property listings and marketing. Create and manage property listings for rent or sale."
-                icon={<Home className="w-8 h-8" />}
-                permission="listing:read"
-              />} />
+            <Route element={<PermissionRoute permission="system:admin" role="ADMIN" />}>
+              <Route path="/listings" element={<AdminListings />} />
             </Route>
-
             {/* Audit Logs - requires audit:read */}
             <Route element={<PermissionRoute permission="audit:read" />}>
               <Route path="/audit-logs" element={<AuditLogsPage />} />
