@@ -365,6 +365,9 @@ model PortalAgreementAgencyAsset {
 }
 
 model User {
+  waterReadings WaterMeterReading[] @relation("WaterReadingRecorder")
+  waterCorrectionsProposed WaterReadingCorrection[] @relation("WaterCorrectionProposer")
+  waterCorrectionsDecided WaterReadingCorrection[] @relation("WaterCorrectionReviewer")
   agreementAssignments PortalAgreementAssignment[]
   agreementAcknowledgements PortalAgreementAcknowledgement[]
   agreementSigningRequests PortalAgreementSigningRequest[]
@@ -779,6 +782,7 @@ model TenantReferenceCounter {
 }
 
 model Unit {
+  waterMeters WaterMeter[]
   publicListings PublicListing[]
   inspections Inspection[]
   workOrders WorkOrder[]
@@ -824,6 +828,58 @@ model Unit {
   @@index([status])
   @@index([unitType])
   @@map("units")
+}
+
+model WaterMeter {
+  id            String              @id @default(uuid())
+  unitId        String              @map("unit_id")
+  serial        String              @unique
+  assignedOn    DateTime            @map("assigned_on") @db.Date
+  openingLitres Int                 @map("opening_litres")
+  retiredOn     DateTime?           @map("retired_on") @db.Date
+  closingLitres Int?                @map("closing_litres")
+  unit          Unit                @relation(fields: [unitId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  readings      WaterMeterReading[]
+
+  @@index([unitId])
+  @@map("water_meters")
+}
+
+model WaterMeterReading {
+  id           String                   @id @default(uuid())
+  meterId      String                   @map("meter_id")
+  readingOn    DateTime                 @map("reading_on") @db.Date
+  month        String
+  litres       Int
+  recordedById String                   @map("recorded_by_id")
+  recordedAt   DateTime                 @default(now()) @map("recorded_at") @db.Timestamptz(6)
+  note         String?
+  meter        WaterMeter               @relation(fields: [meterId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  recordedBy   User                     @relation("WaterReadingRecorder", fields: [recordedById], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  corrections  WaterReadingCorrection[]
+
+  @@unique([meterId, month])
+  @@map("water_meter_readings")
+}
+
+model WaterReadingCorrection {
+  id              String            @id @default(uuid())
+  readingId       String            @map("reading_id")
+  previousLitres  Int               @map("previous_litres")
+  proposedLitres  Int               @map("proposed_litres")
+  reason          String
+  proposedById    String            @map("proposed_by_id")
+  proposedAt      DateTime          @default(now()) @map("proposed_at") @db.Timestamptz(6)
+  decision        String?
+  decidedById     String?           @map("decided_by_id")
+  decidedAt       DateTime?         @map("decided_at") @db.Timestamptz(6)
+  decisionReason  String?           @map("decision_reason")
+  reading         WaterMeterReading @relation(fields: [readingId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  proposedBy      User              @relation("WaterCorrectionProposer", fields: [proposedById], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  decidedBy       User?             @relation("WaterCorrectionReviewer", fields: [decidedById], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([readingId])
+  @@map("water_reading_corrections")
 }
 
 enum LeaseType {

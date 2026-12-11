@@ -61,6 +61,7 @@ import { BuildingDetailPage } from '@/features/buildings/components/BuildingDeta
 import { BuildingCreatePage } from '@/features/buildings/components/BuildingCreatePage';
 import { BuildingEditPage } from '@/features/buildings/components/BuildingEditPage';
 import { UnitsPage } from '@/features/units/components/UnitsPage';
+import { WaterMetersPage } from '@/features/water-meters/WaterMetersPage';
 import { UnitDetailPage } from '@/features/units/components/UnitDetailPage';
 import { UnitCreatePage } from '@/features/units/components/UnitCreatePage';
 import { UnitEditPage } from '@/features/units/components/UnitEditPage';
@@ -116,6 +117,7 @@ function StaffApplication(): JSX.Element {
               <Route path="/agreement-administration" element={<AgreementAdministrationPage />} />
             </Route>
             <Route path="/approvals" element={<ApprovalsPage />} />
+            <Route path="/water-meters/:propertyId" element={<WaterMetersPage />} />
             <Route element={<PermissionRoute permission="officer-property:read" role="OPERATIONS_OFFICER" />}>
               <Route path="/assigned-properties" element={<AssignedPropertiesPage />} />
               <Route path="/assigned-properties/:id" element={<AssignedPropertyPage />} />

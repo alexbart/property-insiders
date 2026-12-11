@@ -12,6 +12,6 @@ The owner accepted the c4ld hosted storefront UAT on 11 December 2026. The test 
 
 This acceptance covers the public storefront. M006 and the PR #38 deployment retry remain gated.
 
-## Open UAT follow-up — water meter readings
+## UAT follow-up — water meter readings
 
-The owner reported a gap in the water meter reading workflow. It remains open for requirements and UAT review. Confirm meter assignment, manual reading capture and history, validation and correction rules, staff permissions and audit, and whether readings feed billing. Record the expected workflow before implementation or acceptance testing.
+Meter assignment, manual monthly readings, and independent correction approval passed on the PR #109 c4ld preview on 11 December 2026. Billing remains preview-only while tariffs, vacant usage, and handover readings are pending. [Water-meter hosted UAT evidence](water-meter-uat.md).
