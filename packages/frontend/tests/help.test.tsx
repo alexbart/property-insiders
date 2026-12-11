@@ -39,3 +39,23 @@ it('links authorised administrators to property creation, reporting and user gui
   expect(screen.getByRole('link', { name: 'Open User Management' })).toHaveAttribute('href', '/users');
   expect(screen.queryByRole('heading', { name: 'Landlord portfolio and reports' })).not.toBeInTheDocument();
 });
+
+it('opens the current maintenance group and places related links in the requested groups', () => {
+  access.role = 'ADMIN';
+  access.permissions = [
+    'property:read', 'maintenance:read', 'lease:terminate', 'system:admin',
+    'operations:dashboard', 'work-assignment:admin',
+  ];
+  render(<MemoryRouter initialEntries={['/maintenance']}>
+    <Sidebar isOpen={false} onClose={vi.fn()} onToggleCollapse={vi.fn()} collapsed={false} />
+  </MemoryRouter>);
+  const nav = screen.getByRole('navigation', { name: 'Main navigation' });
+  const group = (name: string) => nav.querySelector(`summary[aria-label="${name}"]`)!.parentElement!;
+  expect(group('Maintenance')).toHaveAttribute('open');
+  expect(within(group('Maintenance')).getByRole('link', { name: 'Water meters' })).toHaveAttribute('href', '/water-meters');
+  expect(group('Public Website')).not.toHaveAttribute('open');
+  expect(within(group('Public Website')).getByText('Listing Enquiries')).toBeInTheDocument();
+  expect(within(group('Public Website')).getByText('Property Listings')).toBeInTheDocument();
+  expect(within(group('Tenants')).getByText('Tenant Notices')).toBeInTheDocument();
+  expect(within(group('Operations')).getByText('Operations Assignments')).toBeInTheDocument();
+});

@@ -34,3 +34,22 @@ Officer property scope and meter retirement/replacement are covered by the [Post
 ## Billing release decision
 
 Keep billing preview-only until tariffs, vacant usage, and handover readings are agreed. For future billing, propose an admin-editable flat KES-per-m³ rate with a property default, effective dates, and an audit history. Leave the default amount unset until approved. Agree who pays for vacant usage and how to handle a missing handover reading before posting any charges.
+
+### Proposed configuration and reading workflow
+
+**Tariff.** Use KES 70.00 per m³ as the suggested property default. In the proposed **Maintenance → Water meters → Property → Tariffs** screen, an administrator selects **Add rate**, enters the amount, chooses the next billing period's start date, adds a reason, and saves the rate. The table shows the rate, effective dates, status, and who changed it and when. A new rate closes the previous version at the start of the new period and preserves earlier previews. At KES 70.00, the verified 6 m³ and 8.5 m³ intervals would preview at KES 420.00 and KES 595.00 respectively. These are examples only. The current preview displays usage without amounts or posting.
+
+**Occupancy.** Label each reading `Occupied` or `Vacant` using the lease in effect on its Nairobi reading date. Review conflicts with the lease or handover records. On vacant rounds, confirm the linked meter serial and record the display when available to preserve continuity. A serial-only check records a vacancy observation with the date and photo, without substituting a zero reading. Keep measured vacant usage separately in the preview and exclude it from tenant totals. Who pays for vacant usage remains a policy decision.
+
+**Handover.** Capture and approve the cumulative display when keys are returned or handed over, with the meter serial, timestamp, photo, and relevant lease. Use a single shared reading for immediately consecutive handovers, or separate closing and opening readings when there is a vacancy between them. Split the interval at those readings. If a boundary reading is missing or disputed, hold the affected portion for review and leave the allocation blank.
+
+| Role | Proposed access |
+| --- | --- |
+| Caretaker | On assigned properties, select the unit and its meter, enter the display, and attach a clear meter photo from a phone. Submit for review. |
+| Admin | Manage meter assignments and tariff versions. Approve or reject submitted readings and correction requests. |
+| Property manager | Approve or reject readings and correction requests for assigned properties. |
+| Finance | Review the register and request a correction with a proposed value and reason. Approval applies the new value while preserving the original. |
+| Tenant | Read approved readings for their own unit during their tenancy. |
+| Landlord | Read approved readings for properties covered by their ownership access. |
+
+Require a different user to approve a submission. Record submitter, reviewer, dates, reasons, and original and accepted values in the audit history. Keep meter photos private to authorized reviewers. Rate editing, caretaker photo capture, approvals for initial readings, and the additional role access are proposed changes to the existing UAT workflow.

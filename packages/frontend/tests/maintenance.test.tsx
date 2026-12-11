@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { MaintenancePage } from '@/features/maintenance/MaintenancePage';
 
@@ -27,13 +27,21 @@ const item = {
   unitId: 'u-1',
 };
 
+const propertyPage = {
+  properties: [{ id: 'p-1', name: 'Test Court', reference: 'PROP-001' }],
+  total: 1,
+  page: 1,
+  limit: 100,
+};
+
 beforeEach(() => {
   mocks.get.mockReset();
   mocks.post.mockReset();
   mocks.allowed = false;
   mocks.get.mockImplementation((path: string) =>
     Promise.resolve({
-      data: path.endsWith('/eligible-tenancies')
+      data: path.startsWith('/properties?') ? propertyPage
+        : path.endsWith('/eligible-tenancies')
         ? { items: [] }
         : path.endsWith('/history')
           ? {
@@ -91,7 +99,8 @@ it('sends a separate public rejection message and internal staff reason', async 
   const underReview = { ...item, status: 'UNDER_REVIEW', revision: 1 };
   mocks.get.mockImplementation((path: string) =>
     Promise.resolve({
-      data: path.endsWith('/history')
+      data: path.startsWith('/properties?') ? propertyPage
+        : path.endsWith('/history')
         ? { items: [], nextRevision: null }
         : path.endsWith('/requests')
           ? { items: [underReview], nextCursor: null }
@@ -121,4 +130,33 @@ it('sends a separate public rejection message and internal staff reason', async 
       tenantMessage: 'The request was outside the service scope.',
     },
   );
+});
+
+it('lists property names from every lookup page and filters requests by the selected ID', async () => {
+  const defaultGet = mocks.get.getMockImplementation()!;
+  mocks.get.mockImplementation((path: string, config?: unknown) => {
+    if (path === '/properties?page=1&limit=100') {
+      return Promise.resolve({ data: { ...propertyPage, total: 101 } });
+    }
+    if (path === '/properties?page=2&limit=100') {
+      return Promise.resolve({
+        data: {
+          ...propertyPage,
+          properties: [{ id: 'p-101', name: 'Second Court', reference: 'PROP-101' }],
+          page: 2,
+          total: 101,
+        },
+      });
+    }
+    return defaultGet(path, config);
+  });
+  render(<MaintenancePage staff />);
+  await screen.findByRole('option', { name: 'Second Court (PROP-101)' });
+  expect(screen.getByRole('option', { name: 'Test Court (PROP-001)' })).toBeInTheDocument();
+  expect(screen.getByRole('table')).toBeInTheDocument();
+  fireEvent.change(screen.getByRole('combobox', { name: 'Property' }), { target: { value: 'p-101' } });
+  await waitFor(() => expect(mocks.get).toHaveBeenCalledWith(
+    '/admin/maintenance/requests',
+    { params: { propertyId: 'p-101' } },
+  ));
 });

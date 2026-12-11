@@ -1,5 +1,6 @@
 import { useAuth } from '@/features/auth/AuthContext';
 import { KenyaShillingIcon } from './KenyaShillingIcon';
+import { showWaterMeterLinks } from '@/features/water-meters/WaterMetersPage';
 import type { LucideIcon } from 'lucide-react';
 import {
   LayoutDashboard,
@@ -14,10 +15,13 @@ import {
   Shield,
   ClipboardList,
   Settings,
+  Droplets,
+  Globe,
 } from 'lucide-react';
 
 interface NavigationSection {
   label: string;
+  icon?: LucideIcon;
   items: NavigationItem[];
 }
 
@@ -28,6 +32,7 @@ interface NavigationItem {
   permission?: string;
   role?: string;
   roles?: string[];
+  waterMeterUat?: boolean;
 }
 
 const navigationSections: NavigationSection[] = [
@@ -40,24 +45,50 @@ const navigationSections: NavigationSection[] = [
   },
   {
     label: 'Property Management',
+    icon: Building2,
     items: [
-      { name: 'Approval requests', href: '/approvals', icon: ClipboardList, permission: 'officer-approval:request', role: 'OPERATIONS_OFFICER' },
-      { name: 'Assigned properties', href: '/assigned-properties', icon: Building2, permission: 'officer-property:read', role: 'OPERATIONS_OFFICER' },
       { name: 'Property Portfolio', href: '/properties', icon: Building2, permission: 'property:read' },
       { name: 'Landlords', href: '/landlords', icon: Users, permission: 'landlord:read' },
+      { name: 'Vacancies & Viewings', href: '/vacancies', icon: Eye, permission: 'vacancy:read' },
+      { name: 'Finance', href: '/finance', icon: KenyaShillingIcon, permission: 'finance:read' },
+    ],
+  },
+  {
+    label: 'Tenants',
+    icon: Users,
+    items: [
       { name: 'Tenants', href: '/tenants', icon: User, permission: 'tenant:read' },
       { name: 'Leases', href: '/leases', icon: FileText, permission: 'lease:read' },
-      { name: 'Finance', href: '/finance', icon: KenyaShillingIcon, permission: 'finance:read' },
-      { name: 'Maintenance', href: '/maintenance', icon: Wrench, permission: 'maintenance:read', role: 'ADMIN' },
-      { name: 'Operational Dashboard', href: '/operational-dashboard', icon: ClipboardList, permission: 'operations:dashboard', roles: ['ADMIN', 'PROPERTY_MANAGER', 'CARETAKER'] },
-      { name: 'Inspections', href: '/inspections', icon: ClipboardList, permission: 'inspection:read', roles: ['ADMIN', 'PROPERTY_MANAGER', 'CARETAKER'] },
-      { name: 'Vendors', href: '/vendors', icon: Wrench, permission: 'vendor:admin', role: 'ADMIN' },
-      { name: 'Work Orders', href: '/work-orders', icon: Wrench, permission: 'work-order:read', roles: ['ADMIN', 'PROPERTY_MANAGER', 'CARETAKER'] },
-      { name: 'Operations Assignments', href: '/operations-assignments', icon: ClipboardList, permission: 'work-assignment:admin', role: 'ADMIN' },
-      { name: 'My Move-out Notices', href: '/my-notices', icon: FileText, permission: 'maintenance:own', role: 'TENANT' },
       { name: 'Tenant Notices', href: '/tenant-notices', icon: FileText, permission: 'lease:terminate', role: 'ADMIN' },
+      { name: 'My Move-out Notices', href: '/my-notices', icon: FileText, permission: 'maintenance:own', role: 'TENANT' },
+    ],
+  },
+  {
+    label: 'Maintenance',
+    icon: Wrench,
+    items: [
+      { name: 'Maintenance triage', href: '/maintenance', icon: Wrench, permission: 'maintenance:read', role: 'ADMIN' },
+      { name: 'Water meters', href: '/water-meters', icon: Droplets, permission: 'property:read', role: 'ADMIN', waterMeterUat: true },
       { name: 'My Maintenance', href: '/my-maintenance', icon: Wrench, permission: 'maintenance:own', role: 'TENANT' },
-      { name: 'Vacancies & Viewings', href: '/vacancies', icon: Eye, permission: 'vacancy:read' },
+      { name: 'Inspections', href: '/inspections', icon: ClipboardList, permission: 'inspection:read', roles: ['ADMIN', 'PROPERTY_MANAGER', 'CARETAKER'] },
+      { name: 'Work Orders', href: '/work-orders', icon: Wrench, permission: 'work-order:read', roles: ['ADMIN', 'PROPERTY_MANAGER', 'CARETAKER'] },
+      { name: 'Vendors', href: '/vendors', icon: Wrench, permission: 'vendor:admin', role: 'ADMIN' },
+    ],
+  },
+  {
+    label: 'Operations',
+    icon: ClipboardList,
+    items: [
+      { name: 'Operational Dashboard', href: '/operational-dashboard', icon: ClipboardList, permission: 'operations:dashboard', roles: ['ADMIN', 'PROPERTY_MANAGER', 'CARETAKER'] },
+      { name: 'Operations Assignments', href: '/operations-assignments', icon: ClipboardList, permission: 'work-assignment:admin', role: 'ADMIN' },
+      { name: 'Approval requests', href: '/approvals', icon: ClipboardList, permission: 'officer-approval:request', role: 'OPERATIONS_OFFICER' },
+      { name: 'Assigned properties', href: '/assigned-properties', icon: Building2, permission: 'officer-property:read', role: 'OPERATIONS_OFFICER' },
+    ],
+  },
+  {
+    label: 'Public Website',
+    icon: Globe,
+    items: [
       { name: 'Listing Enquiries', href: '/listing-enquiries', icon: ClipboardList, permission: 'system:admin', role: 'ADMIN' },
       { name: 'Listing Enquiries', href: '/listing-enquiries', icon: ClipboardList, permission: 'property:read', role: 'PROPERTY_MANAGER' },
       { name: 'Property Listings', href: '/listings', icon: Home, permission: 'system:admin', role: 'ADMIN' },
@@ -65,6 +96,7 @@ const navigationSections: NavigationSection[] = [
   },
   {
     label: 'Administration',
+    icon: Settings,
     items: [
       { name: 'Officer property access', href: '/officer-scope', icon: Shield, permission: 'system:admin', role: 'ADMIN' },
       { name: 'User Management', href: '/users', icon: Users, permission: 'user:list' },
@@ -83,6 +115,7 @@ export function useNavigationSections(): NavigationSection[] {
   return navigationSections.map((section) => ({
     ...section,
     items: section.items.filter((item) =>
+      (!item.waterMeterUat || showWaterMeterLinks) &&
       (!item.permission || hasPermission(item.permission)) &&
       (!item.role || hasRole(item.role)) &&
       !(item.href === '/listing-enquiries' && item.role === 'PROPERTY_MANAGER' && hasRole('ADMIN') && hasPermission('system:admin')) &&

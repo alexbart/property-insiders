@@ -61,7 +61,7 @@ import { BuildingDetailPage } from '@/features/buildings/components/BuildingDeta
 import { BuildingCreatePage } from '@/features/buildings/components/BuildingCreatePage';
 import { BuildingEditPage } from '@/features/buildings/components/BuildingEditPage';
 import { UnitsPage } from '@/features/units/components/UnitsPage';
-import { WaterMetersPage } from '@/features/water-meters/WaterMetersPage';
+import { WaterMeterPropertiesPage, WaterMetersPage } from '@/features/water-meters/WaterMetersPage';
 import { UnitDetailPage } from '@/features/units/components/UnitDetailPage';
 import { UnitCreatePage } from '@/features/units/components/UnitCreatePage';
 import { UnitEditPage } from '@/features/units/components/UnitEditPage';
@@ -259,6 +259,9 @@ function StaffApplication(): JSX.Element {
 
             <Route element={<PermissionRoute permission="maintenance:read" role="ADMIN" />}>
               <Route path="/maintenance" element={<OperationalRecordPage key="staff-maintenance" workflow="maintenance" />} />
+            </Route>
+            <Route element={<PermissionRoute permission="property:read" role="ADMIN" />}>
+              <Route path="/water-meters" element={<WaterMeterPropertiesPage />} />
             </Route>
             <Route element={<PermissionRoute permission="lease:terminate" role="ADMIN" />}>
               <Route path="/tenant-notices" element={<TenantNoticesPage key="staff" staff />} />

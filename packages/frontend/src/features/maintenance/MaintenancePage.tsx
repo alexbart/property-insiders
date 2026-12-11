@@ -4,6 +4,7 @@ import { isAxiosError } from 'axios';
 import { useAuth } from '@/features/auth/AuthContext';
 import { apiClient } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
+import { usePropertyOptions } from '@/features/properties/usePropertyOptions';
 
 const categories = [
   'PLUMBING',
@@ -33,6 +34,8 @@ type Item = {
   priority: string;
   propertyId: string;
   unitId: string | null;
+  unit?: { reference: string } | null;
+  createdAt?: string;
 };
 type Event = {
   revision: number;
@@ -44,6 +47,15 @@ type Event = {
 type Tenancy = { id: string; reference: string; unitReference: string };
 const field = 'block w-full rounded border border-gray-300 p-2';
 const label = (value: string) => value.toLowerCase().replace(/_/g, ' ');
+const nairobiTime = new Intl.DateTimeFormat('en-KE', {
+  dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Nairobi',
+});
+const cell = 'px-3 py-2';
+const column = cell + ' font-semibold';
+
+function NairobiTime({ value }: { value: string }) {
+  return <time dateTime={value} className="whitespace-nowrap">{nairobiTime.format(new Date(value))}</time>;
+}
 
 export function MaintenancePage({ staff = false, initialRecordId }: { staff?: boolean; initialRecordId?: string | null }) {
   const { hasPermission } = useAuth();
@@ -57,6 +69,8 @@ export function MaintenancePage({ staff = false, initialRecordId }: { staff?: bo
   const [cursor, setCursor] = useState<string | null>(null);
   const [status, setStatus] = useState('');
   const [property, setProperty] = useState('');
+  const properties = usePropertyOptions(staff);
+  const propertyNames = new Map(properties.options.map(({ id, name, reference }) => [id, `${name} (${reference})`]));
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -291,7 +305,7 @@ export function MaintenancePage({ staff = false, initialRecordId }: { staff?: bo
           </Button>
         </form>
       )}
-      <section className="space-y-3" aria-label="Request list">
+      <section className="space-y-3" aria-label="Request list" aria-busy={loading}>
         {staff && (
           <div className="grid gap-3 sm:grid-cols-2">
             <label>
@@ -299,6 +313,7 @@ export function MaintenancePage({ staff = false, initialRecordId }: { staff?: bo
               <select
                 className={field}
                 value={status}
+                disabled={busy}
                 onChange={(event) => setStatus(event.target.value)}
               >
                 <option value="">All statuses</option>
@@ -309,14 +324,26 @@ export function MaintenancePage({ staff = false, initialRecordId }: { staff?: bo
                 ))}
               </select>
             </label>
-            <label>
-              Property ID
-              <input
-                className={field}
-                value={property}
-                onChange={(event) => setProperty(event.target.value)}
-              />
-            </label>
+            <div>
+              <label>
+                Property
+                <select
+                  className={field}
+                  value={property}
+                  disabled={busy || properties.loading || properties.error}
+                  onChange={(event) => setProperty(event.target.value)}
+                >
+                  <option value="">{properties.loading ? 'Loading properties…' : 'All properties'}</option>
+                  {properties.options.map(({ id, name, reference }) => (
+                    <option key={id} value={id}>{name} ({reference})</option>
+                  ))}
+                </select>
+              </label>
+              {properties.error && <p className="text-sm" role="alert">
+                Property options could not be loaded.{' '}
+                <button type="button" className="underline" onClick={properties.retry}>Retry property lookup</button>
+              </p>}
+            </div>
           </div>
         )}
         {loading ? (
@@ -324,23 +351,36 @@ export function MaintenancePage({ staff = false, initialRecordId }: { staff?: bo
         ) : items.length === 0 ? (
           <p>No requests found.</p>
         ) : (
-          <ul className="divide-y rounded border">
-            {items.map((row) => (
-              <li
-                key={row.id}
-                className="flex flex-wrap items-center justify-between gap-2 p-3"
-              >
-                <Button
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => void execute(() => open(row.id))}
-                >
-                  {row.title}
-                </Button>
-                <span>{label(row.status)}</span>
-              </li>
-            ))}
-          </ul>
+          <div className="overflow-x-auto rounded-lg border" tabIndex={0} role="region" aria-label="Maintenance requests table">
+            <table className="w-full min-w-[38rem] text-left text-sm">
+              <caption className="sr-only">Maintenance requests. Dates and times are in Nairobi time.</caption>
+              <thead className="border-b bg-gray-50 text-gray-800">
+                <tr>
+                  <th scope="col" className={column}>Request</th>
+                  {staff && <th scope="col" className={column}>Property</th>}
+                  <th scope="col" className={column}>Category</th>
+                  <th scope="col" className={column}>Priority</th>
+                  <th scope="col" className={column}>Status</th>
+                  <th scope="col" className={column}>Submitted (EAT)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {items.map(row => <tr key={row.id} className="align-top">
+                  <th scope="row" className={cell}>
+                    <Button className="h-auto whitespace-normal px-0 text-left" variant="ghost" disabled={busy}
+                      onClick={() => void execute(() => open(row.id))}>
+                      {row.title}
+                    </Button>
+                  </th>
+                  {staff && <td className={cell}>{propertyNames.get(row.propertyId) ?? '—'}</td>}
+                  <td className={cell + ' capitalize'}>{label(row.category)}</td>
+                  <td className={cell + ' capitalize'}>{label(row.priority)}</td>
+                  <td className={cell + ' capitalize'}>{label(row.status)}</td>
+                  <td className={cell}>{row.createdAt ? <NairobiTime value={row.createdAt} /> : '—'}</td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>
         )}
         {cursor && !loading && (
           <Button
@@ -373,8 +413,8 @@ export function MaintenancePage({ staff = false, initialRecordId }: { staff?: bo
           </p>
           {staff && (
             <p>
-              Property {item.propertyId}
-              {item.unitId && ' · Unit ' + item.unitId}
+              {propertyNames.get(item.propertyId) ?? 'Property details unavailable'}
+              {item.unit && ' · Unit ' + item.unit.reference}
               {item.origin === 'INSPECTION' && ' · Inspection referral'}
             </p>
           )}
@@ -382,23 +422,28 @@ export function MaintenancePage({ staff = false, initialRecordId }: { staff?: bo
             <Link className="text-blue-700 underline" to={'/work-orders?requestId='+item.id+'&revision='+item.revision}>Create work order</Link>
           )}
           <h3 className="font-semibold">Status history</h3>
-          <ol className="list-inside list-disc">
-            {events.map((entry) => (
-              <li key={entry.revision}>
-                <time dateTime={entry.createdAt}>
-                  {new Date(entry.createdAt).toLocaleString('en-KE', {
-                    timeZone: 'Africa/Nairobi',
-                  })}
-                </time>
-                {' — '}
-                {label(entry.status)}
-                {entry.tenantMessage && ' — ' + entry.tenantMessage}
-                {staff && entry.reason && (
-                  <p>Internal reason: {entry.reason}</p>
-                )}
-              </li>
-            ))}
-          </ol>
+          {events.length > 0 && (
+            <div className="overflow-x-auto rounded-lg border" tabIndex={0} role="region" aria-label="Status history table">
+              <table className="w-full min-w-[32rem] text-left text-sm">
+                <thead className="border-b bg-gray-50 text-gray-800">
+                  <tr>
+                    <th scope="col" className={column}>Changed (EAT)</th>
+                    <th scope="col" className={column}>Status</th>
+                    <th scope="col" className={column}>Tenant message</th>
+                    {staff && <th scope="col" className={column}>Internal reason</th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {events.map(entry => <tr key={entry.revision} className="align-top">
+                    <td className={cell}><NairobiTime value={entry.createdAt} /></td>
+                    <td className={cell + ' capitalize'}>{label(entry.status)}</td>
+                    <td className={cell + ' whitespace-pre-wrap break-words'}>{entry.tenantMessage || '—'}</td>
+                    {staff && <td className={cell + ' whitespace-pre-wrap break-words'}>{entry.reason || '—'}</td>}
+                  </tr>)}
+                </tbody>
+              </table>
+            </div>
+          )}
           {nextRevision !== null && (
             <Button
               disabled={busy}

@@ -1,7 +1,7 @@
 import { CompanyLogo } from '@/components/ui/CompanyLogo';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { twMerge } from 'tailwind-merge';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { Dialog } from '@headlessui/react';
 import { LandlordActivityLink } from '@/features/finance/LandlordActivityPage';
 import { useNavigationSections } from './navigation';
@@ -15,14 +15,16 @@ interface SidebarProps {
 
 export function Sidebar({ isOpen, onClose, onToggleCollapse, collapsed }: SidebarProps): JSX.Element {
   const sections = useNavigationSections();
+  const { pathname } = useLocation();
 
   function links(compact: boolean) {
     return (
       <nav className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3" aria-label="Main navigation">
-        {sections.map((section) => (
-          <div key={section.label}>
-            {!compact && <h2 className="px-2 pb-1 text-xs font-medium text-slate-400">{section.label}</h2>}
-            <ul className="space-y-0.5">
+        {sections.map((section) => {
+          const Icon = section.icon;
+          const active = section.items.some(item => pathname === item.href || pathname.startsWith(item.href + '/'));
+          const items = (
+            <ul className={twMerge('space-y-0.5', Icon && !compact && 'ml-3 border-l border-white/10 pl-2')}>
               {section.items.map((item) => (
                 <li key={item.href}>
                   <NavLink
@@ -42,8 +44,26 @@ export function Sidebar({ isOpen, onClose, onToggleCollapse, collapsed }: Sideba
                 </li>
               ))}
             </ul>
-          </div>
-        ))}
+          );
+          if (!Icon) return <div key={section.label}>{items}</div>;
+          return (
+            <details key={section.label} className="group" open={active || undefined}>
+              <summary aria-label={section.label} title={compact ? section.label : undefined}
+                className={twMerge(
+                  'flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-lg px-2 text-sm font-medium text-slate-300 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-300 [&::-webkit-details-marker]:hidden',
+                  compact && 'justify-center',
+                  active && 'text-teal-200',
+                )}>
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {!compact && <>
+                  <span className="flex-1">{section.label}</span>
+                  <ChevronDown className="h-3.5 w-3.5 group-open:rotate-180" aria-hidden="true" />
+                </>}
+              </summary>
+              {items}
+            </details>
+          );
+        })}
         <LandlordActivityLink />
       </nav>
     );

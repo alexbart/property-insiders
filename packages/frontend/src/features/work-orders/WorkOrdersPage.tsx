@@ -293,23 +293,32 @@ export function WorkOrdersPage() {
       ) : orders.length === 0 ? (
         <p>No work orders found.</p>
       ) : (
-        <ul className="divide-y rounded border">
-          {orders.map((order) => (
-            <li key={order.id} className="flex flex-wrap justify-between p-3">
-              <Button
-                variant="ghost"
-                onClick={() => void run(() => open(order.id))}
-                disabled={busy}
-              >
-                {order.brief}
-              </Button>
-              <span>
-                {label(order.status)}
-                {order.needsReassignment ? ' · Reassignment needed' : ''}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <div className="overflow-x-auto rounded-lg border" tabIndex={0} role="region" aria-label="Work orders table">
+          <table className="w-full min-w-[36rem] text-left text-sm">
+            <thead className="border-b bg-gray-50 text-gray-800"><tr>
+              <th scope="col" className="p-3">Work order</th>
+              <th scope="col" className="p-3">Status</th>
+              <th scope="col" className="p-3">Scheduled start (EAT)</th>
+              <th scope="col" className="p-3">Scheduled end (EAT)</th>
+            </tr></thead>
+            <tbody className="divide-y">
+              {orders.map(order => <tr key={order.id} className="align-top">
+                <th scope="row" className="p-3">
+                  <Button className="h-auto whitespace-normal px-0 text-left" variant="ghost"
+                    onClick={() => void run(() => open(order.id))} disabled={busy}>{order.brief}</Button>
+                </th>
+                <td className="p-3">
+                  <span className="capitalize">{label(order.status)}</span>
+                  {order.needsReassignment && <span className="block text-sm">Reassignment needed</span>}
+                </td>
+                <td className="whitespace-nowrap p-3">{order.scheduledStart
+                  ? <time dateTime={order.scheduledStart}>{timestamp(order.scheduledStart)}</time> : '—'}</td>
+                <td className="whitespace-nowrap p-3">{order.scheduledEnd
+                  ? <time dateTime={order.scheduledEnd}>{timestamp(order.scheduledEnd)}</time> : '—'}</td>
+              </tr>)}
+            </tbody>
+          </table>
+        </div>
       )}
       {!loading && cursor && (
         <Button

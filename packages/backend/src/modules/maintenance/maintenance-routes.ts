@@ -194,6 +194,7 @@ const selection = {
   leaseId: true,
   propertyId: true,
   unitId: true,
+  unit: { select: { reference: true } },
   buildingId: true,
   title: true,
   description: true,

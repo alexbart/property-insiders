@@ -391,25 +391,27 @@ export function InspectionsPage({initialRecordId}:{initialRecordId?:string|null}
       ) : rows.items.length === 0 ? (
         <p>No inspections found.</p>
       ) : (
-        <ul className="divide-y rounded border">
-          {rows.items.map((item) => (
-            <li
-              key={item.id}
-              className="flex flex-wrap items-center justify-between p-3"
-            >
-              <Button
-                disabled={busy}
-                variant="ghost"
-                onClick={() => void run(() => open(item.id))}
-              >
-                {item.template.title}
-              </Button>
-              <span>
-                {label(item.status)} · {time(item.startsAt)}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <div className="overflow-x-auto rounded-lg border" tabIndex={0} role="region" aria-label="Inspections table">
+          <table className="w-full min-w-[34rem] text-left text-sm">
+            <thead className="border-b bg-gray-50 text-gray-800"><tr>
+              <th scope="col" className="p-3">Inspection</th>
+              <th scope="col" className="p-3">Status</th>
+              <th scope="col" className="p-3">Start (EAT)</th>
+              <th scope="col" className="p-3">End (EAT)</th>
+            </tr></thead>
+            <tbody className="divide-y">
+              {rows.items.map(item => <tr key={item.id} className="align-top">
+                <th scope="row" className="p-3">
+                  <Button className="h-auto whitespace-normal px-0 text-left" variant="ghost" disabled={busy}
+                    onClick={() => void run(() => open(item.id))}>{item.template.title}</Button>
+                </th>
+                <td className="p-3 capitalize">{label(item.status)}</td>
+                <td className="whitespace-nowrap p-3"><time dateTime={item.startsAt}>{time(item.startsAt)}</time></td>
+                <td className="whitespace-nowrap p-3"><time dateTime={item.endsAt}>{time(item.endsAt)}</time></td>
+              </tr>)}
+            </tbody>
+          </table>
+        </div>
       )}
       {rows.nextCursor && !loading && (
         <Button
