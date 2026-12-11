@@ -260,9 +260,7 @@ function StaffApplication(): JSX.Element {
             <Route element={<PermissionRoute permission="maintenance:read" role="ADMIN" />}>
               <Route path="/maintenance" element={<OperationalRecordPage key="staff-maintenance" workflow="maintenance" />} />
             </Route>
-            <Route element={<PermissionRoute permission="property:read" role="ADMIN" />}>
-              <Route path="/water-meters" element={<WaterMeterPropertiesPage />} />
-            </Route>
+            <Route path="/water-meters" element={<WaterMeterPropertiesPage />} />
             <Route element={<PermissionRoute permission="lease:terminate" role="ADMIN" />}>
               <Route path="/tenant-notices" element={<TenantNoticesPage key="staff" staff />} />
             </Route>

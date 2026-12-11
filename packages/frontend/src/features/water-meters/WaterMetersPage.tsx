@@ -4,11 +4,15 @@ import { apiClient } from '@/lib/api';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { usePropertyOptions } from '@/features/properties/usePropertyOptions';
+import { useAuth } from '@/features/auth/AuthContext';
+import { prepareMeterPhoto, readingKind, SubmitWaterReading, TariffRegister, WaterReadingReviews, waterMoney,
+  type HandoverLease, type Rate, type Submission } from './WaterReview';
 
 type Actor = { fullName: string | null; email: string };
 type Unit = { id: string; reference: string; name: string | null };
 type PropertyPage = {
   property: { id: string; reference: string; name: string }; admin: boolean; userId: string;
+  review?: boolean; canReview?: boolean; officer?: boolean;
   items: Unit[]; next: string | null;
 };
 type Correction = {
@@ -18,14 +22,21 @@ type Correction = {
 };
 type Reading = {
   id: string; readingOn: string; month: string; litres: number; effectiveLitres: number; note: string | null;
+  kind?: string;
   recordedBy: Actor; recordedAt: string; corrections: Correction[];
-  preview: { from: string; to: string; usageLitres: number | null; status: 'CORRECTION_PENDING' | 'MISSING_PERIOD_READING' | 'USAGE_ONLY' };
+  preview: {
+    from: string; to: string; usageLitres: number | null; status: 'CORRECTION_PENDING' | 'MISSING_PERIOD_READING' | 'USAGE_ONLY';
+    occupancy?: 'OCCUPIED' | 'VACANT' | 'HANDOVER_REQUIRED' | 'SAME_DAY';
+    estimateMinor?: number | null; rateChanges?: boolean;
+  };
 };
 type Meter = {
   id: string; serial: string; assignedOn: string; openingLitres: number; retiredOn: string | null;
   closingLitres: number | null; readings: Reading[];
 };
 type Submit = (event: FormEvent<HTMLFormElement>, path: string) => void;
+type ReviewData = { leases?: HandoverLease[]; rates?: Rate[]; submissions?: Submission[] };
+type UnitHistory = ReviewData & { meters: Meter[] };
 
 const field = 'block w-full rounded-md border border-slate-400 bg-white px-3 py-2 text-slate-900';
 const panel = 'space-y-4 rounded-lg border border-slate-300 bg-white p-4 text-slate-900';
@@ -41,15 +52,51 @@ const errorMessage = (e: unknown) => {
     : failure?.response?.data?.error?.message ?? failure?.message ?? 'The water meter request failed.';
 };
 export const showWaterMeterLinks = import.meta.env.VITE_HOSTED_UAT === 'true' || import.meta.env.DEV;
+export const showWaterReviewLinks = showWaterMeterLinks && (import.meta.env.VITE_WATER_METER_REVIEW_UAT === 'true' || import.meta.env.DEV);
 
 export function WaterMeterPropertiesPage() {
-  const { options, loading, error, retry } = usePropertyOptions(showWaterMeterLinks);
+  const { hasRole } = useAuth();
+  const admin = hasRole('ADMIN');
+  const allowed = admin ? showWaterMeterLinks : showWaterReviewLinks;
+  const standard = usePropertyOptions(admin && allowed);
   const [propertyId, setPropertyId] = useState('');
+  const [scoped, setScoped] = useState<{ items: Array<{ id: string; name: string; reference: string }>; next: string | null }>();
+  const [attempt, setAttempt] = useState(0);
+  const [busy, setBusy] = useState(!admin);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (admin || !allowed) return;
+    const abort = new AbortController();
+    setBusy(true);
+    setFailed(false);
+    void apiClient.get<NonNullable<typeof scoped>>('/water-meters', { signal: abort.signal })
+      .then(({ data }) => { if (!abort.signal.aborted) setScoped(data); })
+      .catch(() => { if (!abort.signal.aborted) setFailed(true); })
+      .finally(() => { if (!abort.signal.aborted) setBusy(false); });
+    return () => abort.abort();
+  }, [admin, allowed, attempt]);
+  const options = admin ? standard.options : scoped?.items ?? [];
+  const loading = admin ? standard.loading : busy;
+  const error = admin ? standard.error : failed;
+  const retry = admin ? standard.retry : () => setAttempt(value => value + 1);
+  async function moreProperties() {
+    if (!scoped?.next) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      const { data } = await apiClient.get<NonNullable<typeof scoped>>('/water-meters', { params: { after: scoped.next } });
+      setScoped({ ...data, items: [...scoped.items, ...data.items] });
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return <main className="space-y-4">
-    <Link className="underline" to="/maintenance">Back to maintenance</Link>
+    {admin && <Link className="underline" to="/maintenance">Back to maintenance</Link>}
     <h1 className="text-2xl font-bold">Water meters</h1>
-    {!showWaterMeterLinks ? <p>Water meters are unavailable on this deployment.</p> : (
+    {!allowed ? <p>Water meters are unavailable on this deployment.</p> : (
       <section className={panel} aria-label="Open a water meter register">
         <Entry label="Property">
           <select className={field} value={propertyId} disabled={loading || error}
@@ -62,6 +109,7 @@ export function WaterMeterPropertiesPage() {
           <button type="button" onClick={retry} className="underline">Retry property lookup</button>
         </p>}
         {!loading && !error && options.length === 0 && <p>No properties are available.</p>}
+        {!admin && scoped?.next && <Button type="button" disabled={busy} onClick={() => void moreProperties()}>More properties</Button>}
         {propertyId && <Link className="font-semibold underline" to={'/water-meters/' + encodeURIComponent(propertyId)}>
           Open meter register
         </Link>}
@@ -80,8 +128,8 @@ function Reason() {
   return <textarea className={field} name="reason" required maxLength={500} rows={2} />;
 }
 
-function ReadingHistory({ meter, meterUrl, admin, userId, busy, submit }: {
-  meter: Meter; meterUrl: string; admin: boolean; userId: string; busy: boolean; submit: Submit;
+function ReadingHistory({ meter, meterUrl, canReview, userId, busy, submit }: {
+  meter: Meter; meterUrl: string; canReview: boolean; userId: string; busy: boolean; submit: Submit;
 }) {
   if (!meter.readings.length) return <p className="text-sm">No monthly readings captured.</p>;
   return <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={'Readings for ' + meter.serial}>
@@ -98,6 +146,7 @@ function ReadingHistory({ meter, meterUrl, admin, userId, busy, submit }: {
         const pending = reading.corrections.some(correction => !correction.decision);
         return <tr key={reading.id} className="border-b align-top">
           <th scope="row" className="p-2 font-medium">{displayDay(reading.readingOn)}
+            {reading.kind && reading.kind !== 'MONTHLY' && <span className="block">{readingKind(reading.kind)}</span>}
             {reading.note && <p className="max-w-36 break-words font-normal">{reading.note}</p>}
           </th>
           <td className="p-2">{volume(reading.litres)}</td>
@@ -110,7 +159,7 @@ function ReadingHistory({ meter, meterUrl, admin, userId, busy, submit }: {
               <p><strong>{correction.decision ?? 'Pending review'}</strong> · {volume(correction.previousLitres)} → {volume(correction.proposedLitres)}</p>
               <p className="break-words">{actor(correction.proposedBy)} · {dateTime.format(new Date(correction.proposedAt))} EAT · {correction.reason}</p>
               {correction.decidedBy && correction.decidedAt && <p className="break-words">{actor(correction.decidedBy)} · {dateTime.format(new Date(correction.decidedAt))} EAT · {correction.decisionReason}</p>}
-              {!correction.decision && admin && correction.proposedById !== userId && <form className="space-y-2" onSubmit={event => submit(event, correctionUrl + '/' + correction.id + '/decision')}>
+              {!correction.decision && canReview && correction.proposedById !== userId && <form className="space-y-2" onSubmit={event => submit(event, correctionUrl + '/' + correction.id + '/decision')}>
                 <Entry label="Decision"><select name="decision" className={field}><option value="APPROVED">Approve</option><option value="REJECTED">Reject</option></select></Entry>
                 <Entry label="Review reason"><Reason /></Entry>
                 <Button type="submit" disabled={busy}>Record decision</Button>
@@ -130,8 +179,9 @@ function ReadingHistory({ meter, meterUrl, admin, userId, busy, submit }: {
   </div>;
 }
 
-function MeterCard({ meter, unitUrl, admin, userId, busy, submit }: {
-  meter: Meter; unitUrl: string; admin: boolean; userId: string; busy: boolean; submit: Submit;
+function MeterCard({ meter, unitUrl, admin, canReview, userId, busy, submit, review, leases, submissions }: {
+  meter: Meter; unitUrl: string; admin: boolean; canReview: boolean; userId: string; busy: boolean; submit: Submit;
+  review: boolean; leases: HandoverLease[]; submissions: Submission[];
 }) {
   const url = unitUrl + '/meters/' + meter.id;
   return <article className={panel}>
@@ -140,14 +190,17 @@ function MeterCard({ meter, unitUrl, admin, userId, busy, submit }: {
       <p className="text-sm">Assigned {displayDay(meter.assignedOn)} · Opening {volume(meter.openingLitres)}</p>
       {meter.retiredOn && meter.closingLitres !== null && <p className="text-sm">Retired {displayDay(meter.retiredOn)} · Closing {volume(meter.closingLitres)}</p>}
     </header>
-    <form className="grid items-end gap-2 sm:grid-cols-2 lg:grid-cols-4" onSubmit={event => submit(event, url + '/readings')}>
+    {review ? <>
+      {!meter.retiredOn && <SubmitWaterReading url={url + '/submissions'} {...{ leases, busy, submit }} />}
+      <WaterReadingReviews rows={submissions} url={url + '/submissions'} {...{ leases, busy, canReview, userId, submit }} />
+    </> : <form className="grid items-end gap-2 sm:grid-cols-2 lg:grid-cols-4" onSubmit={event => submit(event, url + '/readings')}>
       <Entry label="Reading date"><input type="date" className={field} name="readingOn" required min={displayDay(meter.assignedOn)}
         {...(meter.retiredOn ? { max: displayDay(meter.retiredOn) } : {})} /></Entry>
       <Entry label="Cumulative reading (m³)"><Quantity name="reading" /></Entry>
       <Entry label="Note (optional)"><input className={field} name="note" maxLength={500} /></Entry>
       <Button type="submit" disabled={busy}>Record monthly reading</Button>
-    </form>
-    <ReadingHistory {...{ meter, admin, userId, busy, submit }} meterUrl={url} />
+    </form>}
+    <ReadingHistory {...{ meter, canReview, userId, busy, submit }} meterUrl={url} />
     {admin && !meter.retiredOn && <details><summary className="cursor-pointer underline">Retire meter</summary>
       <form className="mt-2 max-w-md space-y-2" onSubmit={event => submit(event, url + '/retire')}>
         <Entry label="Retirement date"><input type="date" name="retiredOn" className={field} required min={displayDay(meter.assignedOn)} /></Entry>
@@ -159,24 +212,45 @@ function MeterCard({ meter, unitUrl, admin, userId, busy, submit }: {
   </article>;
 }
 
-function BillingPreview({ meters }: { meters: Meter[] }) {
+type Interval = { serial: string; reading: Reading };
+
+function UsageTable({ rows, review }: { rows: Interval[]; review: boolean }) {
+  if (!rows.length) return <p>No measured intervals in this group.</p>;
+  return <div className="overflow-x-auto"><table className="w-full min-w-[32rem] text-left text-sm">
+    <thead className="border-b bg-slate-100"><tr>
+      <th scope="col" className="p-2">Meter</th><th scope="col" className="p-2">Reading interval</th>
+      <th scope="col" className="p-2">Measured usage</th>
+      {review && <th scope="col" className="p-2">Estimated cost</th>}
+    </tr></thead>
+    <tbody>{rows.map(({ serial, reading: { id, preview } }) => <tr key={id} className="border-b">
+      <th scope="row" className="p-2 font-medium">{serial}</th>
+      <td className="p-2">{preview.from} to {preview.to}</td>
+      <td className="p-2">{preview.usageLitres !== null ? volume(preview.usageLitres) : (
+        preview.status === 'CORRECTION_PENDING' ? 'Correction pending' : 'Previous monthly reading missing'
+      )}</td>
+      {review && <td className="p-2">{typeof preview.estimateMinor === 'number' ? waterMoney(preview.estimateMinor)
+        : preview.occupancy === 'HANDOVER_REQUIRED' ? 'Handover reading needed'
+        : preview.rateChanges ? 'Reading at rate change needed' : '—'}</td>}
+    </tr>)}</tbody>
+  </table></div>;
+}
+
+function BillingPreview({ meters, review }: { meters: Meter[]; review: boolean }) {
+  const rows = meters.flatMap(meter => meter.readings.map(reading => ({ serial: meter.serial, reading })))
+    .filter(row => !review || row.reading.preview.occupancy !== 'SAME_DAY');
+  const groups = [
+    { name: 'Occupied usage', status: 'OCCUPIED' },
+    { name: 'Vacant usage', status: 'VACANT' },
+    { name: 'Usage awaiting handover review', status: 'HANDOVER_REQUIRED' },
+  ];
   return <section className={panel} aria-labelledby="water-billing-preview">
     <h2 id="water-billing-preview" className="text-lg font-semibold">Billing preview</h2>
-    <p className="text-sm">Measured usage only. Tariffs, vacant usage, and lease handovers still need rules. This preview creates no charges.</p>
-    {!meters.some(meter => meter.readings.length) ? <p>No usage to preview.</p> :
-      <div className="overflow-x-auto"><table className="w-full min-w-[32rem] text-left text-sm">
-        <thead className="border-b bg-slate-100"><tr><th scope="col" className="p-2">Meter</th><th scope="col" className="p-2">Reading interval</th>
-          <th scope="col" className="p-2">Measured usage</th></tr></thead>
-        <tbody>{meters.flatMap(meter => meter.readings.map(reading => (
-          <tr key={reading.id} className="border-b">
-            <th scope="row" className="p-2 font-medium">{meter.serial}</th>
-            <td className="p-2">{reading.preview.from} to {reading.preview.to}</td>
-            <td className="p-2">{reading.preview.usageLitres !== null ? volume(reading.preview.usageLitres) : (
-              reading.preview.status === 'CORRECTION_PENDING' ? 'Correction pending' : 'Previous monthly reading missing'
-            )}</td>
-          </tr>
-        )))}</tbody>
-      </table></div>}
+    <p className="text-sm">{review ? 'Estimates only. Vacant usage is kept separate from tenant usage.'
+      : 'Measured usage only. Tariffs, vacant usage, and lease handovers still need rules.'} This preview creates no charges.</p>
+    {!rows.length ? <p>No usage to preview.</p> : review ? groups.map(group => <section key={group.status} className="space-y-2">
+      <h3 className="font-semibold">{group.name}</h3>
+      <UsageTable rows={rows.filter(row => row.reading.preview.occupancy === group.status)} review />
+    </section>) : <UsageTable rows={rows} review={false} />}
   </section>;
 }
 
@@ -187,7 +261,7 @@ export function WaterMetersPage() {
   const base = '/water-meters/properties/' + encodeURIComponent(propertyId ?? '');
   const unitUrl = base + '/units/' + encodeURIComponent(unitId);
   const [model, setModel] = useState<PropertyPage>();
-  const [history, setHistory] = useState<{ unitId: string; meters: Meter[] }>();
+  const [history, setHistory] = useState<UnitHistory & { unitId: string }>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -205,8 +279,8 @@ export function WaterMetersPage() {
     if (!unitId) return;
     let active = true;
     setHistory(undefined);
-    void apiClient.get<{ meters: Meter[] }>(unitUrl).then(({ data }) => {
-      if (active) setHistory({ unitId, meters: data.meters });
+    void apiClient.get<UnitHistory>(unitUrl).then(({ data }) => {
+      if (active) setHistory({ ...data, unitId });
     }).catch((cause: unknown) => { if (active) setError(errorMessage(cause)); });
     return () => { active = false; };
   }, [unitId, unitUrl]);
@@ -230,18 +304,21 @@ export function WaterMetersPage() {
     setNotice('');
     void (async () => {
       try {
+        if (values['photo'] instanceof File) values['photo'] = await prepareMeterPhoto(values['photo']);
         await apiClient.post(url, values);
         form.reset();
         setNotice('Saved.');
-        const { data } = await apiClient.get<{ meters: Meter[] }>(unitUrl);
-        setHistory({ unitId, meters: data.meters });
+        const { data } = await apiClient.get<UnitHistory>(unitUrl);
+        setHistory({ ...data, unitId });
       } catch (cause) { setError(errorMessage(cause)); } finally { setBusy(false); }
     })();
   };
 
-  const meters = history?.unitId === unitId ? history.meters : undefined;
+  const selected = history?.unitId === unitId ? history : undefined;
+  const meters = selected?.meters;
   return <main className="space-y-4">
-    {model && <Link className="underline" to={model.admin ? '/properties/' + propertyId : '/assigned-properties/' + propertyId}>Back to property</Link>}
+    {model && <Link className="underline" to={model.admin ? '/properties/' + propertyId
+      : model.officer ? '/assigned-properties/' + propertyId : '/water-meters'}>Back to property</Link>}
     <h1 className="text-2xl font-bold">Water meters</h1>
     {model && <p>{model.property.name} · {model.property.reference}</p>}
     {error && <Alert variant="danger">{error}</Alert>}
@@ -268,8 +345,11 @@ export function WaterMetersPage() {
         <Button type="submit" disabled={busy}>Assign meter</Button>
       </form>}
       {!meters.length && !model.admin && <p>No meter assigned to this unit.</p>}
-      {meters.map(meter => <MeterCard key={meter.id} {...{ meter, unitUrl, busy, submit }} admin={model.admin} userId={model.userId} />)}
-      <BillingPreview meters={meters} />
+      {model.review && <TariffRegister rates={selected?.rates ?? []} admin={model.admin} busy={busy} url={base + '/tariffs'} submit={submit} />}
+      {meters.map(meter => <MeterCard key={meter.id} {...{ meter, unitUrl, busy, submit }} admin={model.admin}
+        userId={model.userId} canReview={model.canReview ?? model.admin} review={Boolean(model.review)}
+        leases={selected?.leases ?? []} submissions={selected?.submissions?.filter(row => row.meterId === meter.id) ?? []} />)}
+      <BillingPreview meters={meters} review={Boolean(model.review)} />
     </>}
   </main>;
 }

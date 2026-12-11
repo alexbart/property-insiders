@@ -1,6 +1,6 @@
 import { useAuth } from '@/features/auth/AuthContext';
 import { KenyaShillingIcon } from './KenyaShillingIcon';
-import { showWaterMeterLinks } from '@/features/water-meters/WaterMetersPage';
+import { showWaterMeterLinks, showWaterReviewLinks } from '@/features/water-meters/WaterMetersPage';
 import type { LucideIcon } from 'lucide-react';
 import {
   LayoutDashboard,
@@ -33,6 +33,7 @@ interface NavigationItem {
   role?: string;
   roles?: string[];
   waterMeterUat?: boolean;
+  waterReviewUat?: boolean;
 }
 
 const navigationSections: NavigationSection[] = [
@@ -69,6 +70,7 @@ const navigationSections: NavigationSection[] = [
     items: [
       { name: 'Maintenance triage', href: '/maintenance', icon: Wrench, permission: 'maintenance:read', role: 'ADMIN' },
       { name: 'Water meters', href: '/water-meters', icon: Droplets, permission: 'property:read', role: 'ADMIN', waterMeterUat: true },
+      { name: 'Water meters', href: '/water-meters', icon: Droplets, permission: 'work-order:read', roles: ['CARETAKER', 'PROPERTY_MANAGER'], waterReviewUat: true },
       { name: 'My Maintenance', href: '/my-maintenance', icon: Wrench, permission: 'maintenance:own', role: 'TENANT' },
       { name: 'Inspections', href: '/inspections', icon: ClipboardList, permission: 'inspection:read', roles: ['ADMIN', 'PROPERTY_MANAGER', 'CARETAKER'] },
       { name: 'Work Orders', href: '/work-orders', icon: Wrench, permission: 'work-order:read', roles: ['ADMIN', 'PROPERTY_MANAGER', 'CARETAKER'] },
@@ -116,6 +118,7 @@ export function useNavigationSections(): NavigationSection[] {
     ...section,
     items: section.items.filter((item) =>
       (!item.waterMeterUat || showWaterMeterLinks) &&
+      (!item.waterReviewUat || (showWaterReviewLinks && !(hasRole('ADMIN') && hasPermission('property:read')))) &&
       (!item.permission || hasPermission(item.permission)) &&
       (!item.role || hasRole(item.role)) &&
       !(item.href === '/listing-enquiries' && item.role === 'PROPERTY_MANAGER' && hasRole('ADMIN') && hasPermission('system:admin')) &&
