@@ -4,6 +4,7 @@ import request from 'supertest';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 import { prisma } from '../src/lib/prisma';
+import { logger } from '../src/middleware/logger';
 import { UnauthorizedError } from '../src/middleware/error-handler';
 import { authorizationService } from '../src/security/authorization-service';
 
@@ -74,4 +75,20 @@ it('validates and audits uploads and delivers media only to an authorised admin 
   expect(await prisma.auditLog.count({ where: { action: 'PROPERTY_PHOTO_REMOVED', entityId: property.id } })).toBe(1);
   await api.get(url).set('x-test-user', admin.id).expect(404);
   expect(provider.mock.calls[3]?.[0]).toBe('https://api.cloudinary.com/v1_1/uat-photos/image/destroy');
+  const warnings = vi.spyOn(logger, 'warn');
+  try {
+    provider.mockResolvedValueOnce(new Response('private upstream details', { status: 401 }));
+    await upload(admin.id).expect(502);
+    provider.mockRejectedValueOnce(new Error('private connection details', {
+      cause: { code: 'ENOTFOUND' },
+    }));
+    await upload(admin.id).expect(502);
+    const diagnostics = warnings.mock.calls.filter((call) => call[1] === 'Cloudinary request failed');
+    expect(diagnostics).toEqual([
+      [{ requestId: expect.any(String), action: 'upload', failureKind: 'provider_response', providerStatus: 401 }, 'Cloudinary request failed'],
+      [{ requestId: expect.any(String), action: 'upload', failureKind: 'transport', transportCode: 'ENOTFOUND' }, 'Cloudinary request failed'],
+    ]);
+  } finally {
+    warnings.mockRestore();
+  }
 });

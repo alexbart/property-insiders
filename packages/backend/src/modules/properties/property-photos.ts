@@ -37,18 +37,43 @@ function signedParams(values: Record<string, string>, config: ReturnType<typeof 
   return new URLSearchParams([...pairs, ['api_key', config.key], ['signature', signature]]);
 }
 
-async function sendToCloudinary(action: string, values: Record<string, string>, photo?: { data: Buffer; type: string }) {
+const transportCodes = new Set([
+  'ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT',
+  'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_SOCKET',
+  'CERT_HAS_EXPIRED', 'SELF_SIGNED_CERT_IN_CHAIN', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+]);
+
+function cloudinaryTransportCode(error: unknown) {
+  if (error instanceof Error && error.name === 'TimeoutError') return 'REQUEST_TIMEOUT';
+  const cause = error instanceof Error ? error.cause : undefined;
+  const code = typeof cause === 'object' && cause !== null && 'code' in cause ? cause.code : undefined;
+  return typeof code === 'string' && transportCodes.has(code) ? code : 'UNKNOWN_TRANSPORT_ERROR';
+}
+
+async function sendToCloudinary(
+  action: 'upload' | 'destroy',
+  requestId: Request['id'],
+  values: Record<string, string>,
+  photo?: { data: Buffer; type: string },
+) {
   const config = cloudinarySettings();
   const fields = new FormData();
   signedParams(values, config).forEach((value, key) => fields.append(key, value));
   if (photo) fields.append('file', new Blob([new Uint8Array(photo.data)], { type: photo.type }), 'property-photo');
+  const failure = new AppError('PHOTO_STORAGE_ERROR', 'Photo storage could not complete the request. Try again.', 502);
+  let response: Awaited<ReturnType<typeof fetch>>;
   try {
-    const response = await fetch(config.endpoint + action, { method: 'POST', body: fields, signal: AbortSignal.timeout(12000) });
-    if (response.ok) return;
-  } catch {
-    // Keep provider URLs and credentials out of application errors.
+    response = await fetch(config.endpoint + action, { method: 'POST', body: fields, signal: AbortSignal.timeout(12000) });
+  } catch (error) {
+    logger.warn({ requestId, action, failureKind: 'transport', transportCode: cloudinaryTransportCode(error) }, 'Cloudinary request failed');
+    throw failure;
   }
-  throw new AppError('PHOTO_STORAGE_ERROR', 'Photo storage could not complete the request. Try again.', 502);
+  if (!response.ok) {
+    logger.warn({ requestId, action, failureKind: 'provider_response', providerStatus: response.status }, 'Cloudinary request failed');
+    await response.body?.cancel().catch(() => undefined);
+    throw failure;
+  }
+  await response.body?.cancel().catch(() => undefined);
 }
 
 function matchesPhoto(data: Buffer, format: (typeof formats)[keyof typeof formats]) {
@@ -67,7 +92,7 @@ export async function uploadPropertyPhoto(req: Request, res: Response) {
   if (data.length > maxPhotoBytes) throw new AppError('PHOTO_TOO_LARGE', 'Choose a photo up to 3 MB.', 413);
   if (!(await prisma.property.findUnique({ where: { id }, select: { id: true } }))) throw new NotFoundError('Property');
   const publicId = prefix + id + '/' + randomUUID();
-  await sendToCloudinary('upload', { public_id: publicId, type: 'authenticated', overwrite: 'false', format: formats[contentType.data] }, { data, type: contentType.data });
+  await sendToCloudinary('upload', req.id, { public_id: publicId, type: 'authenticated', overwrite: 'false', format: formats[contentType.data] }, { data, type: contentType.data });
   try {
     const saved = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${'property-photo:' + id}, 0))`;
@@ -86,7 +111,7 @@ export async function uploadPropertyPhoto(req: Request, res: Response) {
     });
     res.status(201).json(saved);
   } catch (error) {
-    await sendToCloudinary('destroy', { public_id: publicId, type: 'authenticated' }).catch(() => undefined);
+    await sendToCloudinary('destroy', req.id, { public_id: publicId, type: 'authenticated' }).catch(() => undefined);
     throw error;
   }
 }
@@ -155,7 +180,7 @@ export async function removePropertyPhoto(req: Request, res: Response) {
     return row;
   });
   // Removing the association prevents all further gallery access, even if private storage is temporarily unavailable.
-  await sendToCloudinary('destroy', { public_id: photo.storageKey.slice(storagePrefix.length), type: 'authenticated' })
+  await sendToCloudinary('destroy', req.id, { public_id: photo.storageKey.slice(storagePrefix.length), type: 'authenticated' })
     .catch(() => logger.warn({ propertyId: id, photoId, storageKey: photo.storageKey }, 'Private property photo needs storage cleanup'));
   res.sendStatus(204);
 }
