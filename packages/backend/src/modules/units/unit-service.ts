@@ -3,6 +3,7 @@ import { prisma } from '@lib/prisma';
 import { auditService } from '@modules/audit/audit.service';
 import { ConflictError, NotFoundError, ValidationError } from '@middleware/error-handler';
 import { ActorType } from '@modules/audit/audit.types';
+import { PowerMeterNumberSchema } from './unit-schemas';
 import type {
   UnitListParams,
   UnitResponse,
@@ -99,6 +100,7 @@ export class UnitService {
     requestId: string,
     actorId: string
   ): Promise<UnitWithRelations> {
+    const powerMeterNumber = PowerMeterNumberSchema.parse(data.powerMeterNumber);
     const property = await this.client.property.findUnique({
       where: { id: propertyId },
     });
@@ -139,6 +141,7 @@ export class UnitService {
           unitType: data.unitType,
           floor: data.floor ?? null,
           roomNumber: data.roomNumber ?? null,
+          powerMeterNumber: powerMeterNumber ?? null,
           bedrooms: data.bedrooms ?? null,
           bathrooms: data.bathrooms ?? null,
           selfContained: data.selfContained ?? false,
@@ -169,6 +172,7 @@ export class UnitService {
           buildingId: unit.buildingId,
           reference: unit.reference,
           unitType: unit.unitType,
+          powerMeterNumber: unit.powerMeterNumber,
           monthlyRent: unit.monthlyRent.toString(),
           depositAmount: unit.depositAmount?.toString() ?? null,
           status: unit.status,
@@ -188,51 +192,53 @@ export class UnitService {
     requestId: string,
     actorId: string
   ): Promise<UnitWithRelations> {
-    const existing = await this.client.unit.findUnique({
-      where: { id: unitId },
-    });
+    const powerMeterNumber = PowerMeterNumberSchema.parse(data.powerMeterNumber);
+    return this.client.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM units WHERE id = ${unitId} FOR UPDATE`;
+      const existing = await tx.unit.findUnique({
+        where: { id: unitId },
+      });
 
-    if (!existing) {
-      throw new NotFoundError('Unit', unitId);
-    }
+      if (!existing) {
+        throw new NotFoundError('Unit', unitId);
+      }
 
-    if (data.buildingId !== undefined && data.buildingId !== existing.buildingId) {
-      if (data.buildingId) {
-        const building = await this.client.building.findUnique({
-          where: { id: data.buildingId },
-        });
+      if (data.buildingId !== undefined && data.buildingId !== existing.buildingId) {
+        if (data.buildingId) {
+          const building = await tx.building.findUnique({
+            where: { id: data.buildingId },
+          });
 
-        if (!building) {
-          throw new NotFoundError('Building', data.buildingId);
-        }
+          if (!building) {
+            throw new NotFoundError('Building', data.buildingId);
+          }
 
-        if (building.propertyId !== existing.propertyId) {
-          throw new ValidationError('Building does not belong to the same property as the unit');
+          if (building.propertyId !== existing.propertyId) {
+            throw new ValidationError('Building does not belong to the same property as the unit');
+          }
         }
       }
-    }
 
-    const oldValues = {
-      name: existing.name,
-      unitType: existing.unitType,
-      buildingId: existing.buildingId,
-      floor: existing.floor,
-      roomNumber: existing.roomNumber,
-      bedrooms: existing.bedrooms,
-      bathrooms: existing.bathrooms,
-      selfContained: existing.selfContained,
-      hasGarden: existing.hasGarden,
-      genderNeutral: existing.genderNeutral,
-      studentsAllowed: existing.studentsAllowed,
-      description: existing.description,
-      monthlyRent: existing.monthlyRent.toString(),
-      depositAmount: existing.depositAmount?.toString() ?? null,
-      latitude: existing.latitude?.toString(),
-      longitude: existing.longitude?.toString(),
-      notes: existing.notes,
-    };
-
-    return this.client.$transaction(async (tx) => {
+      const oldValues = {
+        name: existing.name,
+        unitType: existing.unitType,
+        buildingId: existing.buildingId,
+        floor: existing.floor,
+        roomNumber: existing.roomNumber,
+        powerMeterNumber: existing.powerMeterNumber,
+        bedrooms: existing.bedrooms,
+        bathrooms: existing.bathrooms,
+        selfContained: existing.selfContained,
+        hasGarden: existing.hasGarden,
+        genderNeutral: existing.genderNeutral,
+        studentsAllowed: existing.studentsAllowed,
+        description: existing.description,
+        monthlyRent: existing.monthlyRent.toString(),
+        depositAmount: existing.depositAmount?.toString() ?? null,
+        latitude: existing.latitude?.toString(),
+        longitude: existing.longitude?.toString(),
+        notes: existing.notes,
+      };
       const unit = await tx.unit.update({
         where: { id: unitId },
         data: {
@@ -241,6 +247,7 @@ export class UnitService {
           buildingId: data.buildingId !== undefined ? data.buildingId : existing.buildingId,
           floor: data.floor !== undefined ? data.floor : existing.floor,
           roomNumber: data.roomNumber ?? existing.roomNumber,
+          ...(powerMeterNumber === undefined ? {} : { powerMeterNumber }),
           bedrooms: data.bedrooms !== undefined ? data.bedrooms : existing.bedrooms,
           bathrooms: data.bathrooms !== undefined ? data.bathrooms : existing.bathrooms,
           selfContained: data.selfContained ?? existing.selfContained,
@@ -271,6 +278,7 @@ export class UnitService {
           buildingId: unit.buildingId,
           floor: unit.floor,
           roomNumber: unit.roomNumber,
+          powerMeterNumber: unit.powerMeterNumber,
           bedrooms: unit.bedrooms,
           bathrooms: unit.bathrooms,
           selfContained: unit.selfContained,
@@ -353,6 +361,7 @@ export class UnitService {
       unitType: unit.unitType,
       floor: unit.floor,
       roomNumber: unit.roomNumber,
+      powerMeterNumber: unit.powerMeterNumber,
       bedrooms: unit.bedrooms,
       bathrooms: unit.bathrooms,
       selfContained: unit.selfContained,

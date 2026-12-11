@@ -14,6 +14,7 @@ export interface Unit {
   unitType: UnitType;
   floor: number | null;
   roomNumber: string | null;
+  powerMeterNumber: string | null;
   bedrooms: number | null;
   bathrooms: number | null;
   selfContained: boolean;
@@ -66,6 +67,7 @@ export interface CreateUnitRequest {
   buildingId?: string | null | undefined;
   floor?: number | undefined;
   roomNumber?: string | undefined;
+  powerMeterNumber?: string | null | undefined;
   bedrooms?: number | undefined;
   bathrooms?: number | undefined;
   selfContained?: boolean | undefined;
@@ -86,6 +88,7 @@ export interface UpdateUnitRequest {
   buildingId?: string | null | undefined;
   floor?: number | undefined;
   roomNumber?: string | undefined;
+  powerMeterNumber?: string | null | undefined;
   bedrooms?: number | undefined;
   bathrooms?: number | undefined;
   selfContained?: boolean | undefined;

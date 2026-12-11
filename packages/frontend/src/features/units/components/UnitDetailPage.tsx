@@ -170,6 +170,10 @@ export function UnitDetailPage() {
               <span className="text-gray-500">Room Number</span>
               <span className="font-medium">{unit.roomNumber || '—'}</span>
             </div>
+            <div className="flex justify-between gap-3">
+              <span className="shrink-0 text-gray-500">Power meter number</span>
+              <span className="break-all text-right font-medium">{unit.powerMeterNumber ?? 'Not recorded'}</span>
+            </div>
             <div className="flex justify-between">
               <span className="text-gray-500">Deposit</span>
               <span className="font-medium">

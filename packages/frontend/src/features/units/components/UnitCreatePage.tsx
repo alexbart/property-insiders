@@ -200,6 +200,13 @@ export function UnitCreatePage() {
                   placeholder="e.g., A-101"
                 />
               </div>
+              <Input
+                label="Power meter number"
+                value={formData.powerMeterNumber ?? ''}
+                onChange={(e) => handleChange('powerMeterNumber', e.target.value)}
+                maxLength={80}
+                helperText="Optional, for reference only."
+              />
             </div>
 
             <div className="grid gap-4 md:grid-cols-2">
