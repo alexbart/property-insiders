@@ -31,6 +31,19 @@ Audit Logs recorded these actions on 11 December 2026 for meter ID `b60672e6-e47
 
 Officer property scope and meter retirement/replacement are covered by the [PostgreSQL integration test in CI](https://github.com/alexbart/property-insiders/actions/runs/48733083024). The hosted run used two administrators and recorded one active meter.
 
+## PR #110 hosted navigation and maintenance retest — 11 December 2026
+
+**Result — Pass (4 of 4).** A UAT administrator tested the [exact rebuilt c4ld preview](https://property-insiders-c4ld-i037bti94-alexbart695gmailcoms-projects.vercel.app/maintenance), deployment `ChfaGphJ9FvfT2kCkoaizGG7ppXr` at commit `3e0ea22`, connected to `propertyinsiders-uat`.
+
+| Hosted check | Result | Observed evidence |
+| --- | --- | --- |
+| Grouped sidebar | Pass | Groups expanded and collapsed. Tenant Notices appeared under Tenants, Operations Assignments under Operations with the Operational Dashboard, and Listing Enquiries and Property Listings under Public Website. |
+| Water meters link | Pass | Maintenance → Water meters opened the register. Selecting property `UAT-S1CAT-RENTAL` and unit `UAT-S1CAT-UNIT` displayed meter `UAT-109-WM-20261211`. |
+| Property dropdown | Pass | Maintenance triage listed nine properties by name and reference. Selecting `UAT-S1CAT-RENTAL` returned an empty state. Selecting `PROP-2026-0001` returned its matching synthetic request. |
+| Maintenance tables | Pass | Requests, status history, Work Orders, Inspections, and the calendar agenda displayed populated tables with Nairobi time columns. The request details displayed the property name and unit reference. |
+
+The meter preview displayed measured usage of 6 m³ and 8.5 m³ and flagged the missing November reading. No charges were posted. Water billing remains preview-only until tariffs, vacant usage, and handover readings are agreed.
+
 ## Billing release decision
 
 Keep billing preview-only until tariffs, vacant usage, and handover readings are agreed. For future billing, propose an admin-editable flat KES-per-m³ rate with a property default, effective dates, and an audit history. Leave the default amount unset until approved. Agree who pays for vacant usage and how to handle a missing handover reading before posting any charges.
