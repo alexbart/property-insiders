@@ -7290,6 +7290,52 @@ paths:
         '403': { description: Insufficient access }
         '404': { description: Tenant or related record not found }
 
+  /leases/{id}/damage-reports:
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: string } }
+    get:
+      summary: List damage reports for an authorised staff member or linked tenant
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 1000 } }
+      responses:
+        '200': { description: Paginated report metadata }
+        '403': { description: Role or permission denied }
+        '404': { description: Lease unavailable }
+    post:
+      summary: Record an administrator damage report with private photo evidence
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [description, photo]
+              additionalProperties: false
+              properties:
+                description: { type: string, minLength: 3, maxLength: 2000 }
+                photo: { type: string, format: byte, maxLength: 900000 }
+      responses:
+        '201': { description: Damage report recorded }
+        '400': { description: Invalid report or photo }
+        '403': { description: Administrator access required }
+        '404': { description: Lease unavailable }
+  /leases/{id}/damage-reports/{reportId}/photo:
+    get:
+      summary: Read a private damage report image
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+        - { in: path, name: reportId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: JPEG evidence with private no-store cache policy
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        '403': { description: Role or permission denied }
+        '404': { description: Lease or evidence unavailable }
   /leases:
     get:
       operationId: listLeases

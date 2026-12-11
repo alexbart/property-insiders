@@ -957,6 +957,7 @@ enum LeaseDocumentType {
 }
 
 model Lease {
+  damageReports LeaseDamageReport[]
   waterReadings WaterMeterReading[]
   waterSubmissions WaterReadingSubmission[]
   tenantNotices TenantNotice[]
@@ -2207,4 +2208,19 @@ model ListingEnquiryEvent {
 
   @@unique([enquiryId, revision])
   @@map("listing_enquiry_events")
+}
+
+model LeaseDamageReport {
+  id          String   @id @default(uuid())
+  leaseId     String   @map("lease_id")
+  description String
+  recordedBy  String   @map("recorded_by")
+  recorder    String
+  recordedAt  DateTime @default(now()) @map("recorded_at")
+  photo       Bytes
+
+  lease Lease @relation(fields: [leaseId], references: [id], onDelete: Restrict)
+
+  @@index([leaseId, recordedAt, id])
+  @@map("lease_damage_reports")
 }

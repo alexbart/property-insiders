@@ -1,3 +1,4 @@
+import { prepareEvidencePhoto } from '@/lib/prepare-evidence-photo';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { apiClient } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
@@ -30,26 +31,8 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="block text-sm font-medium">{label}{children}</label>;
 }
 
-export async function prepareMeterPhoto(file: File) {
-  if (!file.size || file.size > 15 * 1024 * 1024) throw new Error('Choose a meter photo up to 15 MB.');
-  const bitmap = await createImageBitmap(file).catch(() => {
-    throw new Error('Choose a readable meter photo.');
-  });
-  try {
-    const canvas = document.createElement('canvas');
-    const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const context = canvas.getContext('2d', { alpha: false });
-    if (!context) throw new Error('This browser could not prepare the meter photo.');
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    let data = canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
-    if (!data || data.length > 900000) data = canvas.toDataURL('image/jpeg', 0.6).split(',')[1];
-    if (!data || data.length > 900000) throw new Error('Choose a smaller meter photo.');
-    return data;
-  } finally {
-    bitmap.close();
-  }
+export function prepareMeterPhoto(file: File) {
+  return prepareEvidencePhoto(file, 'meter photo');
 }
 
 export function SubmitWaterReading({ url, leases, busy, submit }: {
