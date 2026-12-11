@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import axios from 'axios';
 import { Link } from 'react-router-dom';
 import { apiClient } from '@/lib/api';
 
@@ -33,7 +32,7 @@ export function TenantNoticesPage({ staff = false }: { staff?: boolean }) {
 
   const [page, setPage] = useState(1);
   const [leaseId, setLeaseId] = useState('');
-  const [moveOutOn, setMoveOutOn] = useState('');
+  const moveOutInput = useRef<HTMLInputElement>(null);
   const [review, setReview] = useState<{
     id: string;
     status: 'ACCEPTED' | 'REJECTED';
@@ -79,14 +78,12 @@ export function TenantNoticesPage({ staff = false }: { staff?: boolean }) {
       await apiClient.post(endpoint + suffix, body);
       setReview(undefined);
       setMessage('');
-      setMoveOutOn('');
+      if (moveOutInput.current) moveOutInput.current.value = '';
       setFeedback('Notice saved.');
       setRefresh((value) => value + 1);
     } catch (cause) {
       setError(
-        axios.isAxiosError<{ error?: { message?: string } }>(cause)
-          ? (cause.response?.data.error?.message ?? 'Could not save notice.')
-          : 'Could not save notice.',
+        cause instanceof Error ? cause.message : 'Could not save notice.',
       );
     } finally {
       setSaving(false);
@@ -95,6 +92,8 @@ export function TenantNoticesPage({ staff = false }: { staff?: boolean }) {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const moveOutOn = moveOutInput.current?.value;
+    if (!moveOutOn) return;
     void save('', { leaseId, moveOutOn });
   }
 
@@ -133,8 +132,7 @@ export function TenantNoticesPage({ staff = false }: { staff?: boolean }) {
               className={control}
               type="date"
               min={inbox?.earliestMoveOutOn?.slice(0, 10)}
-              value={moveOutOn}
-              onChange={(event) => setMoveOutOn(event.target.value)}
+              ref={moveOutInput}
               required
             />
           </label>
