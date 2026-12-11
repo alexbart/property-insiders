@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { apiClient } from '@/lib/api';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
+import { usePropertyOptions } from '@/features/properties/usePropertyOptions';
 
 type Actor = { fullName: string | null; email: string };
 type Unit = { id: string; reference: string; name: string | null };
@@ -40,6 +41,34 @@ const errorMessage = (e: unknown) => {
     : failure?.response?.data?.error?.message ?? failure?.message ?? 'The water meter request failed.';
 };
 export const showWaterMeterLinks = import.meta.env.VITE_HOSTED_UAT === 'true' || import.meta.env.DEV;
+
+export function WaterMeterPropertiesPage() {
+  const { options, loading, error, retry } = usePropertyOptions(showWaterMeterLinks);
+  const [propertyId, setPropertyId] = useState('');
+
+  return <main className="space-y-4">
+    <Link className="underline" to="/maintenance">Back to maintenance</Link>
+    <h1 className="text-2xl font-bold">Water meters</h1>
+    {!showWaterMeterLinks ? <p>Water meters are unavailable on this deployment.</p> : (
+      <section className={panel} aria-label="Open a water meter register">
+        <Entry label="Property">
+          <select className={field} value={propertyId} disabled={loading || error}
+            onChange={event => setPropertyId(event.target.value)}>
+            <option value="">{loading ? 'Loading properties…' : 'Choose a property'}</option>
+            {options.map(({ id, name, reference }) => <option key={id} value={id}>{name} ({reference})</option>)}
+          </select>
+        </Entry>
+        {error && <p role="alert">Property options could not be loaded.{' '}
+          <button type="button" onClick={retry} className="underline">Retry property lookup</button>
+        </p>}
+        {!loading && !error && options.length === 0 && <p>No properties are available.</p>}
+        {propertyId && <Link className="font-semibold underline" to={'/water-meters/' + encodeURIComponent(propertyId)}>
+          Open meter register
+        </Link>}
+      </section>
+    )}
+  </main>;
+}
 
 function Entry({ label, children }: { label: string; children: ReactNode }) {
   return <label className="block text-sm font-medium">{label}{children}</label>;

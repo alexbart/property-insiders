@@ -95,18 +95,38 @@ function CalendarResults({ filters, days, month, view, onViewChange }: {
       )}
       <h2 className="text-lg font-semibold">{view === 'month' && selected ? 'Schedule for ' + selected : 'Schedule agenda'}</h2>
       {!loading && !error && !entries.length && <p>No scheduled items in this view.</p>}
-      <ul className="space-y-2">
-        {entries.map((entry) => (
-          <li key={entry.kind + ':' + entry.id} className="rounded border border-gray-400 p-3">
-            <p className="font-medium">{entry.property}{entry.building && ' · ' + entry.building}{entry.unit && ' · ' + entry.unit}</p>
-            <p>{nairobiTime.format(new Date(entry.startsAt))} – {nairobiTime.format(new Date(entry.endsAt))}</p>
-            <p className="capitalize">{entry.status.toLowerCase().replace(/_/g, ' ')}</p>
-            <Link className="underline" to={(entry.kind === 'inspection' ? '/inspections' : '/work-orders') + '?open=' + entry.id}>
-              {entry.kind === 'inspection' ? 'Open inspection' : 'Open work order'}
-            </Link>
-          </li>
-        ))}
-      </ul>
+      {entries.length > 0 && (
+        <div className="overflow-x-auto rounded-lg border" tabIndex={0} role="region" aria-label="Schedule table">
+          <table className="w-full min-w-[42rem] text-left text-sm">
+            <thead className="border-b bg-gray-50 text-gray-800"><tr>
+              <th scope="col" className="p-3">Location</th>
+              <th scope="col" className="p-3">Start (EAT)</th>
+              <th scope="col" className="p-3">End (EAT)</th>
+              <th scope="col" className="p-3">Status</th>
+              <th scope="col" className="p-3">Record</th>
+            </tr></thead>
+            <tbody className="divide-y">
+              {entries.map(entry => <tr key={entry.kind + ':' + entry.id} className="align-top">
+                <th scope="row" className="p-3 font-medium">
+                  {[entry.property, entry.building, entry.unit].filter(Boolean).join(' · ')}
+                </th>
+                <td className="whitespace-nowrap p-3">
+                  <time dateTime={entry.startsAt}>{nairobiTime.format(new Date(entry.startsAt))}</time>
+                </td>
+                <td className="whitespace-nowrap p-3">
+                  <time dateTime={entry.endsAt}>{nairobiTime.format(new Date(entry.endsAt))}</time>
+                </td>
+                <td className="p-3 capitalize">{entry.status.toLowerCase().replace(/_/g, ' ')}</td>
+                <td className="p-3">
+                  <Link className="underline" to={(entry.kind === 'inspection' ? '/inspections' : '/work-orders') + '?open=' + entry.id}>
+                    {entry.kind === 'inspection' ? 'Open inspection' : 'Open work order'}
+                  </Link>
+                </td>
+              </tr>)}
+            </tbody>
+          </table>
+        </div>
+      )}
       {page.nextCursor && (
         <div>
           <p className="text-sm">More scheduled items are available. Calendar counts reflect loaded items.</p>
