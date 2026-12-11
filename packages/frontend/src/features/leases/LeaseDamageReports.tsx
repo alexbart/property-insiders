@@ -63,7 +63,8 @@ export function LeaseDamageReports({ leaseId, canRecord }: { leaseId: string; ca
     if (!canRecord || busy) return;
     const form = event.currentTarget;
     const values = new FormData(form);
-    const file = values.get('photo');
+    const photoInput = form.elements.namedItem('photo');
+    const file = photoInput instanceof HTMLInputElement ? photoInput.files?.[0] : undefined;
     if (!(file instanceof File) || !file.size) return;
     setBusy(true);
     setNotice('');
