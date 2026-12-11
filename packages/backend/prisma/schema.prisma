@@ -543,7 +543,16 @@ model Landlord {
   @@map("landlords")
 }
 
+model GarbageFeeOptIn {
+  propertyId String @id @map("property_id")
+  startMonth String @map("start_month") @db.VarChar(7)
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@map("garbage_fee_opt_ins")
+}
+
 model Property {
+  garbageFeeOptIn GarbageFeeOptIn?
   waterTariffs WaterTariff[]
   listingEnquiries ListingEnquiry[]
   publicListings PublicListing[]

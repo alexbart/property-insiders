@@ -9,7 +9,7 @@ import {
 const mock = vi.hoisted(() => ({ get: vi.fn(), permission: vi.fn() }));
 vi.mock('@/lib/api', () => ({ apiClient: { get: mock.get } }));
 vi.mock('@/features/auth/AuthContext', () => ({
-  useAuth: () => ({ hasPermission: mock.permission }),
+  useAuth: () => ({ hasPermission: mock.permission, hasRole: (role: string) => role === 'ADMIN' }),
 }));
 
 const entry = {

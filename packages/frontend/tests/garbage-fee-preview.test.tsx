@@ -1,0 +1,87 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { expect, it, vi } from 'vitest';
+import { GarbageFeePreviewPage } from '@/features/finance/GarbageFeePreviewPage';
+
+const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
+vi.mock('@/lib/api', () => ({ apiClient: api }));
+vi.mock('@/features/auth/AuthContext', () => ({
+  useAuth: () => ({ hasPermission: () => true }),
+}));
+
+it('opts in an eligible property and shows tenant and vacant estimates separately', async () => {
+  api.get.mockResolvedValueOnce({
+    data: {
+      properties: [
+        {
+          id: 'property',
+          name: 'UAT Residential',
+          reference: 'UAT-P',
+          garbageFeeStartMonth: null,
+        },
+      ],
+    },
+  });
+  api.put.mockResolvedValueOnce({ data: { startMonth: '2030-11' } });
+  api.get.mockResolvedValueOnce({
+    data: {
+      month: '2030-11',
+      monthDays: 30,
+      monthlyAmount: '200.00',
+      calculatedAt: '2030-11-01T10:00:00Z',
+      provisional: true,
+      rows: [
+        {
+          unitId: 'unit',
+          unitReference: 'UAT-U',
+          vacantDays: 3,
+          vacantEstimate: '20.00',
+          tenantEstimate: '180.00',
+          reviewReason: null,
+          allocations: [
+            { leaseReference: 'OUT', days: 12, estimate: '80.00' },
+            { leaseReference: 'IN', days: 15, estimate: '100.00' },
+          ],
+        },
+      ],
+    },
+  });
+  render(
+    <MemoryRouter>
+      <GarbageFeePreviewPage />
+    </MemoryRouter>,
+  );
+  await screen.findByRole('option', { name: 'UAT Residential (UAT-P)' });
+  fireEvent.change(screen.getByLabelText('Residential property'), {
+    target: { value: 'property' },
+  });
+  fireEvent.change(screen.getByLabelText('Billing month'), {
+    target: { value: '2030-11' },
+  });
+  expect(screen.getByRole('button', { name: 'Preview fee' })).toBeDisabled();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Opt in from selected month' }),
+  );
+  expect(api.put).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm opt-in' }));
+  await screen.findByText('Opted in from 2030-11.');
+  expect(api.put).toHaveBeenCalledWith('/finance/garbage-fee/opt-in', {
+    propertyId: 'property',
+    month: '2030-11',
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Preview fee' }));
+  expect(await screen.findByText('KES 180.00')).toBeInTheDocument();
+  expect(screen.getByText('KES 20.00')).toBeInTheDocument();
+  expect(screen.getByText(/OUT .*12 days/)).toBeInTheDocument();
+  expect(screen.getByText(/IN .*15 days/)).toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: /post|charge/i }),
+  ).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Billing month'), {
+    target: { value: '2030-10' },
+  });
+  await waitFor(() =>
+    expect(screen.queryByText('KES 180.00')).not.toBeInTheDocument(),
+  );
+  expect(screen.getByRole('button', { name: 'Preview fee' })).toBeDisabled();
+});

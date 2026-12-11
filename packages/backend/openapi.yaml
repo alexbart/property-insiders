@@ -5418,6 +5418,131 @@ paths:
         '403': { description: Permission or reviewer check failed }
         '404': { description: Capture not found }
         '409': { description: Duplicate identity or incompatible capture state }
+  /finance/garbage-fee/properties:
+    get:
+      operationId: listGarbageFeePreviewProperties
+      tags: [Finance]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Residential properties and their opt-in month
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [properties]
+                properties:
+                  properties:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, reference, garbageFeeStartMonth]
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+                        reference: { type: string }
+                        garbageFeeStartMonth: { type: string, nullable: true }
+        '401':
+          description: Authentication required
+        '403':
+          description: Administrator billing preview permission required
+  /finance/garbage-fee/opt-in:
+    put:
+      operationId: optInGarbageFeePreview
+      tags: [Finance]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [propertyId, month]
+              additionalProperties: false
+              properties:
+                propertyId: { type: string }
+                month: { type: string, pattern: '^[2-9][0-9]{3}-(0[1-9]|1[0-2])$' }
+      responses:
+        '200':
+          description: Recorded first preview month
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [startMonth]
+                properties:
+                  startMonth: { type: string }
+        '400':
+          description: Invalid input or prior month
+        '401':
+          description: Authentication required
+        '403':
+          description: Administrator billing preview and property update permissions required
+        '404':
+          description: Residential property unavailable
+        '409':
+          description: A different opt-in month already exists
+  /finance/garbage-fee/preview:
+    get:
+      operationId: previewGarbageFee
+      tags: [Finance]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: propertyId
+          in: query
+          required: true
+          schema: { type: string }
+        - name: month
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[2-9][0-9]{3}-(0[1-9]|1[0-2])$' }
+      responses:
+        '200':
+          description: Read-only unit estimates. Amounts are decimal strings in KES.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [month, monthDays, monthlyAmount, calculatedAt, provisional, rows]
+                properties:
+                  month: { type: string }
+                  monthDays: { type: integer }
+                  monthlyAmount: { type: string }
+                  calculatedAt: { type: string, format: date-time }
+                  provisional: { type: boolean }
+                  rows:
+                    type: array
+                    items:
+                      type: object
+                      required: [unitId, unitReference, allocations, vacantDays, tenantEstimate, vacantEstimate, reviewReason]
+                      properties:
+                        unitId: { type: string }
+                        unitReference: { type: string }
+                        vacantDays: { type: integer, nullable: true }
+                        tenantEstimate: { type: string, nullable: true }
+                        vacantEstimate: { type: string, nullable: true }
+                        reviewReason: { type: string, nullable: true }
+                        allocations:
+                          type: array
+                          items:
+                            type: object
+                            required: [leaseReference, days, estimate]
+                            properties:
+                              leaseReference: { type: string }
+                              days: { type: integer }
+                              estimate: { type: string }
+        '400':
+          description: Invalid input, preview limit, or property has not opted in for this month
+        '401':
+          description: Authentication required
+        '403':
+          description: Administrator billing preview permission required
+        '404':
+          description: Residential property unavailable
+
   /finance/billing/preview:
     post:
       operationId: previewRentBilling
