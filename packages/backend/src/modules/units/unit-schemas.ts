@@ -22,6 +22,8 @@ export const UnitStatusEnum = z.enum(['AVAILABLE', 'OCCUPIED', 'PENDING_VACATION
 
 export const GPSLatitudeSchema = z.number().min(-90).max(90);
 export const GPSLongitudeSchema = z.number().min(-180).max(180);
+export const PowerMeterNumberSchema = z.string().trim().max(80).nullable().optional()
+  .transform(value => value === '' ? null : value);
 
 export const CreateUnitRequestSchema = z.object({
   reference: z.string().min(1).max(50),
@@ -30,6 +32,7 @@ export const CreateUnitRequestSchema = z.object({
   buildingId: z.string().cuid().or(z.string().uuid()).optional().nullable(),
   floor: z.coerce.number().int().nonnegative().optional(),
   roomNumber: z.string().max(50).optional(),
+  powerMeterNumber: PowerMeterNumberSchema,
   bedrooms: z.coerce.number().int().nonnegative().optional(),
   bathrooms: z.coerce.number().int().nonnegative().optional(),
   selfContained: z.boolean().default(false),
@@ -53,6 +56,7 @@ export const UpdateUnitRequestSchema = z.object({
   buildingId: z.string().cuid().or(z.string().uuid()).optional().nullable(),
   floor: z.coerce.number().int().nonnegative().optional(),
   roomNumber: z.string().max(50).optional(),
+  powerMeterNumber: PowerMeterNumberSchema,
   bedrooms: z.coerce.number().int().nonnegative().optional(),
   bathrooms: z.coerce.number().int().nonnegative().optional(),
   selfContained: z.boolean().optional(),
@@ -89,6 +93,7 @@ export const UnitResponseSchema = z.object({
   unitType: UnitTypeEnum,
   floor: z.number().int().nullable(),
   roomNumber: z.string().nullable(),
+  powerMeterNumber: z.string().nullable(),
   bedrooms: z.number().int().nullable(),
   bathrooms: z.number().int().nullable(),
   selfContained: z.boolean(),

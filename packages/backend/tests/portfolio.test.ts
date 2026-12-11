@@ -12,6 +12,7 @@ import {
   report,
 } from '../src/modules/portfolio/portfolio-service';
 import { query } from '../src/modules/portfolio/portfolio-validation';
+import { authorizationService } from '../src/security/authorization-service';
 
 vi.mock('@middleware/authenticate', () => ({
   authenticate: async (req: Request, _res: Response, next: NextFunction) => {
@@ -385,3 +386,63 @@ describe('Portfolio reporting', () => {
     }
   }, 40000);
 });
+
+it('edits reference-only power numbers and shows only current unit meters to the linked tenant', async () => {
+  await authorizationService.seedRolesAndPermissions();
+  const key = randomUUID();
+  const role = async (name: string) => {
+    const record = await prisma.role.findUniqueOrThrow({ where: { name } });
+    return prisma.user.create({ data: {
+      email: `${name}-${randomUUID()}@example.test`,
+      supabaseId: randomUUID(),
+      status: 'ACTIVE',
+      userRoles: { create: { roleId: record.id } },
+    } });
+  };
+  const [admin, tenant, otherTenant] = await Promise.all([role('ADMIN'), role('TENANT'), role('TENANT')]);
+  const property = await prisma.property.create({ data: { reference: key, name: 'Utility summary fixture' } });
+  const app = request(createApp());
+  const create = () => app.post(`/api/properties/${property.id}/units`).set('x-test-user', admin.id);
+  const requestBody = { reference: 'Utility unit', unitType: 'BEDSITTER', monthlyRent: 1000 };
+  await create().send({ ...requestBody, powerMeterNumber: 123 }).expect(400);
+  const { body: unit } = await create().send({ ...requestBody, powerMeterNumber: ' 000-137 ' }).expect(201);
+  expect(unit.powerMeterNumber).toBe('000-137');
+  const patchUnit = () => app.patch('/api/properties/units/' + unit.id).set('x-test-user', admin.id);
+  await patchUnit().send({ powerMeterNumber: 'x'.repeat(81) }).expect(400);
+  expect((await patchUnit().send({ powerMeterNumber: ' 000-138 ' }).expect(200)).body.powerMeterNumber).toBe('000-138');
+  expect((await patchUnit().send({ name: 'Renamed utility unit' }).expect(200)).body.powerMeterNumber).toBe('000-138');
+  const at = (days: number) => new Date(new Date(nairobiDate()).getTime() + days * 86400000);
+  const [oldMeter, activeMeter] = await Promise.all([
+    prisma.waterMeter.create({ data: {
+      unitId: unit.id, serial: `OLD-${key}`, openingLitres: 0, assignedOn: at(-14),
+      closingLitres: 100, retiredOn: at(-7),
+    } }),
+    prisma.waterMeter.create({ data: {
+      unitId: unit.id, serial: `ACTIVE-${key}`, openingLitres: 0, assignedOn: at(-7),
+    } }),
+  ]);
+  const profile = await prisma.tenant.create({ data: {
+    userId: tenant.id, reference: key, firstName: 'Synthetic', lastName: 'Tenant', phoneNumber: '+254700000123',
+  } });
+  const lease = await prisma.lease.create({ data: {
+    tenantId: profile.id, unitId: unit.id, reference: key, status: 'ACTIVE', leaseType: 'PERIODIC',
+    startDate: at(-4), monthlyRent: '1000', rentDueDay: 1, depositAmount: '0',
+  } });
+  const tenancies = (actor: string) => app.get('/api/me/tenancies').set('x-test-user', actor);
+  const own = (await tenancies(tenant.id).expect(200)).body;
+  expect(own.tenancies).toMatchObject([{ id: lease.id, unit: {
+    powerMeterNumber: '000-138', waterMeterNumber: activeMeter.serial,
+  } }]);
+  expect(own.tenancies[0].unit).not.toHaveProperty('waterMeters');
+  expect(JSON.stringify(own)).not.toContain(oldMeter.serial);
+  expect((await tenancies(otherTenant.id).expect(200)).body.tenancies).toEqual([]);
+  expect((await patchUnit().send({ powerMeterNumber: '' }).expect(200)).body.powerMeterNumber).toBeNull();
+  expect((await tenancies(tenant.id).expect(200)).body.tenancies[0].unit.powerMeterNumber).toBeNull();
+  const changes = await prisma.auditLog.findMany({ where: { entity: 'Unit', action: 'UNIT_UPDATED', entityId: unit.id } });
+  expect(changes).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      oldValues: expect.objectContaining({ powerMeterNumber: '000-137' }),
+      newValues: expect.objectContaining({ powerMeterNumber: '000-138' }),
+    }),
+  ]));
+}, 30000);

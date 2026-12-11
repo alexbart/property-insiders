@@ -6873,7 +6873,14 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object }
+            schema:
+              type: object
+              properties:
+                powerMeterNumber:
+                  type: string
+                  maxLength: 80
+                  nullable: true
+                  description: Optional reference-only power meter number.
       responses:
         '201': { description: Successful operation }
         '401': { description: Authentication required }
@@ -6912,7 +6919,14 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object }
+            schema:
+              type: object
+              properties:
+                powerMeterNumber:
+                  type: string
+                  maxLength: 80
+                  nullable: true
+                  description: Reference-only power meter number. Omit to preserve the number, or use null or blank text to clear it.
       responses:
         '200': { description: Successful operation }
         '401': { description: Authentication required }
@@ -10625,6 +10639,8 @@ components:
           type: object
           properties:
             reference: { type: string }
+            powerMeterNumber: { type: string, nullable: true, description: Reference-only power meter number }
+            waterMeterNumber: { type: string, nullable: true, description: Active unit water meter serial }
             property:
               type: object
               properties:

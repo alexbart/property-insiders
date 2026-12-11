@@ -169,6 +169,22 @@ export function TenantDashboardPage({ initial }: { initial: Tenancies }) {
               deposit
             </p>
             <p>Rent due day {lease.rentDueDay}</p>
+            <section className="border-t border-gray-200 pt-3" aria-label={`Utility summary for ${lease.reference}`}>
+              <h3 className="font-semibold">Utility summary</h3>
+              <dl className="mt-2 grid gap-3 text-sm sm:grid-cols-2">
+                <div>
+                  <dt className="text-gray-600">Water meter number</dt>
+                  <dd className="break-words font-medium">{lease.unit.waterMeterNumber ?? 'Not recorded'}</dd>
+                </div>
+                <div>
+                  <dt className="text-gray-600">Power meter number</dt>
+                  <dd className="break-words font-medium">
+                    {lease.unit.powerMeterNumber ?? 'Not recorded'}
+                    <span className="block text-xs font-normal text-gray-600">Reference only</span>
+                  </dd>
+                </div>
+              </dl>
+            </section>
           </Card>
         ))}
       </div>

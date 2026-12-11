@@ -801,6 +801,7 @@ model Unit {
   unitType        UnitType
   floor           Int?
   roomNumber      String?  @map("room_number")
+  powerMeterNumber String? @map("power_meter_number") @db.VarChar(80)
 
   bedrooms        Int?
   bathrooms       Int?

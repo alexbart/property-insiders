@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PortfolioDashboard } from '@/features/portfolio/PortfolioDashboard';
@@ -114,12 +114,18 @@ describe('Operational dashboard and portfolio', () => {
       monthlyRent: '10000.05',
       depositAmount: '0.00',
       rentDueDay: 31,
-      unit: { reference: 'A-1', property: { name: 'Court' }, building: null },
+      unit: {
+        reference: 'A-1', property: { name: 'Court' }, building: null,
+        powerMeterNumber: '000-PWR-123', waterMeterNumber: 'WM-456',
+      },
     };
     mock.get.mockResolvedValue({
       data: {
         role: 'TENANT',
-        tenancies: [tenancy, { ...tenancy, id: 'two', reference: 'LSE-2' }],
+        tenancies: [tenancy, {
+          ...tenancy, id: 'two', reference: 'LSE-2',
+          unit: { ...tenancy.unit, powerMeterNumber: null, waterMeterNumber: null },
+        }],
         total: 2,
         page: 1,
         limit: 20,
@@ -131,6 +137,10 @@ describe('Operational dashboard and portfolio', () => {
       await screen.findByRole('link', { name: 'LSE-1' })
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'LSE-2' })).toBeInTheDocument();
+    const utilities = within(screen.getByRole('region', { name: 'Utility summary for LSE-1' }));
+    expect(utilities.getByText('WM-456')).toBeVisible();
+    expect(utilities.getByText('000-PWR-123')).toHaveTextContent('Reference only');
+    expect(within(screen.getByRole('region', { name: 'Utility summary for LSE-2' })).getAllByText('Not recorded')).toHaveLength(2);
     expect(
       screen.queryByRole('link', { name: 'Portfolio reports' })
     ).not.toBeInTheDocument();

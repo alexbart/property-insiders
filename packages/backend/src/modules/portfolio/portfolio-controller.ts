@@ -90,6 +90,12 @@ async function tenancyData(actor: Viewer, q: Query) {
         unit: {
           select: {
             reference: true,
+            powerMeterNumber: true,
+            waterMeters: {
+              where: { retiredOn: null, assignedOn: { lte: date } },
+              select: { serial: true },
+              take: 1,
+            },
             property: { select: { name: true } },
             building: { select: { name: true } },
           },
@@ -99,8 +105,9 @@ async function tenancyData(actor: Viewer, q: Query) {
     prisma.lease.count({ where }),
   ]);
   return {
-    tenancies: items.map((item) => ({
+    tenancies: items.map(({ unit: { waterMeters, ...unit }, ...item }) => ({
       ...item,
+      unit: { ...unit, waterMeterNumber: waterMeters[0]?.serial ?? null },
       startDate: item.startDate.toISOString().slice(0, 10),
       endDate: item.endDate?.toISOString().slice(0, 10) ?? null,
       monthlyRent: item.monthlyRent.toFixed(2),

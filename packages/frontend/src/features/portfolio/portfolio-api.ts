@@ -30,6 +30,8 @@ export interface Tenancy {
   rentDueDay: number;
   unit: {
     reference: string;
+    powerMeterNumber: string | null;
+    waterMeterNumber: string | null;
     property: { name: string };
     building: { name: string } | null;
   };
