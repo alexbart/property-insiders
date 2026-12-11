@@ -46,6 +46,7 @@ import { FormerOwnerDisclosurePage } from '@/features/finance/FormerOwnerDisclos
 import { FinancialReportingPage } from '@/features/finance/FinancialReportingPage';
 import { ArrearsPage } from '@/features/finance/ArrearsPage';
 import { MpesaCapturePage, MpesaPaymentDetailPage, MpesaPaymentsPage } from '@/features/finance/MpesaPaymentsPage';
+import { GarbageFeePreviewPage } from '@/features/finance/GarbageFeePreviewPage';
 import { BillingRunDetailPage, BillingRunsPage, RentBillingPage } from '@/features/finance/RentBillingPage';
 import { LandlordGrantsPage } from '@/features/landlords/LandlordGrantsPage';
 import { LandlordsPage } from '@/features/landlords/LandlordsPage';
@@ -251,6 +252,7 @@ function StaffApplication(): JSX.Element {
             </Route>
             <Route element={<PermissionRoute permission="finance:billing_preview" role="ADMIN" />}>
               <Route path="/finance/billing" element={<RentBillingPage />} />
+              <Route path="/finance/garbage-fee" element={<GarbageFeePreviewPage />} />
             </Route>
             <Route element={<PermissionRoute permission="finance:billing_read" role="ADMIN" />}>
               <Route path="/finance/billing/runs" element={<BillingRunsPage />} />

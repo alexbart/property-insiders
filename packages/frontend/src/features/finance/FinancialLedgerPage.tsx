@@ -116,7 +116,7 @@ export function FinancialSummary({
 }
 
 export function FinancialLedgerPage() {
-  const { hasPermission } = useAuth();
+  const { hasPermission, hasRole } = useAuth();
   const [initialCharge] = useState(
     () => new URLSearchParams(window.location.search).get('rentCharge') ?? '',
   );
@@ -170,6 +170,9 @@ export function FinancialLedgerPage() {
       {hasPermission('finance:statement_read') && <Link className="mr-4 underline" to="/finance/statements">Property statements</Link>}
       {hasPermission('finance:arrears_read') && <Link className="mr-4 underline" to="/finance/arrears">Arrears and balances</Link>}
       {hasPermission('finance:payment_read') && <Link className="mr-4 underline" to="/finance/mpesa">M-Pesa payments</Link>}
+      {hasRole('ADMIN') && hasPermission('finance:billing_preview') && (
+        <Link className="mr-4 underline" to="/finance/garbage-fee">Garbage fee preview</Link>
+      )}
       {hasPermission('finance:billing_preview') && (
         <Link className="underline" to="/finance/billing">
           Rent Billing

@@ -34,6 +34,7 @@ import { reportingRouter } from './modules/finance/reporting-routes';
 import { arrearsRouter } from './modules/finance/arrears-routes';
 import { mpesaRouter } from './modules/finance/mpesa-routes';
 import { allocationRouter } from './modules/finance/allocation-routes';
+import { garbageFeeRouter } from './modules/finance/garbage-fee-routes';
 import { billingRouter } from './modules/finance/billing-routes';
 import { penaltyRouter } from './modules/finance/penalty-routes';
 import { financialDocumentsRouter } from './modules/finance/financial-documents-routes';
@@ -120,6 +121,7 @@ export function createApp(): express.Application {
   api.use(attributionRouter);
   api.use(landlordGrantRouter);
   api.use(financeRouter);
+  api.use(garbageFeeRouter);
   api.use(mpesaRouter);
   api.use(allocationRouter);
   api.use(billingRouter);
