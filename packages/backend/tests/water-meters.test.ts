@@ -108,9 +108,14 @@ it('enforces scope and one active meter, preserves correction history, and previ
   ]));
 }, 30000);
 
-it('reviews private photographed handovers and separates occupied and vacant estimates with dated tariffs', async () => {
+it.each(['uat', 'production'] as const)('reviews private photographed handovers with dated tariffs in %s', async (environment) => {
+  const production = environment === 'production';
+  vi.stubEnv('VERCEL_ENV', 'production');
+  vi.stubEnv('VITE_HOSTED_UAT', production ? 'false' : 'true');
   vi.stubEnv('WATER_METER_UAT_ENABLED', 'true');
   vi.stubEnv('WATER_METER_REVIEW_UAT_ENABLED', 'true');
+  vi.stubEnv('WATER_METER_ENABLED', 'true');
+  vi.stubEnv('WATER_METER_REVIEW_ENABLED', 'true');
   await authorizationService.seedRolesAndPermissions();
   const [admin, manager, caretaker, outside] = await Promise.all([
     account('ADMIN'), account('PROPERTY_MANAGER'), account('CARETAKER'), account('PROPERTY_MANAGER'),
@@ -142,6 +147,17 @@ it('reviews private photographed handovers and separates occupied and vacant est
   const queue = unitUrl + '/meters/' + meter.id + '/submissions';
   const post = (path: string, user: typeof admin) => app.post(path).set('x-test-user', user.id).set('x-test-subject', user.supabaseId!);
   const get = (path: string, user: typeof admin) => app.get(path).set('x-test-user', user.id).set('x-test-subject', user.supabaseId!);
+  if (production) {
+    vi.stubEnv('WATER_METER_ENABLED', 'false');
+    await get(propertyUrl, admin).expect(404);
+    vi.stubEnv('WATER_METER_ENABLED', 'true');
+    vi.stubEnv('WATER_METER_REVIEW_ENABLED', 'false');
+    const gated = await get(propertyUrl, admin).expect(200);
+    expect(gated.body).toMatchObject({ review: false, canCaptureDirect: false });
+    await post(queue, caretaker).send({}).expect(404);
+    await post(unitUrl + '/meters/' + meter.id + '/readings', admin).send({}).expect(404);
+    vi.stubEnv('WATER_METER_REVIEW_ENABLED', 'true');
+  }
   const photo = (await sharp({ create: { width: 8, height: 8, channels: 3, background: 'white' } }).png().toBuffer()).toString('base64');
   const submit = (kind: string, readingOn: string, reading: string, user = caretaker) =>
     post(queue, user).send({ kind, readingOn, reading, photo, ...(kind === 'MONTHLY' ? {} : { leaseId: lease.id }) });

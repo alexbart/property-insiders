@@ -21,7 +21,18 @@ const quantity = z.string().regex(/^\d{1,7}(?:\.\d{1,3})?$/, 'Enter a cumulative
   .transform(value => Math.round(Number(value) * 1000)).pipe(z.number().int().min(0).max(2147483647));
 const day = (value: string) => new Date(value + 'T00:00:00Z');
 const dayLabel = (value: Date) => value.toISOString().slice(0, 10);
-const reviewEnabled = () => process.env['WATER_METER_REVIEW_UAT_ENABLED'] === 'true';
+const productionWaterMeters = () =>
+  process.env['VITE_HOSTED_UAT'] !== 'true' &&
+  (process.env['VERCEL_ENV'] === 'production' ||
+    (process.env['NODE_ENV'] === 'production' && process.env['VERCEL_ENV'] !== 'preview'));
+
+const metersEnabled = () => process.env[
+  productionWaterMeters() ? 'WATER_METER_ENABLED' : 'WATER_METER_UAT_ENABLED'
+] === 'true';
+
+const reviewEnabled = () => metersEnabled() && process.env[
+  productionWaterMeters() ? 'WATER_METER_REVIEW_ENABLED' : 'WATER_METER_REVIEW_UAT_ENABLED'
+] === 'true';
 const kind = z.enum(['MONTHLY', 'MOVE_IN', 'MOVE_OUT']);
 const decisionInput = z.object({ decision: z.enum(['APPROVED', 'REJECTED']), reason: note }).strict();
 const person = { select: { fullName: true, email: true } } as const;
@@ -219,7 +230,7 @@ function audit(tx: Tx, req: Request, action: string, entityId: string, metadata:
 
 export const waterMeterRouter = Router();
 waterMeterRouter.use((_req, res, next) => {
-  if (process.env['WATER_METER_UAT_ENABLED'] !== 'true') return next(new NotFoundError('Water meters'));
+  if (!metersEnabled()) return next(new NotFoundError('Water meters'));
   res.set('Cache-Control', 'private, no-store');
   return next();
 });
@@ -248,7 +259,7 @@ waterMeterRouter.get(ROOT, asyncHandler(async (req, res) => {
       where: { propertyId, ...(after ? { id: { gt: after } } : {}) },
       orderBy: { id: 'asc' }, take: 51, select: { id: true, reference: true, name: true },
     });
-    return { property, admin, userId, canReview, officer, review: reviewEnabled(), items: rows.slice(0, 50), next: rows.length > 50 ? rows[49]!.id : null };
+    return { property, admin, userId, canReview, officer, review: reviewEnabled(), canCaptureDirect: !productionWaterMeters() && !reviewEnabled(), items: rows.slice(0, 50), next: rows.length > 50 ? rows[49]!.id : null };
   });
   res.json(result);
 }));
@@ -334,6 +345,7 @@ waterMeterRouter.post(METER + '/retire', asyncHandler(async (req, res) => {
 }));
 
 waterMeterRouter.post(METER + '/readings', asyncHandler(async (req, res) => {
+  if (productionWaterMeters() && !reviewEnabled()) throw new NotFoundError('Water reading review');
   if (reviewEnabled()) throw new ConflictError('Submit a photographed reading for review.');
   const input = z.object({ readingOn: date, reading: quantity, note: note.optional() }).strict().parse(req.body);
   const reading = await onUnit(req, async (tx, { userId }, unitId) => {
