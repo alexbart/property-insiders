@@ -1,7 +1,9 @@
 import { UnitLeaseHandover } from '@/features/leases/UnitLeaseHandover';
 import { LeaseDirectory } from '@/features/leases/LeasesPage';
 import { useState, useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useAuth } from '@/features/auth/AuthContext';
+import { showWaterMeterLinks } from '@/features/water-meters/WaterMetersPage';
 import { ArrowLeft, Edit, Trash2, Bed, Bath, DollarSign, Building2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -14,6 +16,7 @@ import { confirmDialog } from '@/lib/dialog';
 export function UnitDetailPage() {
   const { propertyId, id } = useParams<{ propertyId: string; id: string }>();
   const navigate = useNavigate();
+  const { hasRole } = useAuth();
 
   const [unit, setUnit] = useState<Unit | null>(null);
   const [loading, setLoading] = useState(true);
@@ -234,6 +237,9 @@ export function UnitDetailPage() {
           </div>
         </div>
       </Card>
+      {showWaterMeterLinks && propertyId && hasRole('ADMIN') && <Card className="p-6">
+        <Link className="font-semibold underline" to={'/water-meters/' + propertyId + '?unit=' + encodeURIComponent(unit.id)}>Water meters</Link>
+      </Card>}
       <UnitLeaseHandover id={unit.id} status={unit.status} />
       <LeaseDirectory embedded resource={`/units/${unit.id}/leases`} />
     </div>

@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { apiClient } from '@/lib/api';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
+import { showWaterMeterLinks } from '@/features/water-meters/WaterMetersPage';
 
 type Location = { id: string; name: string };
 type Property = {
@@ -99,6 +100,7 @@ export function AssignedPropertyPage(): JSX.Element {
       <h1 className="text-2xl font-semibold">{property.name}</h1>
       <p>{property.reference} · {property.officerLocation?.name ?? 'No location'}</p>
       <p>{property.classification} · {property.type} · {property.status}</p>
+      {showWaterMeterLinks && <Link className="underline" to={'/water-meters/' + property.id}>Water meters</Link>}
     </div> : <p role="status">Loading property...</p>}
   </section>;
 }
