@@ -38,7 +38,9 @@ it('records a photo and description through the administrator form', async () =>
   fireEvent.change(screen.getByLabelText('Evidence photo'), {
     target: { files: [new File(['image'], 'uat-damage.png', { type: 'image/png' })] },
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Record damage report' }));
+  const form = screen.getByRole('button', { name: 'Record damage report' }).closest('form');
+  expect(form).not.toBeNull();
+  fireEvent.submit(form!);
   expect(await screen.findByText('Damage report recorded.')).toBeInTheDocument();
   expect(mocks.post).toHaveBeenCalledWith('/leases/tagged-lease/damage-reports', {
     description: record.description, photo: 'aW1hZ2U=',
