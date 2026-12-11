@@ -11,6 +11,7 @@ import { prepareMeterPhoto, readingKind, SubmitWaterReading, TariffRegister, Wat
 type Actor = { fullName: string | null; email: string };
 type Unit = { id: string; reference: string; name: string | null };
 type PropertyPage = {
+  canCaptureDirect?: boolean;
   property: { id: string; reference: string; name: string }; admin: boolean; userId: string;
   review?: boolean; canReview?: boolean; officer?: boolean;
   items: Unit[]; next: string | null;
@@ -51,8 +52,12 @@ const errorMessage = (e: unknown) => {
     ? 'Water meters are unavailable for this property or on this deployment.'
     : failure?.response?.data?.error?.message ?? failure?.message ?? 'The water meter request failed.';
 };
-export const showWaterMeterLinks = import.meta.env.VITE_HOSTED_UAT === 'true' || import.meta.env.DEV;
-export const showWaterReviewLinks = showWaterMeterLinks && (import.meta.env.VITE_WATER_METER_REVIEW_UAT === 'true' || import.meta.env.DEV);
+const hostedUat = import.meta.env.VITE_HOSTED_UAT === 'true';
+export const showWaterMeterLinks = hostedUat || import.meta.env.DEV ||
+  import.meta.env.VITE_WATER_METER_ENABLED === 'true';
+export const showWaterReviewLinks = showWaterMeterLinks && (import.meta.env.DEV ||
+  (hostedUat ? import.meta.env.VITE_WATER_METER_REVIEW_UAT === 'true' :
+    import.meta.env.VITE_WATER_METER_REVIEW_ENABLED === 'true'));
 
 export function WaterMeterPropertiesPage() {
   const { hasRole } = useAuth();
@@ -179,9 +184,9 @@ function ReadingHistory({ meter, meterUrl, canReview, userId, busy, submit }: {
   </div>;
 }
 
-function MeterCard({ meter, unitUrl, admin, canReview, userId, busy, submit, review, leases, submissions }: {
+function MeterCard({ meter, unitUrl, admin, canReview, userId, busy, submit, review, canCaptureDirect, leases, submissions }: {
   meter: Meter; unitUrl: string; admin: boolean; canReview: boolean; userId: string; busy: boolean; submit: Submit;
-  review: boolean; leases: HandoverLease[]; submissions: Submission[];
+  review: boolean; canCaptureDirect: boolean; leases: HandoverLease[]; submissions: Submission[];
 }) {
   const url = unitUrl + '/meters/' + meter.id;
   return <article className={panel}>
@@ -193,7 +198,7 @@ function MeterCard({ meter, unitUrl, admin, canReview, userId, busy, submit, rev
     {review ? <>
       {!meter.retiredOn && <SubmitWaterReading url={url + '/submissions'} {...{ leases, busy, submit }} />}
       <WaterReadingReviews rows={submissions} url={url + '/submissions'} {...{ leases, busy, canReview, userId, submit }} />
-    </> : <form className="grid items-end gap-2 sm:grid-cols-2 lg:grid-cols-4" onSubmit={event => submit(event, url + '/readings')}>
+    </> : canCaptureDirect && <form className="grid items-end gap-2 sm:grid-cols-2 lg:grid-cols-4" onSubmit={event => submit(event, url + '/readings')}>
       <Entry label="Reading date"><input type="date" className={field} name="readingOn" required min={displayDay(meter.assignedOn)}
         {...(meter.retiredOn ? { max: displayDay(meter.retiredOn) } : {})} /></Entry>
       <Entry label="Cumulative reading (m³)"><Quantity name="reading" /></Entry>
@@ -267,6 +272,7 @@ export function WaterMetersPage() {
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
+    if (!showWaterMeterLinks) return;
     let active = true;
     setModel(undefined);
     setError('');
@@ -276,7 +282,7 @@ export function WaterMetersPage() {
   }, [base]);
 
   useEffect(() => {
-    if (!unitId) return;
+    if (!showWaterMeterLinks || !unitId) return;
     let active = true;
     setHistory(undefined);
     void apiClient.get<UnitHistory>(unitUrl).then(({ data }) => {
@@ -315,7 +321,10 @@ export function WaterMetersPage() {
   };
 
   const selected = history?.unitId === unitId ? history : undefined;
+  if (!showWaterMeterLinks) return <p role="status">Water meters are unavailable.</p>;
+
   const meters = selected?.meters;
+  const review = showWaterReviewLinks && Boolean(model?.review);
   return <main className="space-y-4">
     {model && <Link className="underline" to={model.admin ? '/properties/' + propertyId
       : model.officer ? '/assigned-properties/' + propertyId : '/water-meters'}>Back to property</Link>}
@@ -345,11 +354,11 @@ export function WaterMetersPage() {
         <Button type="submit" disabled={busy}>Assign meter</Button>
       </form>}
       {!meters.length && !model.admin && <p>No meter assigned to this unit.</p>}
-      {model.review && <TariffRegister rates={selected?.rates ?? []} admin={model.admin} busy={busy} url={base + '/tariffs'} submit={submit} />}
+      {review && <TariffRegister rates={selected?.rates ?? []} admin={model.admin} busy={busy} url={base + '/tariffs'} submit={submit} />}
       {meters.map(meter => <MeterCard key={meter.id} {...{ meter, unitUrl, busy, submit }} admin={model.admin}
-        userId={model.userId} canReview={model.canReview ?? model.admin} review={Boolean(model.review)}
+        userId={model.userId} canReview={model.canReview ?? model.admin} review={review} canCaptureDirect={model.canCaptureDirect ?? (hostedUat || import.meta.env.DEV)}
         leases={selected?.leases ?? []} submissions={selected?.submissions?.filter(row => row.meterId === meter.id) ?? []} />)}
-      <BillingPreview meters={meters} review={Boolean(model.review)} />
+      <BillingPreview meters={meters} review={review} />
     </>}
   </main>;
 }

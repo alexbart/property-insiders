@@ -204,3 +204,9 @@ cd packages/backend && node -e "require('./dist/config/env').getEnv()"
 Set `CLOUDINARY_URL=cloudinary://<API_KEY>:<API_SECRET>@<CLOUD_NAME>` in the backend environment. Copy the connection string from the Cloudinary console or URL-encode any reserved characters in the key and secret. For local UAT, use the untracked backend `.env.uat.local` and restart the UAT backend. Use a dedicated Cloudinary product environment for test photos. Keep the key and secret out of Git, frontend configuration, and chat.
 
 Administrators with property update access can upload JPEG, PNG, or WebP through Property Details. Each property accepts up to 20 photos, up to 3 MB each. Cloudinary stores them with authenticated delivery. The gallery retrieves images through the API after checking the viewer’s administrator role and property read permission.
+
+### Production water meter controls
+
+The live API uses `WATER_METER_ENABLED` for the register and `WATER_METER_REVIEW_ENABLED` for photographed reading submission, review and tariff previews. Set the corresponding frontend build flags `VITE_WATER_METER_ENABLED` and `VITE_WATER_METER_REVIEW_ENABLED`. Review requires the register flag. Flags default to off unless explicitly set to `true`. Set `VITE_HOSTED_UAT=false` on the live Vercel deployment. Keep the existing UAT flags and banner on the dedicated hosted UAT deployment.
+
+Verify the schema and permissions before enabling the flags. To roll back the register, disable both server flags and rebuild the frontend with both public flags off. Disabling review while leaving the register enabled keeps history available and closes production reading intake. Utility estimates remain preview-only.
