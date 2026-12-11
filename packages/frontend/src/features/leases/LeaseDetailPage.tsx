@@ -1,3 +1,4 @@
+import { LeaseDamageReports } from './LeaseDamageReports';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -24,6 +25,7 @@ const tabs = [
   'Financial Summary',
   'Documents',
   'Lease History',
+  'Damage reports',
   'Audit',
 ] as const;
 const documentTypes = [
@@ -183,7 +185,9 @@ export function LeaseDetailPage() {
       (name !== 'Audit' || canAudit) &&
       (name !== 'Documents' || canDocuments) &&
       (name !== 'Financial Summary' || hasPermission('finance:summary_read')) &&
-      (name !== 'Tenant' || staff)
+      (name !== 'Tenant' || staff) &&
+      (name !== 'Damage reports' ||
+        ((staff || hasRole('TENANT')) && ['ACTIVE', 'EXPIRED', 'TERMINATED'].includes(lease.status)))
   );
   const unactivated = lease.status === 'DRAFT' || lease.status === 'SCHEDULED';
   return (
@@ -294,6 +298,9 @@ export function LeaseDetailPage() {
         ))}
       </nav>
       <div className="space-y-3 rounded border bg-white p-4">
+        {tab === 'Damage reports' && allowedTabs.includes('Damage reports') && (
+          <LeaseDamageReports key={id} leaseId={id} canRecord={staff && hasPermission('lease:update')} />
+        )}
         {tab === 'Overview' && (
           <>
             <p>

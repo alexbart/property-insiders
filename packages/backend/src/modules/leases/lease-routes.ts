@@ -6,6 +6,7 @@ import { authorizePermission, authorizeRole } from '@middleware/authorize';
 import { ForbiddenError } from '@middleware/error-handler';
 import { Permission, RoleName } from '@security/permissions';
 import { authorizationService } from '@security/authorization-service';
+import { leaseDamageRouter } from './lease-damage-routes';
 import * as schemas from './lease-schemas';
 import * as leases from './lease-service';
 
@@ -53,6 +54,7 @@ async function scope(req: Request): Promise<leases.ReadScope> {
 
 export const leaseRouter = Router();
 leaseRouter.use(signedIn);
+leaseRouter.use('/:id/damage-reports', leaseDamageRouter);
 leaseRouter.get(
   '/',
   list,
