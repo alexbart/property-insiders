@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Alert } from '@/components/ui/Alert';
 import { ConfirmModal } from '@/components/ui/Modal';
 import { ArrowLeft, Home, Building, MapPin, Edit, Trash2, Loader2, Share2, Users, Building2, Home as HomeIcon, Plus } from 'lucide-react';
+import { AddOwnershipShare } from './AddOwnershipShare';
 import { PropertyPhotoGallery } from './PropertyPhotoGallery';
 import { format } from 'date-fns';
 import { getProperty, updatePropertyStatus, listOwnershipShares, endOwnershipShare, type Property, type OwnershipShare } from './api';
@@ -34,6 +35,7 @@ export function PropertyDetailPage(): JSX.Element {
   const canUpdate = hasPermission('property:update');
   const canManage = hasPermission('property:manage');
   const canOwnershipRead = hasPermission('ownership:read');
+  const canAddOwnership = hasRole('ADMIN') && hasPermission('ownership:create');
   const canOwnershipDelete = hasPermission('ownership:delete');
   const canBuildingRead = hasPermission('building:read');
   const canBuildingCreate = hasPermission('building:create');
@@ -178,7 +180,8 @@ export function PropertyDetailPage(): JSX.Element {
     return labels[type] || type;
   };
 
-  const activeShares = ownershipShares.filter(s => !s.endDate);
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Nairobi' }).format(new Date());
+  const activeShares = ownershipShares.filter(s => s.startDate.slice(0, 10) <= today && (!s.endDate || s.endDate.slice(0, 10) >= today));
   const totalActivePercentage = activeShares.reduce((sum, s) => sum + parseFloat(s.percentage), 0);
 
   return (
@@ -335,10 +338,17 @@ export function PropertyDetailPage(): JSX.Element {
             )}
 
             <Card className="p-6">
-              <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
                 <Users className="h-5 w-5 text-gray-400" />
                 Ownership ({totalActivePercentage.toFixed(2)}% allocated)
               </h2>
+                {canAddOwnership && (
+                  <AddOwnershipShare key={property.id} propertyId={property.id} onSaved={() => {
+                    void fetchOwnershipShares();
+                  }} />
+                )}
+              </div>
               {canOwnershipRead && ownershipShares.length > 0 ? (
                 <div className="space-y-3">
                   {ownershipShares.map((share) => (

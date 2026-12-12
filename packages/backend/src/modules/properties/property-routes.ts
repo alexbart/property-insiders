@@ -32,7 +32,7 @@ router.patch('/:id/status', asyncHandler(authenticate), asyncHandler(authorizePe
 
 // Ownership routes
 router.get('/:id/owners', asyncHandler(authenticate), asyncHandler(authorizePermission(Permission.OWNERSHIP_LIST)), asyncHandler(propertyController.listOwnershipShares.bind(propertyController)));
-router.post('/:id/owners', asyncHandler(authenticate), asyncHandler(authorizePermission(Permission.OWNERSHIP_CREATE)), asyncHandler(propertyController.addOwnershipShare.bind(propertyController)));
+router.post('/:id/owners', asyncHandler(authenticate), asyncHandler(authorizeAdmin()), asyncHandler(authorizePermission(Permission.OWNERSHIP_CREATE)), asyncHandler(propertyController.addOwnershipShare.bind(propertyController)));
 router.patch('/:id/owners/:ownershipId', asyncHandler(authenticate), asyncHandler(authorizePermission(Permission.OWNERSHIP_UPDATE)), asyncHandler(propertyController.updateOwnershipShare.bind(propertyController)));
 router.patch('/:id/owners/:ownershipId/end', asyncHandler(authenticate), asyncHandler(authorizePermission(Permission.OWNERSHIP_DELETE)), asyncHandler(propertyController.endOwnershipShare.bind(propertyController)));
 
