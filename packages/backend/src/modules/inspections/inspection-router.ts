@@ -598,6 +598,27 @@ operations.get(
   }),
 );
 operations.get(
+  '/property-options',
+  asyncHandler(async (req, res) => {
+    const { q } = z.object({ q: z.string().trim().max(100).default('') }).strict().parse(req.query);
+    res.json(await read(async (tx) => {
+      const actor = await caller(tx, req);
+      const scope = readScope(actor, new Date());
+      const match = { contains: q, mode: 'insensitive' } as const;
+      const properties = await tx.property.findMany({
+        where: {
+          ...(isAdmin(actor) ? {} : { inspections: { some: scope } }),
+          ...(q ? { OR: [{ name: match }, { reference: match }] } : {}),
+        },
+        select: { id: true, name: true, reference: true },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        take: 50,
+      });
+      return { options: properties.map(({ id, name, reference }) => ({ id, label: name + ' · ' + reference })) };
+    }));
+  }),
+);
+operations.get(
   '/eligible-inspectors',
   asyncHandler(async (req, res) => {
     const query = z

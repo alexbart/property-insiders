@@ -1495,6 +1495,12 @@ async function inspectionFixture(
 it('pins checklist versions, enforces required findings and independent review, and preserves rework history', async () => {
   const f = await inspectionFixture('PROPERTY_MANAGER');
   const outsider = await fixture();
+  const propertyOptions = inspections + '/property-options';
+  const visible = await getAs(propertyOptions, f.manager.id).expect(200);
+  expect(visible.body.options.map(({ id }: { id: string }) => id)).toEqual([f.property.id]);
+  const hidden = await getAs(propertyOptions, outsider.manager.id).expect(200);
+  expect(hidden.body.options).toEqual([]);
+  await getAs(propertyOptions, f.resident.id).expect(403);
   await getAs(f.path, outsider.manager.id).expect(404);
   await getAs(f.path, f.resident.id).expect(403);
   await postAs(inspectionTemplates, f.manager.id, {

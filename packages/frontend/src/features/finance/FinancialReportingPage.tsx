@@ -99,6 +99,10 @@ type Statement = {
   limit: number;
   total: number;
 };
+function financialYearStart(date: string) {
+  return Number(date.slice(0, 4)) - (date.slice(5, 7) < '07' ? 1 : 0);
+}
+
 function initial(): Filters {
   const endDate = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Africa/Nairobi',
@@ -143,6 +147,9 @@ export function FinancialReportingPage({
 }) {
   const { hasPermission } = useAuth();
   const [filters, setFilters] = useState(initial);
+  const [reportYear, setReportYear] = useState('');
+  const today = initial().endDate;
+  const currentYear = financialYearStart(today);
   const [submitted, setSubmitted] = useState<{
     filters: Filters;
     page: number;
@@ -251,7 +258,19 @@ export function FinancialReportingPage({
       });
     return () => controller.abort();
   }, [submitted, statement]);
+  function chooseYear(value: string) {
+    setReportYear(value);
+    if (!value) return;
+    const year = Number(value);
+    setFilters((current) => ({
+      ...current,
+      startDate: year + '-07-01',
+      endDate: year === currentYear ? today : (year + 1) + '-06-30',
+    }));
+  }
+
   function update(key: keyof Filters, value: string) {
+    if (key === 'startDate' || key === 'endDate') setReportYear('');
     setFilters((current) => ({
       ...current,
       [key]: value,
@@ -395,6 +414,17 @@ export function FinancialReportingPage({
                   {option.reference}
                 </option>
               ))}
+          </select>
+        </label>
+        <label>
+          Financial year (July–June)
+          <select className={field} value={reportYear} onChange={(event) => chooseYear(event.target.value)}>
+            <option value="">Custom dates</option>
+            {Array.from({ length: 10 }, (_, index) => currentYear - index).map((year) => (
+              <option key={year} value={year}>
+                FY {year}/{String(year + 1).slice(-2)}{year === currentYear ? ' · to date' : ''}
+              </option>
+            ))}
           </select>
         </label>
         {statement && (

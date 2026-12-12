@@ -1220,6 +1220,39 @@ paths:
         "403": {"description":"Permission denied"}
         "404": {"description":"Resource unavailable"}
         "409": {"description":"Stale revision or conflicting operation"}
+  /operations/inspections/property-options:
+    get:
+      operationId: listInspectionPropertyOptions
+      tags: [Inspections]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string, maxLength: 100 }
+      responses:
+        '200':
+          description: Up to 50 property options in the caller's inspection scope
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [options]
+                properties:
+                  options:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, label]
+                      properties:
+                        id: { type: string }
+                        label: { type: string }
+        '400':
+          description: Invalid search
+        '401':
+          description: Authentication required
+        '403':
+          description: Inspection access required
   /operations/inspections/eligible-inspectors:
     get:
       operationId: listEligibleInspectors
