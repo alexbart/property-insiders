@@ -13,7 +13,7 @@ import { ActorType } from '../audit/audit.types';
 import { id } from './lease-schemas';
 
 const pageSize = 20;
-const projection = { id: true, description: true, recorder: true, recordedAt: true } satisfies Prisma.LeaseDamageReportSelect;
+const projection = { id: true, reference: true, description: true, recorder: true, recordedAt: true } satisfies Prisma.LeaseDamageReportSelect;
 const form = z.object({
   description: z.string().trim().min(3).max(2000),
   photo: z.string().min(4).max(900000).regex(/^[A-Za-z0-9+/]+={0,2}$/),
@@ -40,10 +40,10 @@ async function access(tx: Prisma.TransactionClient, req: Request, write = false)
       status: { in: ['ACTIVE', 'EXPIRED', 'TERMINATED'] },
       ...(!admin && { tenant: { userId: user.id } }),
     },
-    select: { id: true },
+    select: { id: true, reference: true },
   });
   if (!lease) throw new NotFoundError('Lease');
-  return { leaseId, user };
+  return { leaseId, leaseReference: lease.reference, user };
 }
 
 export const leaseDamageRouter = Router({ mergeParams: true });
@@ -96,16 +96,22 @@ leaseDamageRouter.post('/',
   }
   if (photo.length > 700000) throw new ValidationError('Choose a smaller photo.');
   const report = await prisma.$transaction(async (tx) => {
-    const { leaseId, user } = await access(tx, req, true);
+    const { leaseId, leaseReference, user } = await access(tx, req, true);
+    await tx.$queryRaw`SELECT id FROM leases WHERE id = ${leaseId} FOR UPDATE`;
+    const previous = await tx.leaseDamageReport.findFirst({
+      where: { leaseId }, orderBy: { sequence: 'desc' }, select: { sequence: true },
+    });
+    const sequence = (previous?.sequence ?? 0) + 1;
+    const reference = leaseReference + '-DMG-' + String(sequence).padStart(3, '0');
     const created = await tx.leaseDamageReport.create({
-      data: { leaseId, description: input.description, photo, recordedBy: user.id, recorder: user.fullName?.trim() || 'Administrator' },
+      data: { leaseId, sequence, reference, description: input.description, photo, recordedBy: user.id, recorder: user.fullName?.trim() || 'Administrator' },
       select: projection,
     });
     await auditService.logInTransaction(tx, {
       requestId: req.id, userId: user.id, actorType: ActorType.USER, entity: 'LeaseDamageReport',
-      entityId: created.id, action: 'LEASE_DAMAGE_REPORT_RECORDED', newValues: { leaseId },
+      entityId: created.id, action: 'LEASE_DAMAGE_REPORT_RECORDED', newValues: { leaseId, reference },
     });
     return created;
-  }, { timeout: 15000 });
+  }, { timeout: 15000, isolationLevel: 'ReadCommitted' });
   res.status(201).json(report);
 }));

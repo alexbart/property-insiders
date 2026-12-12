@@ -2,10 +2,10 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { DepositDeductionPage } from '@/features/leases/DepositDeductionPage';
 
-const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), role: 'TENANT' }));
 vi.mock('@/lib/api', () => ({ apiClient: api }));
 vi.mock('@/features/auth/AuthContext', () => ({
-  useAuth: () => ({ hasRole: (role: string) => role === 'TENANT' }),
+  useAuth: () => ({ hasRole: (role: string) => role === api.role }),
 }));
 
 it('lets the tenant acknowledge a published statement and dispute an item once delivery is verified', async () => {
@@ -72,4 +72,50 @@ it('lets the tenant acknowledge a published statement and dispute an item once d
       },
     ),
   );
+});
+
+it('preloads eligible leases and resets the optional report when switching leases', async () => {
+  api.role = 'CARETAKER';
+  api.get.mockReset().mockImplementation(async (path, config) => ({
+    data:
+      path === '/deposit-deductions'
+        ? { cases: [], hasMore: false }
+        : {
+            options: config.params.leaseReference
+              ? [
+                  {
+                    id: 'report-' + config.params.leaseReference,
+                    label: config.params.leaseReference + '-DMG-001',
+                  },
+                ]
+              : [
+                  { id: 'LSE-1', label: 'LSE-1 · North · A1' },
+                  { id: 'LSE-2', label: 'LSE-2 · South · B1' },
+                ],
+          },
+  }));
+  try {
+    render(<DepositDeductionPage />);
+    const leases = screen.getByRole('combobox', { name: 'Lease reference' });
+    expect(
+      screen.getByRole('combobox', { name: 'Damage report (optional)' }),
+    ).toBeDisabled();
+    await screen.findByRole('option', { name: 'LSE-1 · North · A1' });
+    fireEvent.change(leases, { target: { value: 'LSE-1' } });
+    await screen.findByRole('option', { name: 'LSE-1-DMG-001' });
+    fireEvent.change(
+      screen.getByRole('combobox', { name: 'Damage report (optional)' }),
+      { target: { value: 'report-LSE-1' } },
+    );
+    fireEvent.change(leases, { target: { value: 'LSE-2' } });
+    await screen.findByRole('option', { name: 'LSE-2-DMG-001' });
+    expect(
+      screen.getByRole('combobox', { name: 'Damage report (optional)' }),
+    ).toHaveValue('');
+    expect(
+      screen.queryByRole('option', { name: 'LSE-1-DMG-001' }),
+    ).not.toBeInTheDocument();
+  } finally {
+    api.role = 'TENANT';
+  }
 });

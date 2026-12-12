@@ -1,4 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import {
+  EntitySelector,
+  type EntityOption,
+} from '@/components/ui/EntitySelector';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { apiClient } from '@/lib/api';
 import { useAuth } from '@/features/auth/AuthContext';
 import { prepareEvidencePhoto } from '@/lib/prepare-evidence-photo';
@@ -98,10 +102,29 @@ export function DepositDeductionPage() {
     showDepositReviews &&
     (admin || finance || caretaker || manager || tenant || hasRole('LANDLORD'));
   const [rows, setRows] = useState<Row[]>([]);
+  const [revision, setRevision] = useState(0);
+  const [leaseReference, setLeaseReference] = useState('');
+  const searchLeases = useCallback(
+    async (q: string) =>
+      (
+        await apiClient.get<{ options: EntityOption[] }>(root + '/options', {
+          params: { q },
+        })
+      ).data.options,
+    [revision],
+  );
+  const searchReports = useCallback(
+    async (q: string) =>
+      (
+        await apiClient.get<{ options: EntityOption[] }>(root + '/options', {
+          params: { q, leaseReference },
+        })
+      ).data.options,
+    [leaseReference],
+  );
   const [draft, setDraft] = useState([blank]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
-  const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
@@ -169,7 +192,7 @@ export function DepositDeductionPage() {
       async () => {
         const photo = fields.get('photo');
         return {
-          leaseReference: fields.get('lease'),
+          leaseReference,
           items: draft.map((row) => ({
             note: row.note,
             amountMinor: minor(row.amount),
@@ -186,6 +209,7 @@ export function DepositDeductionPage() {
       },
       () => {
         form.reset();
+        setLeaseReference('');
         setDraft([blank]);
         setPage(1);
       },
@@ -239,10 +263,21 @@ export function DepositDeductionPage() {
           <h2 className="text-lg font-semibold">
             Prepare a deduction statement
           </h2>
-          <label className="block">
-            Lease reference{' '}
-            <input className={input} name="lease" maxLength={64} required />
-          </label>
+          <EntitySelector
+            label="Lease reference"
+            controlClass={input}
+            value={leaseReference}
+            required
+            disabled={busy}
+            search={searchLeases}
+            preload
+            onChange={(value) => {
+              setLeaseReference(value);
+              setDraft((current) =>
+                current.map((item) => ({ ...item, damageReportId: '' })),
+              );
+            }}
+          />
           {draft.map((row, index) => (
             <fieldset className="grid gap-2 rounded border p-3" key={index}>
               <legend>Item {index + 1}</legend>
@@ -251,7 +286,6 @@ export function DepositDeductionPage() {
                   ['note', 'Damage note'],
                   ['amount', 'Amount (KES)'],
                   ['costReference', 'Tenant-visible quote or cost reference'],
-                  ['damageReportId', 'Damage report ID (optional)'],
                 ] as const
               ).map(([key, label]) => (
                 <label key={key} className="grid gap-1">
@@ -259,7 +293,7 @@ export function DepositDeductionPage() {
                   <input
                     className={input}
                     value={row[key]}
-                    required={key !== 'damageReportId'}
+                    required
                     maxLength={key === 'amount' ? 10 : 2000}
                     onChange={(event) =>
                       setDraft((current) =>
@@ -273,6 +307,25 @@ export function DepositDeductionPage() {
                   />
                 </label>
               ))}
+              <EntitySelector
+                key={leaseReference}
+                label="Damage report (optional)"
+                controlClass={input}
+                placeholder="No damage report"
+                value={row.damageReportId}
+                disabled={!leaseReference || busy}
+                search={searchReports}
+                preload
+                onChange={(value) =>
+                  setDraft((current) =>
+                    current.map((item, itemIndex) =>
+                      itemIndex === index
+                        ? { ...item, damageReportId: value }
+                        : item,
+                    ),
+                  )
+                }
+              />
               {draft.length > 1 && (
                 <button
                   className={input}

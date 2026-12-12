@@ -19,6 +19,7 @@ import { authorizationService } from '@security/authorization-service';
 import { RoleName } from '@security/permissions';
 
 const root = '/deposit-deductions';
+const eligibleLeaseStatuses = ['ACTIVE', 'EXPIRED', 'TERMINATED'] as const;
 const windowMs = 14 * 86400000;
 const note = z.string().trim().min(3).max(2000);
 const money = z.number().int().positive().max(100_000_000);
@@ -281,6 +282,80 @@ depositDeductionRouter.use(root, (req, res, next) => {
 });
 
 depositDeductionRouter.get(
+  root + '/options',
+  asyncHandler(async (req, res) => {
+    const { q, leaseReference } = z
+      .object({
+        q: z.string().trim().max(100).default(''),
+        leaseReference: z.string().trim().min(1).max(64).optional(),
+      })
+      .strict()
+      .parse(req.query);
+    const options = await prisma.$transaction(async (tx) => {
+      const actor = await actorFor(tx, req);
+      if (!staffRole(actor, RoleName.CARETAKER)) throw new ForbiddenError();
+      const eligible: Prisma.LeaseWhereInput = {
+        status: { in: [...eligibleLeaseStatuses] },
+        unit: {
+          property: {
+            operationsAssignments: {
+              some: assignment(actor, 'CARETAKER', new Date(), true),
+            },
+          },
+        },
+      };
+      const match = { contains: q, mode: 'insensitive' } as const;
+      if (leaseReference) {
+        const lease = await tx.lease.findFirst({
+          where: { ...eligible, reference: leaseReference },
+          select: {
+            damageReports: {
+              where: q
+                ? { OR: [{ reference: match }, { description: match }] }
+                : {},
+              orderBy: { sequence: 'desc' },
+              take: 25,
+              select: { id: true, reference: true, description: true },
+            },
+          },
+        });
+        if (!lease) throw new NotFoundError('Lease');
+        return lease.damageReports.map(({ id, reference, description }) => ({
+          id,
+          label: reference + ' · ' + description.slice(0, 100),
+        }));
+      }
+      const leases = await tx.lease.findMany({
+        where: {
+          ...eligible,
+          depositDeductionCases: { none: { status: { not: 'RETURNED' } } },
+          ...(q && {
+            OR: [
+              { reference: match },
+              { unit: { reference: match } },
+              { unit: { property: { name: match } } },
+            ],
+          }),
+        },
+        select: {
+          reference: true,
+          unit: {
+            select: { reference: true, property: { select: { name: true } } },
+          },
+        },
+        orderBy: { reference: 'asc' },
+        take: 25,
+      });
+      return leases.map(({ reference, unit }) => ({
+        id: reference,
+        label: reference + ' · ' + unit.property.name + ' · ' + unit.reference,
+      }));
+    });
+    res.json({ options });
+  }),
+);
+
+depositDeductionRouter.get(
   root + '/notifications',
   asyncHandler(async (req, res) => {
     const count = await prisma.$transaction(async (tx) => {
@@ -431,7 +506,7 @@ depositDeductionRouter.post(
       const current = await tx.lease.findFirst({
         where: {
           id: lease.id,
-          status: { in: ['ACTIVE', 'EXPIRED', 'TERMINATED'] },
+          status: { in: [...eligibleLeaseStatuses] },
         },
         select: { unit: { select: { propertyId: true } }, tenantId: true },
       });
