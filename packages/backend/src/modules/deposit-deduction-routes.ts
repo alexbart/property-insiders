@@ -6,6 +6,7 @@ import { prisma } from '@lib/prisma';
 import { nairobiDate } from '@lib/yearly-reference';
 import { asyncHandler } from '@middleware/async-handler';
 import { authenticate } from '@middleware/authenticate';
+import { logger } from '@middleware/logger';
 import {
   ConflictError,
   ForbiddenError,
@@ -71,6 +72,32 @@ const decision = z.discriminatedUnion('action', [
 ]);
 
 type Tx = Prisma.TransactionClient;
+const mutationTimeoutMs = 15_000;
+
+async function depositMutation<T>(
+  req: Request,
+  operation: 'submit' | 'decide',
+  run: (tx: Tx) => Promise<T>,
+) {
+  const started = Date.now();
+  try {
+    return await prisma.$transaction(run, { timeout: mutationTimeoutMs });
+  } catch (cause) {
+    if (cause instanceof Prisma.PrismaClientKnownRequestError) {
+      logger.error(
+        {
+          requestId: req.id,
+          operation,
+          databaseCode: cause.code,
+          elapsedMs: Date.now() - started,
+        },
+        'Deposit review database transaction failed',
+      );
+    }
+    throw cause;
+  }
+}
+
 async function actorFor(tx: Tx, req: Request, write = false) {
   const actor = req.user!;
   if (write)
@@ -392,7 +419,7 @@ depositDeductionRouter.post(
       if (photo.length > 700000)
         throw new ValidationError('Choose a smaller photo.');
     }
-    const row = await prisma.$transaction(async (tx) => {
+    const row = await depositMutation(req, 'submit', async (tx) => {
       const actor = await actorFor(tx, req, true);
       if (!staffRole(actor, RoleName.CARETAKER)) throw new ForbiddenError();
       const lease = await tx.lease.findUnique({
@@ -501,7 +528,7 @@ depositDeductionRouter.post(
   asyncHandler(async (req, res) => {
     const input = decision.parse(req.body);
     const id = z.string().uuid().parse(req.params['id']);
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await depositMutation(req, 'decide', async (tx) => {
       const actor = await actorFor(tx, req, true);
       await tx.$queryRaw`SELECT id FROM deposit_deduction_cases WHERE id = ${id} FOR UPDATE`;
       const target = await tx.depositDeductionCase.findUnique({

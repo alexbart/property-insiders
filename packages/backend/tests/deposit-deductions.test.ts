@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 import { prisma } from '../src/lib/prisma';
 import { UnauthorizedError } from '../src/middleware/error-handler';
+import { auditService } from '../src/modules/audit/audit.service';
 import { authorizationService } from '../src/security/authorization-service';
 
 vi.mock('@middleware/authenticate', () => ({
@@ -123,11 +124,28 @@ it('scopes deposit statements, verifies delivery and the balance, and enforces i
   };
   await api.get(root).expect(401);
   const chargeCount = await prisma.rentCharge.count();
-  const created = await api
-    .post(root)
-    .set(header, caretaker.id)
-    .send(body)
-    .expect(201);
+  const recordAudit = auditService.logInTransaction.bind(auditService);
+  const delayedAudit = vi
+    .spyOn(auditService, 'logInTransaction')
+    .mockImplementationOnce(async (tx, params) => {
+      if (params.action !== 'DEPOSIT_DEDUCTION_SUBMITTED')
+        throw Error('Expected submission audit');
+      // An in-flight database operation can exceed Prisma's default 5-second budget on hosted UAT.
+      await tx.$executeRaw`SELECT pg_sleep(5.25)`;
+      return recordAudit(tx, params);
+    });
+  const created = await Promise.resolve(
+    api.post(root).set(header, caretaker.id).send(body),
+  ).finally(() => delayedAudit.mockRestore());
+  expect(created.status).toBe(201);
+  expect(
+    await prisma.auditLog.count({
+      where: {
+        entityId: created.body.id,
+        action: 'DEPOSIT_DEDUCTION_SUBMITTED',
+      },
+    }),
+  ).toBe(1);
   const path = root + '/' + created.body.id + '/decision';
   const act = (id: string, action: string, extra: object = {}) =>
     api
@@ -201,7 +219,7 @@ it('scopes deposit statements, verifies delivery and the balance, and enforces i
       where: { entityId: created.body.id, action: 'DEPOSIT_DEDUCTION_APPROVE' },
     }),
   ).toBe(1);
-});
+}, 25_000);
 
 it('keeps the workflow unavailable outside UAT', async () => {
   vi.stubEnv('VITE_HOSTED_UAT', 'false');
