@@ -1,3 +1,4 @@
+import { refreshWorkflowNotifications } from '@/components/sidebar/WorkflowNotifications';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
@@ -76,6 +77,7 @@ export function TenantNoticesPage({ staff = false }: { staff?: boolean }) {
     setSaving(true);
     try {
       await apiClient.post(endpoint + suffix, body);
+      refreshWorkflowNotifications();
       setReview(undefined);
       setMessage('');
       if (moveOutInput.current) moveOutInput.current.value = '';

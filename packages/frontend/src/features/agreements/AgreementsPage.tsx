@@ -1,3 +1,4 @@
+import { refreshWorkflowNotifications } from '@/components/sidebar/WorkflowNotifications';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { apiClient } from '@/lib/api';
@@ -123,6 +124,7 @@ export function AgreementsPage(): JSX.Element {
         </label>
         <button type="button" className={button} disabled={!checked.includes(item.id) || busy} onClick={() => void act(async () => {
           await apiClient.post('/agreements/' + item.id + '/acknowledge', { sha256: item.sha256, read: true });
+          refreshWorkflowNotifications();
           await load();
         })}>Record acknowledgement</button>
       </div>}

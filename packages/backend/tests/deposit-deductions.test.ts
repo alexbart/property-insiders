@@ -208,10 +208,18 @@ it('scopes deposit statements, verifies delivery and the balance, and enforces i
     evidence: 'Synthetic receipt',
   }).expect(200);
   await act(finance.id, 'PUBLISH').expect(200);
-  expect(
-    (await api.get(root + '/notifications').set(header, tenantUser.id)).body
-      .count,
-  ).toBe(1);
+  const checkPermissions = authorizationService.getUserPermissionsInTransaction.bind(authorizationService);
+  const slowNotification = vi.spyOn(authorizationService, 'getUserPermissionsInTransaction')
+    .mockImplementationOnce(async (tx, userId) => {
+      await tx.$executeRaw`SELECT pg_sleep(5.25)`;
+      return checkPermissions(tx, userId);
+    });
+  try {
+    const response = await api.get(root + '/notifications').set(header, tenantUser.id).expect(200);
+    expect(response.body.count).toBe(1);
+  } finally {
+    slowNotification.mockRestore();
+  }
   expect((await api.get(root).set(header, unrelated.id)).body.cases).toEqual(
     [],
   );
