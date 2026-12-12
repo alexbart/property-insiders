@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { Router, type Request } from 'express';
 import sharp from 'sharp';
@@ -77,7 +78,7 @@ const reviewTransactionTimeoutMs = 15_000;
 
 async function depositTransaction<T>(
   req: Request,
-  operation: 'submit' | 'decide' | 'notifications',
+  operation: 'submit' | 'decide' | 'notifications' | 'accounting',
   run: (tx: Tx) => Promise<T>,
 ) {
   const started = Date.now();
@@ -197,6 +198,7 @@ const dataSelect = {
   disputeReview: true,
   reviewedBy: true,
   approvedBy: true,
+  approvalSnapshot: true,
   returnReason: true,
   lease: {
     select: {
@@ -735,7 +737,11 @@ depositDeductionRouter.post(
             row.tenantBindingRevision ===
               row.lease.tenant
                 .maintenanceBindingRevision, 'Approval requires verified delivery, an elapsed response period, and resolved disputes.');
-          data = { status: 'APPROVED', approvedBy: actor.id };
+          data = {
+            status: 'APPROVED',
+            approvedBy: actor.id,
+            approvalSnapshot: fingerprint(approvedTerms({ ...row, approvedBy: actor.id })),
+          };
           break;
         case 'RETURN':
           if (!admin || !independent) throw new ForbiddenError();
@@ -752,6 +758,199 @@ depositDeductionRouter.post(
       });
       await record(tx, req, updated, input.action, details);
       return show(updated, tenant ? 'tenant' : 'staff');
+    });
+    res.json(result);
+  }),
+);
+
+const postingInput = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('PREPARE_POSITION'), source: z.string().trim().toLowerCase().min(3).max(120), evidence: note, openingMinor: money }).strict(),
+  z.object({ action: z.literal('VERIFY_POSITION') }).strict(),
+  z.object({ action: z.literal('POST'), preview: z.string().regex(/^[a-f0-9]{64}$/) }).strict(),
+  z.object({ action: z.literal('PROPOSE_REVERSAL'), reason: note }).strict(),
+  z.object({ action: z.literal('REVERSE'), proposalId: z.string().uuid() }).strict(),
+]);
+
+const fingerprint = (value: unknown) =>
+  createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+function approvedTerms(row: Case) {
+  return {
+    leaseId: row.leaseId,
+    propertyId: row.propertyId,
+    tenantUserId: row.tenantUserId,
+    tenantBindingRevision: row.tenantBindingRevision,
+    items: items.parse(row.items),
+    totalMinor: row.totalMinor,
+    heldMinor: row.heldMinor,
+    deliveredAt: row.deliveredAt?.toISOString(),
+    verifiedBy: row.verifiedBy,
+    verifiedAt: row.verifiedAt?.toISOString(),
+    deliveryEvidence: row.deliveryEvidence,
+    balanceEvidence: row.balanceEvidence,
+    preparedBy: row.preparedBy,
+    reviewedBy: row.reviewedBy,
+    dispute: row.dispute,
+    disputeReview: row.disputeReview,
+    approvedBy: row.approvedBy,
+  };
+}
+
+function postingEnabled() {
+  if (
+    !['development', 'test'].includes(process.env['NODE_ENV'] ?? '') ||
+    process.env['VERCEL'] ||
+    process.env['UAT_MODE'] !== 'true' ||
+    process.env['DEPOSIT_POSTING_UAT_ENABLED'] !== 'true'
+  ) return false;
+  try {
+    const url = new URL(process.env['DATABASE_URL'] ?? '');
+    return ['127.0.0.1', '[::1]'].includes(url.hostname) &&
+      (url.pathname === '/property_insiders_uat' ||
+        (process.env['NODE_ENV'] === 'test' && ['/property_insiders_ci', '/property_insiders_test'].includes(url.pathname)));
+  } catch {
+    return false;
+  }
+}
+
+depositDeductionRouter.all(
+  root + '/:id/accounting',
+  asyncHandler(async (req, res) => {
+    if (!postingEnabled() || !['GET', 'POST'].includes(req.method)) {
+      throw new NotFoundError('Deposit accounting');
+    }
+    const id = z.string().uuid().parse(req.params['id']);
+    const input = req.method === 'POST' ? postingInput.parse(req.body) : null;
+    const result = await depositTransaction(req, 'accounting', async (tx) => {
+      const actor = await actorFor(tx, req, Boolean(input));
+      const tenantReader = staffRole(actor, RoleName.TENANT) && !input;
+      if (!isFinance(actor) && !isAdmin(actor) && !tenantReader) throw new ForbiddenError();
+      const [db] = await tx.$queryRaw<Array<{ name: string }>>`SELECT current_database() AS name`;
+      if (db?.name !== new URL(process.env['DATABASE_URL']!).pathname.slice(1)) throw new NotFoundError('Deposit accounting');
+      await tx.$queryRaw`SELECT id FROM deposit_deduction_cases WHERE id = ${id} FOR UPDATE`;
+      const target = await tx.depositDeductionCase.findUnique({ where: { id }, select: dataSelect });
+      if (!target || !process.env['DEPOSIT_POSTING_UAT_PROPERTY_IDS']?.split(',').map((value) => value.trim()).includes(target.propertyId)) {
+        throw new NotFoundError('Deposit accounting');
+      }
+      await tx.$queryRaw`SELECT t.id FROM tenants t JOIN leases l ON l.tenant_id = t.id WHERE l.id = ${target.leaseId} FOR SHARE OF t`;
+      const row = await tx.depositDeductionCase.findUniqueOrThrow({ where: { id }, select: dataSelect });
+      const tenant = !isFinance(actor) && !isAdmin(actor);
+      if (tenant && !isTenant(actor, row)) throw new NotFoundError('Deposit accounting');
+      const current = await tx.depositPosition.findUnique({ where: { caseId: id }, include: { entries: { orderBy: [{ recordedAt: 'asc' }, { id: 'asc' }] } } });
+      const movements = current?.entries ?? [];
+      const opening = movements.find((entry) => entry.kind === 'OPENING');
+      const posted = movements.find((entry) => entry.kind === 'POST');
+      const proposal = movements.find((entry) => entry.kind === 'REVERSE_PROPOSAL');
+      const reversed = movements.find((entry) => entry.kind === 'REVERSE');
+      const balance = movements.reduce((sum, entry) => sum + entry.amountMinor, 0);
+      const approvedFingerprint = fingerprint(approvedTerms(row));
+      const preview = opening && !posted && balance >= row.totalMinor &&
+        row.approvalSnapshot === approvedFingerprint
+        ? fingerprint([id, approvedFingerprint, opening.id, balance])
+        : null;
+      if (!input) {
+        const { effectiveThrough, recordedThrough } = z.object({
+          effectiveThrough: z.string().date().optional(),
+          recordedThrough: z.string().datetime({ offset: true }).optional(),
+        }).strict().parse(req.query);
+        const visible = movements.filter((entry) =>
+          (!effectiveThrough || entry.effectiveDate.toISOString().slice(0, 10) <= effectiveThrough) &&
+          (!recordedThrough || entry.recordedAt.getTime() <= Date.parse(recordedThrough)));
+        const visiblePosting = visible.find((entry) => entry.kind === 'POST');
+        const visibleReversal = visible.find((entry) => entry.kind === 'REVERSE');
+        const summary = {
+          approvedMinor: row.totalMinor,
+          postedMinor: -(visiblePosting?.amountMinor ?? 0),
+          reversedMinor: visibleReversal?.amountMinor ?? 0,
+          netDeductedMinor: -(visiblePosting?.amountMinor ?? 0) - (visibleReversal?.amountMinor ?? 0),
+        };
+        if (tenant) return { postedMinor: summary.postedMinor, reversedMinor: summary.reversedMinor, netDeductedMinor: summary.netDeductedMinor };
+        return {
+          ...summary,
+          verifiedHeldMinor: row.heldMinor,
+          openingMinor: visible.find((entry) => entry.kind === 'OPENING')?.amountMinor ?? 0,
+          remainingMinor: visible.reduce((sum, entry) => sum + entry.amountMinor, 0),
+          effectiveThrough, recordedThrough,
+          position: current && { source: current.sourceKey, evidence: current.evidence, openingMinor: current.openingMinor },
+          movements: visible,
+          preview: effectiveThrough || recordedThrough ? null : preview,
+          damageRecoveryClearingMinor: summary.netDeductedMinor,
+          afterPostingMinor: !effectiveThrough && !recordedThrough && preview ? balance - row.totalMinor : null,
+          proposalId: visible.find((entry) => entry.kind === 'REVERSE_PROPOSAL')?.id ?? null,
+        };
+      }
+
+      const separated = ![row.preparedBy, row.verifiedBy, row.reviewedBy, row.approvedBy].includes(actor.id);
+      if (input.action === 'REVERSE' ? !isAdmin(actor) : !isFinance(actor)) throw new ForbiddenError();
+      if (input.action === 'POST' && (!separated || actor.id === opening?.actorId || actor.id === current?.preparedBy)) {
+        throw new ForbiddenError();
+      }
+      if (input.action !== 'REVERSE' && input.action !== 'PROPOSE_REVERSAL') {
+        if (row.status !== 'APPROVED' || row.approvalSnapshot !== approvedFingerprint ||
+          !row.approvedBy || !row.verifiedBy || !row.tenantUserId ||
+          row.tenantUserId !== row.lease.tenant.userId ||
+          row.tenantBindingRevision !== row.lease.tenant.maintenanceBindingRevision ||
+          !row.deliveredAt || Date.now() < row.deliveredAt.getTime() + windowMs ||
+          (row.dispute !== null && (!row.reviewedBy || !row.disputeReview))) {
+          throw new ConflictError('A current, independently approved statement snapshot is required.');
+        }
+      }
+      if (input.action === 'PREPARE_POSITION') {
+        if (current) {
+          if (current.preparedBy === actor.id && current.sourceKey === input.source &&
+              current.evidence === input.evidence && current.openingMinor === input.openingMinor) {
+            return { caseId: id };
+          }
+          throw new ConflictError('This case already has a custody position.');
+        }
+        if (input.openingMinor !== row.heldMinor) {
+          throw new ConflictError('Reconcile the opening balance to the verified amount held.');
+        }
+        try {
+          await tx.depositPosition.create({ data: {
+            caseId: id, leaseKey: row.leaseId, sourceKey: input.source,
+            openingMinor: input.openingMinor, evidence: input.evidence, preparedBy: actor.id,
+          } });
+        } catch (cause) {
+          if (cause instanceof Prisma.PrismaClientKnownRequestError && cause.code === 'P2002') {
+            throw new ConflictError('The custody source or lease already has a deposit position.');
+          }
+          throw cause;
+        }
+        await record(tx, req, row, 'CUSTODY_PREPARED', { openingMinor: input.openingMinor });
+        return { caseId: id };
+      }
+      if (!current) throw new ConflictError('Prepare the custody position first.');
+      const recordedAt = new Date();
+      const effectiveDate = new Date(nairobiDate(recordedAt));
+      async function append(kind: string, amountMinor: number, reference: string) {
+        const movement = await tx.depositMovement.create({
+          data: { caseId: id, kind, amountMinor, actorId: actor.id, reference, effectiveDate, recordedAt },
+        });
+        await record(tx, req, row, kind, { movementId: movement.id, amountMinor });
+        return { movementId: movement.id };
+      }
+      switch (input.action) {
+        case 'VERIFY_POSITION':
+          if (current.preparedBy === actor.id) throw new ForbiddenError();
+          if (opening?.actorId === actor.id) return { movementId: opening.id };
+          if (opening) throw new ConflictError('The opening balance is already verified.');
+          return append('OPENING', current.openingMinor, current.sourceKey);
+        case 'POST':
+          if (posted?.actorId === actor.id && posted.reference === input.preview) return { movementId: posted.id };
+          if (!preview || preview !== input.preview) throw new ConflictError('Refresh the posting preview or resolve the balance exception.');
+          return append('POST', -row.totalMinor, preview);
+        case 'PROPOSE_REVERSAL':
+          if (proposal?.actorId === actor.id && proposal.reference === input.reason) return { movementId: proposal.id };
+          if (!posted || proposal || reversed) throw new ConflictError('An unreversed posting without an existing proposal is required.');
+          return append('REVERSE_PROPOSAL', 0, input.reason);
+        case 'REVERSE':
+          if (!posted || !proposal || proposal.id !== input.proposalId) throw new ConflictError('A matching reversal proposal is required.');
+          if (proposal.actorId === actor.id || posted.actorId === actor.id) throw new ForbiddenError();
+          if (reversed?.actorId === actor.id) return { movementId: reversed.id };
+          if (reversed) throw new ConflictError('This posting is already reversed.');
+          return append('REVERSE', -posted.amountMinor, proposal.id);
+      }
     });
     res.json(result);
   }),

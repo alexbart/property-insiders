@@ -93,6 +93,101 @@ function Photo({ id }: { id: string }) {
   );
 }
 
+
+type Accounting = {
+  approvedMinor?: number;
+  postedMinor: number;
+  reversedMinor: number;
+  netDeductedMinor: number;
+  remainingMinor?: number;
+  verifiedHeldMinor?: number;
+  openingMinor?: number;
+  afterPostingMinor?: number | null;
+  preview?: string | null;
+  proposalId?: string | null;
+  position?: { source: string; evidence: string; openingMinor: number } | null;
+  movements?: { id: string; kind: string; amountMinor: number; recordedAt: string }[];
+};
+
+function DepositAccounting({ id, finance, admin }: { id: string; finance: boolean; admin: boolean }) {
+  const path = root + '/' + id + '/accounting';
+  const [row, setRow] = useState<Accounting>();
+  const [status, setStatus] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit(action?: Record<string, unknown>) {
+    setBusy(true);
+    setStatus('');
+    try {
+      if (action) await apiClient.post(path, action);
+      setRow((await apiClient.get<Accounting>(path)).data);
+      setStatus(action ? 'Deposit accounting updated.' : '');
+    } catch (error) {
+      const response = (error as { response?: { data?: { error?: { message?: string } } } }).response;
+      setStatus(response?.data?.error?.message ?? 'Deposit accounting could not be loaded or updated.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section aria-label="Deposit accounting" className="space-y-3">
+      {!row && <button type="button" className={input} disabled={busy} onClick={() => void submit()}>View deposit accounting</button>}
+      {row && (
+        <>
+          <dl>
+            {row.approvedMinor !== undefined && <><dt>Approved deduction</dt><dd>{money(row.approvedMinor)}</dd></>}
+            <dt>Posted</dt><dd>{money(row.postedMinor)}</dd>
+            <dt>Reversed</dt><dd>{money(row.reversedMinor)}</dd>
+            <dt>Net deducted</dt><dd>{money(row.netDeductedMinor)}</dd>
+            {row.remainingMinor !== undefined && <><dt>Remaining held</dt><dd>{money(row.remainingMinor)}</dd></>}
+            {row.afterPostingMinor != null && <><dt>Remaining after posting</dt><dd>{money(row.afterPostingMinor)}</dd></>}
+          </dl>
+          {row.position && <p>Custody reference {row.position.source}. {row.position.evidence}</p>}
+          {!!row.movements?.length && <ul aria-label="Deposit history">{row.movements.map((entry) =>
+            <li key={entry.id}>{entry.kind.replace(/_/g, ' ')} · {money(entry.amountMinor)} · {localDate(entry.recordedAt)} EAT</li>
+          )}</ul>}
+          {finance && !row.position && (
+            <form className="space-y-2" onSubmit={(event) => {
+              event.preventDefault();
+              const data = new FormData(event.currentTarget);
+              try {
+                void submit({ action: 'PREPARE_POSITION', source: data.get('source'), evidence: data.get('evidence'), openingMinor: minor(String(data.get('opening'))) });
+              } catch {
+                setStatus('Enter a valid KES amount.');
+              }
+            }}>
+              <label className="block">Custody reference <input className={input} name="source" required minLength={3} maxLength={120} /></label>
+              <label className="block">Restricted evidence reference <input className={input} name="evidence" required minLength={3} maxLength={2000} /></label>
+              <label className="block">Opening deposit in KES <input className={input} name="opening" inputMode="decimal" required /></label>
+              <button className={input} disabled={busy}>Prepare custody position</button>
+            </form>
+          )}
+          {finance && row.position && !row.openingMinor && (
+            <button type="button" className={input} disabled={busy} onClick={() => void submit({ action: 'VERIFY_POSITION' })}>Verify opening balance</button>
+          )}
+          {finance && row.preview && (
+            <button type="button" className={input} disabled={busy} onClick={() => void submit({ action: 'POST', preview: row.preview })}>Post approved deduction</button>
+          )}
+          {finance && row.postedMinor > 0 && !row.proposalId && (
+            <form className="space-y-2" onSubmit={(event) => {
+              event.preventDefault();
+              void submit({ action: 'PROPOSE_REVERSAL', reason: new FormData(event.currentTarget).get('reason') });
+            }}>
+              <label className="block">Full reversal reason <input className={input} name="reason" required minLength={3} maxLength={2000} /></label>
+              <button className={input} disabled={busy}>Propose full reversal</button>
+            </form>
+          )}
+          {admin && row.proposalId && !row.reversedMinor && (
+            <button type="button" className={input} disabled={busy} onClick={() => void submit({ action: 'REVERSE', proposalId: row.proposalId })}>Approve and execute full reversal</button>
+          )}
+          <button type="button" className={input} disabled={busy} onClick={() => void submit()}>Refresh deposit accounting</button>
+        </>
+      )}
+      {status && <p role="status">{status}</p>}
+    </section>
+  );
+}
+
 export function DepositDeductionPage() {
   const { hasRole } = useAuth();
   const admin = hasRole('ADMIN');
@@ -458,6 +553,9 @@ export function DepositDeductionPage() {
                   )}
                   {row.returnReason && <p>Returned: {row.returnReason}</p>}
                   <Photo id={row.id} />
+                  {import.meta.env.DEV && import.meta.env['VITE_DEPOSIT_POSTING_UAT'] === 'true' && row.status === 'APPROVED' &&
+                    (admin || finance || hasRole('TENANT')) &&
+                    <DepositAccounting id={row.id} finance={finance} admin={admin} />}
                   <div className="flex flex-wrap gap-2">
                     {actions.map(([action, label]) => (
                       <button

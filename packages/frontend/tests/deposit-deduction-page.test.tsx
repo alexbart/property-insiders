@@ -144,3 +144,36 @@ it('shows published landlord particulars without evidence or workflow controls',
     api.role = 'TENANT';
   }
 });
+
+it('submits the server preview for a Finance posting and reloads accounting', async () => {
+  vi.stubEnv('VITE_DEPOSIT_POSTING_UAT', 'true');
+  api.role = 'FINANCE_OFFICER';
+  const path = '/deposit-deductions/case-finance/accounting';
+  const preview = 'a'.repeat(64);
+  api.get.mockReset()
+    .mockResolvedValueOnce({ data: { cases: [{
+      id: 'case-finance', leaseReference: 'UAT-POST', property: 'Synthetic property',
+      status: 'APPROVED', items: [{ note: 'Door', costReference: 'Quote', amountMinor: 10000 }],
+    }] } })
+    .mockResolvedValueOnce({ data: {
+      position: { source: 'synthetic', evidence: 'Synthetic evidence' },
+      approvedMinor: 10000, openingMinor: 15000, remainingMinor: 15000,
+      postedMinor: 0, reversedMinor: 0, netDeductedMinor: 0, afterPostingMinor: 5000, preview,
+    } })
+    .mockResolvedValueOnce({ data: {
+      approvedMinor: 10000, openingMinor: 15000, remainingMinor: 5000,
+      postedMinor: 10000, reversedMinor: 0, netDeductedMinor: 10000,
+    } });
+  api.post.mockReset().mockResolvedValue({});
+  try {
+    render(<DepositDeductionPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'View deposit accounting' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Post approved deduction' }));
+    expect(await screen.findByText('Deposit accounting updated.')).toBeVisible();
+    expect(api.post).toHaveBeenCalledWith(path, { action: 'POST', preview });
+    expect(api.get).toHaveBeenLastCalledWith(path);
+  } finally {
+    api.role = 'TENANT';
+    vi.unstubAllEnvs();
+  }
+});

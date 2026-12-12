@@ -5596,6 +5596,73 @@ paths:
         '409':
           description: Workflow prerequisites have not been met
 
+
+  /deposit-deductions/{id}/accounting:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: reconcileDepositDeduction
+      tags: [Finance]
+      security:
+        - bearerAuth: []
+      description: Returns the deposit subledger reconciliation in isolated local UAT. The bound tenant receives only posted and reversed deduction totals.
+      parameters:
+        - in: query
+          name: effectiveThrough
+          schema: { type: string, format: date }
+        - in: query
+          name: recordedThrough
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Reconciled balance, authorised movements and current posting preview
+        '400':
+          description: Invalid cutoff or case ID
+        '401':
+          description: Authentication required
+        '403':
+          description: Role is ineligible
+        '404':
+          description: Local UAT accounting unavailable or case outside scope
+    post:
+      operationId: executeDepositAccountingAction
+      tags: [Finance]
+      security:
+        - bearerAuth: []
+      description: Prepares and verifies a custody position, posts an approved deduction, or proposes and independently executes a full reversal in isolated local UAT.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action]
+              properties:
+                action: { type: string, enum: [PREPARE_POSITION, VERIFY_POSITION, POST, PROPOSE_REVERSAL, REVERSE] }
+                source: { type: string, minLength: 3, maxLength: 120 }
+                evidence: { type: string, minLength: 3, maxLength: 2000 }
+                openingMinor: { type: integer, minimum: 1, maximum: 100000000 }
+                preview: { type: string, pattern: '^[a-f0-9]{64}$' }
+                reason: { type: string, minLength: 3, maxLength: 2000 }
+                proposalId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Case ID or movement ID for the recorded action
+        '400':
+          description: Invalid request
+        '401':
+          description: Authentication required
+        '403':
+          description: Role or separation of duties failed
+        '404':
+          description: Local UAT accounting unavailable or case outside scope
+        '409':
+          description: Accounting prerequisites or current preview have changed
+
   /finance/garbage-fee/properties:
     get:
       operationId: listGarbageFeePreviewProperties
