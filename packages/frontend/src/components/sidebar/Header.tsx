@@ -75,6 +75,20 @@ export function Header({ onMenuClick, darkTheme, onToggleTheme }: HeaderProps): 
   const rejectedNotices = noticeSummary.REJECTED ?? 0;
   const hasNoticeSummary = pendingNotices + acceptedNotices + rejectedNotices > 0;
 
+  const depositEnabled = import.meta.env.DEV || import.meta.env.VITE_HOSTED_UAT === 'true';
+  const depositTenant = hasRole('TENANT');
+  const depositAccess = depositEnabled && (depositTenant || ['ADMIN', 'FINANCE_OFFICER', 'CARETAKER', 'PROPERTY_MANAGER', 'LANDLORD'].some(role => hasRole(role)));
+  const [depositAlerts, setDepositAlerts] = useState(0);
+  useEffect(() => {
+    setDepositAlerts(0);
+    if (!notificationsOpen || !depositEnabled || !depositTenant) return;
+    let current = true;
+    void apiClient.get<{ count: number }>('/deposit-deductions/notifications').then(
+      ({ data }) => { if (current) setDepositAlerts(data.count); },
+      () => { if (current) setDepositAlerts(0); },
+    );
+    return () => { current = false; };
+  }, [notificationsOpen, depositEnabled, depositTenant, user?.id]);
   const sections = useNavigationSections();
   const navigate = useNavigate();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -152,7 +166,11 @@ export function Header({ onMenuClick, darkTheme, onToggleTheme }: HeaderProps): 
                   </div>
                   <div className="py-2">
 
-                    {hasNoticeSummary && (
+                    {depositAlerts > 0 && <NavLink to="/deposit-deductions" onClick={() => setNotificationsOpen(false)}
+                    className="block px-4 py-2 text-sm hover:bg-slate-100">
+                    Deposit statements awaiting acknowledgement ({depositAlerts})
+                  </NavLink>}
+                  {hasNoticeSummary && (
                       <NavLink to={noticeStaff ? '/tenant-notices' : '/my-notices'} onClick={() => setNotificationsOpen(false)}
                         className="block px-4 py-2 text-sm font-medium text-primary-700">
                         {noticeStaff ? 'Tenant notices awaiting review (' + pendingNotices + ')' :
@@ -163,7 +181,7 @@ export function Header({ onMenuClick, darkTheme, onToggleTheme }: HeaderProps): 
                       <NavLink to="/approvals" onClick={() => setNotificationsOpen(false)} className="block px-4 py-2 text-sm font-medium text-primary-700">
                         Pending approvals ({pendingCount})
                       </NavLink>
-                    ) : !hasNoticeSummary && <p className="px-4 text-sm text-gray-500">
+                    ) : !hasNoticeSummary && depositAlerts === 0 && <p className="px-4 text-sm text-gray-500">
                       {canReview && notificationError ? 'Pending approvals unavailable' : canReview && pendingCount === null ? 'Loading notifications…' : 'No new notifications'}
                     </p>}
                   </div>
@@ -224,6 +242,12 @@ export function Header({ onMenuClick, darkTheme, onToggleTheme }: HeaderProps): 
                         >
                           <Settings className="w-4 h-4" aria-hidden="true" />
                           Settings
+                        </NavLink>
+                      )}
+                      {depositAccess && (
+                        <NavLink to="/deposit-deductions" onClick={() => setUserMenuOpen(false)}
+                          className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                          Deposit deduction review
                         </NavLink>
                       )}
                       <hr className="my-1 border-gray-200" />

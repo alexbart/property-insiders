@@ -1,0 +1,210 @@
+import { randomUUID } from 'node:crypto';
+import type { NextFunction, Request, Response } from 'express';
+import request from 'supertest';
+import { afterEach, expect, it, vi } from 'vitest';
+import { createApp } from '../src/app';
+import { prisma } from '../src/lib/prisma';
+import { UnauthorizedError } from '../src/middleware/error-handler';
+import { authorizationService } from '../src/security/authorization-service';
+
+vi.mock('@middleware/authenticate', () => ({
+  authenticate: async (req: Request, _res: Response, next: NextFunction) => {
+    const id = req.header('x-test-user');
+    if (!id) throw new UnauthorizedError();
+    req.user = { id, supabaseId: id, email: '' };
+    next();
+  },
+}));
+afterEach(() => vi.unstubAllEnvs());
+
+it('scopes deposit statements, verifies delivery and the balance, and enforces independent dispute review and approval', async () => {
+  vi.stubEnv('VITE_HOSTED_UAT', 'true');
+  await authorizationService.seedRolesAndPermissions();
+  async function account(roles: string[]) {
+    const id = randomUUID();
+    const assignments = await prisma.role.findMany({
+      where: { name: { in: roles } },
+    });
+    return prisma.user.create({
+      data: {
+        id,
+        supabaseId: id,
+        status: 'ACTIVE',
+        email: id + '@example.test',
+        userRoles: { create: assignments.map((role) => ({ roleId: role.id })) },
+      },
+    });
+  }
+  const [caretaker, tenantUser, unrelated, finance, manager, admin, landlord] =
+    await Promise.all([
+      account(['CARETAKER', 'ADMIN']),
+      account(['TENANT']),
+      account(['TENANT']),
+      account(['FINANCE_OFFICER']),
+      account(['PROPERTY_MANAGER', 'ADMIN']),
+      account(['ADMIN']),
+      account(['LANDLORD']),
+    ]);
+  const property = await prisma.property.create({
+    data: { reference: randomUUID(), name: 'Deposit UAT synthetic property' },
+  });
+  const owner = await prisma.landlord.create({
+    data: { userId: landlord.id, name: 'Synthetic owner', type: 'INDIVIDUAL' },
+  });
+  await prisma.ownershipShare.create({
+    data: {
+      propertyId: property.id,
+      landlordId: owner.id,
+      percentage: 100,
+      startDate: new Date('2026-01-01'),
+    },
+  });
+  const unit = await prisma.unit.create({
+    data: {
+      propertyId: property.id,
+      reference: randomUUID(),
+      unitType: 'ONE_BEDROOM',
+      monthlyRent: 1000,
+    },
+  });
+  const tenant = await prisma.tenant.create({
+    data: {
+      userId: tenantUser.id,
+      reference: randomUUID(),
+      firstName: 'Test',
+      lastName: 'Tenant',
+      phoneNumber: '+254700000123',
+    },
+  });
+  const lease = await prisma.lease.create({
+    data: {
+      reference: randomUUID(),
+      tenantId: tenant.id,
+      unitId: unit.id,
+      leaseType: 'PERIODIC',
+      status: 'TERMINATED',
+      startDate: new Date('2026-01-01'),
+      actualEndDate: new Date('2026-02-01'),
+      monthlyRent: 1000,
+      depositAmount: 2000,
+      rentDueDay: 1,
+    },
+  });
+  for (const [user, role] of [
+    [caretaker, 'CARETAKER'],
+    [manager, 'PROPERTY_MANAGER'],
+  ] as const) {
+    await prisma.propertyManagementAssignment.create({
+      data: {
+        userId: user.id,
+        propertyId: property.id,
+        staffRole: role,
+        identityRevision: user.maintenanceIdentityRevision,
+        capabilities: ['READ', role === 'CARETAKER' ? 'EXECUTE' : 'VERIFY'],
+        startsAt: new Date(Date.now() - 60000),
+        endsAt: new Date(Date.now() + 3600000),
+        approvedById: admin.id,
+        evidenceReference: 'Synthetic staff assignment',
+      },
+    });
+  }
+  const api = request(createApp());
+  const root = '/v1/api/deposit-deductions';
+  const header = 'x-test-user';
+  const body = {
+    leaseReference: lease.reference,
+    items: [
+      {
+        note: 'Synthetic damage note',
+        costReference: 'Synthetic quote',
+        amountMinor: 10_000,
+      },
+    ],
+  };
+  await api.get(root).expect(401);
+  const chargeCount = await prisma.rentCharge.count();
+  const created = await api
+    .post(root)
+    .set(header, caretaker.id)
+    .send(body)
+    .expect(201);
+  const path = root + '/' + created.body.id + '/decision';
+  const act = (id: string, action: string, extra: object = {}) =>
+    api
+      .post(path)
+      .set(header, id)
+      .send({ action, ...extra });
+  await api.post(root).set(header, caretaker.id).send(body).expect(409);
+  expect((await api.get(root).set(header, tenantUser.id)).body.cases).toEqual(
+    [],
+  );
+  await act(finance.id, 'PUBLISH').expect(409);
+  await act(finance.id, 'VERIFY_BALANCE', {
+    heldMinor: 9000,
+    evidence: 'Synthetic receipt',
+  }).expect(409);
+  await act(finance.id, 'VERIFY_BALANCE', {
+    heldMinor: 15000,
+    evidence: 'Synthetic receipt',
+  }).expect(200);
+  await act(finance.id, 'PUBLISH').expect(200);
+  expect(
+    (await api.get(root + '/notifications').set(header, tenantUser.id)).body
+      .count,
+  ).toBe(1);
+  expect((await api.get(root).set(header, unrelated.id)).body.cases).toEqual(
+    [],
+  );
+  const ownerView = (await api.get(root).set(header, landlord.id)).body
+    .cases[0];
+  expect(ownerView).toEqual({
+    id: created.body.id,
+    leaseReference: lease.reference,
+    property: property.name,
+    status: 'PUBLISHED',
+  });
+  await api
+    .get(root + '/' + created.body.id + '/photo')
+    .set(header, landlord.id)
+    .expect(404);
+  await act(admin.id, 'APPROVE').expect(409);
+  const ack = await act(tenantUser.id, 'ACKNOWLEDGE').expect(200);
+  expect(Date.parse(ack.body.deadline) - Date.parse(ack.body.deliveredAt)).toBe(
+    14 * 86400000,
+  );
+  expect(
+    (await api.get(root + '/notifications').set(header, tenantUser.id)).body
+      .count,
+  ).toBe(0);
+  await act(tenantUser.id, 'DISPUTE', {
+    itemIndexes: [0],
+    reason: 'Synthetic dispute',
+  }).expect(200);
+  await act(admin.id, 'APPROVE').expect(409);
+  await act(manager.id, 'RESOLVE', {
+    uphold: true,
+    reason: 'Reviewed synthetic documentation',
+  }).expect(200);
+  await act(manager.id, 'APPROVE').expect(403);
+  await act(caretaker.id, 'APPROVE').expect(403);
+  await act(admin.id, 'APPROVE').expect(409);
+  const old = new Date(Date.now() - 15 * 86400000);
+  await prisma.depositDeductionCase.update({
+    where: { id: created.body.id },
+    data: { publishedAt: old, deliveredAt: old },
+  });
+  await act(admin.id, 'APPROVE').expect(200);
+  await act(admin.id, 'APPROVE').expect(409);
+  expect(await prisma.rentCharge.count()).toBe(chargeCount);
+  expect(
+    await prisma.auditLog.count({
+      where: { entityId: created.body.id, action: 'DEPOSIT_DEDUCTION_APPROVE' },
+    }),
+  ).toBe(1);
+});
+
+it('keeps the workflow unavailable outside UAT', async () => {
+  vi.stubEnv('VITE_HOSTED_UAT', 'false');
+  vi.stubEnv('UAT_MODE', 'false');
+  await request(createApp()).get('/v1/api/deposit-deductions').expect(404);
+});
