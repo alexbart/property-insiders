@@ -1,5 +1,6 @@
 import { ListingEnquiriesInbox, ListingEnquiriesRouteGuard } from '@/features/properties/ListingEnquiries';
 import { AdminListings, PublicCatalogue } from '@/features/properties/PublicListings';
+import { DepositDeductionPage } from '@/features/leases/DepositDeductionPage';
 import { TenantNoticesPage } from '@/features/tenants/TenantNoticesPage';
 import { MaintenanceCalendarPage } from '@/features/operational-dashboard/MaintenanceCalendarPage';
 import { OperationalDashboardPage } from '@/features/operational-dashboard/OperationalDashboardPage';
@@ -110,6 +111,7 @@ function StaffApplication(): JSX.Element {
           {/* Protected routes - no specific permission required beyond authentication */}
           <Route element={<ProtectedRoute />}>
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/deposit-deductions" element={<DepositDeductionPage />} />
             <Route element={<ListingEnquiriesRouteGuard />}>
               <Route path="/listing-enquiries" element={<ListingEnquiriesInbox />} />
             </Route>
