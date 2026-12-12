@@ -285,7 +285,68 @@ it('scopes deposit statements, verifies delivery and the balance, and enforces i
       where: { entityId: created.body.id, action: 'DEPOSIT_DEDUCTION_APPROVE' },
     }),
   ).toBe(1);
-}, 25_000);
+
+  vi.stubEnv('UAT_MODE', 'true');
+  vi.stubEnv('DEPOSIT_POSTING_UAT_ENABLED', 'true');
+  vi.stubEnv('DEPOSIT_POSTING_UAT_PROPERTY_IDS', property.id);
+  const accounting = root + '/' + created.body.id + '/accounting';
+  const move = (id: string, action: string, fields: object = {}) =>
+    api.post(accounting).set(header, id).send({ action, ...fields });
+  const [poster, custodyChecker] = await Promise.all([
+    account(['FINANCE_OFFICER']), account(['FINANCE_OFFICER']),
+  ]);
+  await api.get(accounting).set(header, landlord.id).expect(403);
+  await api.get(accounting).set(header, unrelated.id).expect(404);
+  vi.stubEnv('DEPOSIT_POSTING_UAT_PROPERTY_IDS', 'unrelated-property');
+  await api.get(accounting).set(header, finance.id).expect(404);
+  vi.stubEnv('DEPOSIT_POSTING_UAT_PROPERTY_IDS', property.id);
+  vi.stubEnv('VERCEL', '1');
+  await api.get(accounting).set(header, finance.id).expect(404);
+  vi.stubEnv('VERCEL', '');
+  const opening = { openingMinor: 15000, source: 'synthetic-custody-' + lease.id, evidence: 'Synthetic deposit custody reference' };
+  await move(finance.id, 'PREPARE_POSITION', { ...opening, openingMinor: 9000 }).expect(409);
+  await move(finance.id, 'PREPARE_POSITION', opening).expect(200);
+  await move(finance.id, 'VERIFY_POSITION').expect(403);
+  await move(custodyChecker.id, 'VERIFY_POSITION').expect(200);
+  const before = (await api.get(accounting).set(header, poster.id).expect(200)).body;
+  expect(before).toMatchObject({ openingMinor: 15000, remainingMinor: 15000, afterPostingMinor: 5000 });
+  await move(finance.id, 'POST', { preview: before.preview }).expect(403);
+  await move(poster.id, 'POST', { preview: '0'.repeat(64) }).expect(409);
+  const failure = vi.spyOn(auditService, 'logInTransaction').mockRejectedValueOnce(new Error('Synthetic audit failure'));
+  try {
+    await move(poster.id, 'POST', { preview: before.preview }).expect(500);
+  } finally {
+    failure.mockRestore();
+  }
+  expect(await prisma.depositMovement.count({ where: { caseId: created.body.id, kind: 'POST' } })).toBe(0);
+  const retries = await Promise.all([
+    move(poster.id, 'POST', { preview: before.preview }).expect(200),
+    move(poster.id, 'POST', { preview: before.preview }).expect(200),
+  ]);
+  expect(retries[0].body.movementId).toBe(retries[1].body.movementId);
+  const posted = (await api.get(accounting).set(header, finance.id).expect(200)).body;
+  expect(posted).toMatchObject({ postedMinor: 10000, reversedMinor: 0, netDeductedMinor: 10000, remainingMinor: 5000 });
+  expect((await api.get(accounting).set(header, tenantUser.id).expect(200)).body).toEqual({
+    postedMinor: 10000, reversedMinor: 0, netDeductedMinor: 10000,
+  });
+  const proposed = await move(finance.id, 'PROPOSE_REVERSAL', { reason: 'Synthetic correction evidence' }).expect(200);
+  await move(finance.id, 'REVERSE', { proposalId: proposed.body.movementId }).expect(403);
+  const correction = await move(admin.id, 'REVERSE', { proposalId: proposed.body.movementId }).expect(200);
+  const retry = await move(admin.id, 'REVERSE', { proposalId: proposed.body.movementId }).expect(200);
+  expect(retry.body.movementId).toBe(correction.body.movementId);
+  const final = (await api.get(accounting).set(header, finance.id).expect(200)).body;
+  expect(final).toMatchObject({ postedMinor: 10000, reversedMinor: 10000, netDeductedMinor: 0, damageRecoveryClearingMinor: 0, remainingMinor: 15000 });
+  const historical = await api.get(accounting).set(header, finance.id)
+    .query({ recordedThrough: posted.movements.find((entry: { kind: string }) => entry.kind === 'POST').recordedAt })
+    .expect(200);
+  expect(historical.body.remainingMinor).toBe(5000);
+  expect(await prisma.rentCharge.count()).toBe(chargeCount);
+  for (const action of ['POST', 'REVERSE']) {
+    expect(await prisma.auditLog.count({
+      where: { entityId: created.body.id, action: 'DEPOSIT_DEDUCTION_' + action },
+    })).toBe(1);
+  }
+}, 40_000);
 
 it('keeps the workflow unavailable outside UAT', async () => {
   vi.stubEnv('VITE_HOSTED_UAT', 'false');

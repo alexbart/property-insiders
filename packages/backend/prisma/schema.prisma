@@ -365,6 +365,8 @@ model PortalAgreementAgencyAsset {
 }
 
 model User {
+  depositPositions DepositPosition[]
+  depositMovements DepositMovement[]
   waterReadings WaterMeterReading[] @relation("WaterReadingRecorder")
   waterSubmissions WaterReadingSubmission[] @relation("WaterSubmissionAuthor")
   waterSubmissionReviews WaterReadingSubmission[] @relation("WaterSubmissionReviewer")
@@ -967,6 +969,7 @@ enum LeaseDocumentType {
 }
 
 model Lease {
+  depositPosition DepositPosition?
   depositDeductionCases DepositDeductionCase[]
   damageReports LeaseDamageReport[]
   waterReadings WaterMeterReading[]
@@ -2240,6 +2243,8 @@ model LeaseDamageReport {
 }
 
 model DepositDeductionCase {
+  approvalSnapshot Json? @map("approval_snapshot")
+  position DepositPosition?
   id                    String   @id @default(uuid())
   leaseId               String   @map("lease_id")
   propertyId            String   @map("property_id")
@@ -2267,4 +2272,33 @@ model DepositDeductionCase {
   property              Property @relation(fields: [propertyId], references: [id], onDelete: Restrict)
   @@index([propertyId, id], map: "deposit_case_property_cursor")
   @@map("deposit_deduction_cases")
+}
+model DepositPosition {
+  caseId String @id @map("case_id")
+  case DepositDeductionCase @relation(fields: [caseId], references: [id], onDelete: Restrict)
+  leaseKey String @unique @map("lease_key")
+  lease Lease @relation(fields: [leaseKey], references: [id], onDelete: Restrict)
+  sourceKey String @unique @map("source_key")
+  openingMinor Int @map("opening_minor")
+  evidence String
+  preparedBy String @map("prepared_by")
+  preparer User @relation(fields: [preparedBy], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now()) @db.Timestamptz(3) @map("created_at")
+  entries DepositMovement[]
+  @@map("deposit_positions")
+}
+
+model DepositMovement {
+  id String @id @default(uuid())
+  caseId String @map("case_id")
+  position DepositPosition @relation(fields: [caseId], references: [caseId], onDelete: Restrict)
+  kind String
+  amountMinor Int @map("amount_minor")
+  actorId String @map("actor_id")
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  reference String
+  effectiveDate DateTime @db.Date @map("effective_date")
+  recordedAt DateTime @default(now()) @db.Timestamptz(3) @map("recorded_at")
+  @@unique([caseId, kind])
+  @@map("deposit_movements")
 }
