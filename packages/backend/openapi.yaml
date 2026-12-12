@@ -5430,7 +5430,7 @@ paths:
           schema: { type: integer, minimum: 1, maximum: 10000, default: 1 }
       responses:
         '200':
-          description: Scoped cases. Landlords receive status summaries only.
+          description: Scoped cases. For published cases on currently owned properties, landlords receive a read-only summary with each damage note and proposed amount in minor currency units.
         '401':
           description: Authentication required
         '404':

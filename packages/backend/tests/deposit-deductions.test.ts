@@ -218,7 +218,10 @@ it('scopes deposit statements, verifies delivery and the balance, and enforces i
     heldMinor: 15000,
     evidence: 'Synthetic receipt',
   }).expect(200);
+  expect((await api.get(root).set(header, landlord.id).expect(200)).body.cases).toEqual([]);
   await act(finance.id, 'PUBLISH').expect(200);
+  const unownedLandlord = await account(['LANDLORD']);
+  expect((await api.get(root).set(header, unownedLandlord.id).expect(200)).body.cases).toEqual([]);
   const checkPermissions = authorizationService.getUserPermissionsInTransaction.bind(authorizationService);
   const slowNotification = vi.spyOn(authorizationService, 'getUserPermissionsInTransaction')
     .mockImplementationOnce(async (tx, userId) => {
@@ -241,7 +244,9 @@ it('scopes deposit statements, verifies delivery and the balance, and enforces i
     leaseReference: lease.reference,
     property: property.name,
     status: 'PUBLISHED',
+    particulars: body.items.map(({ note, amountMinor }) => ({ note, amountMinor })),
   });
+  await act(landlord.id, 'RETURN', { reason: 'Landlord mutation attempt' }).expect(403);
   await api
     .get(root + '/' + created.body.id + '/photo')
     .set(header, landlord.id)

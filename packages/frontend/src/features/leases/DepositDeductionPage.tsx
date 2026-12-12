@@ -39,6 +39,7 @@ type Row = {
   property: string;
   status: string;
   items?: Item[];
+  particulars?: Array<Pick<Item, 'note' | 'amountMinor'>>;
   totalMinor?: number;
   heldMinor?: number | null;
   deliveredAt?: string | null;
@@ -405,6 +406,16 @@ export function DepositDeductionPage() {
                 {row.leaseReference} · {row.status.replace(/_/g, ' ')}
               </h2>
               <p>{row.property}</p>
+              {row.particulars && (
+                <>
+                  <h3 className="font-medium">Proposed deductions by item</h3>
+                  <ol className="list-decimal pl-5">
+                    {row.particulars.map(({ note, amountMinor }, index) => (
+                      <li key={index}>{note} · {money(amountMinor)}</li>
+                    ))}
+                  </ol>
+                </>
+              )}
               {row.items && (
                 <>
                   <ol className="list-decimal pl-5">
