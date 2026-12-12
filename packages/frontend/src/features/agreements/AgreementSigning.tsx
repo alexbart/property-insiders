@@ -24,7 +24,7 @@ const time = new Intl.DateTimeFormat('en-KE', {
   dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Africa/Nairobi',
 });
 
-function SignaturePad({ onChange }: { onChange: (value: Strokes) => void }) {
+export function SignaturePad({ onChange }: { onChange: (value: Strokes) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const strokes = useRef<Strokes>([]);
   const pointer = useRef<number>();

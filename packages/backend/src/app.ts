@@ -3,6 +3,7 @@ import { adminListings, publicListings } from './modules/public-listings';
 import { depositDeductionRouter } from './modules/deposit-deduction-routes';
 import { tenantNoticeRouter } from './modules/tenant-notice-routes';
 import { operationalDashboardRouter } from './modules/operational-dashboard/operational-dashboard-router';
+import { handoverRouter } from './modules/inspections/handover-router';
 import { inspectionRouter } from './modules/inspections/inspection-router';
 import { vendorRouter } from './modules/vendors/vendor-router';
 import { workOrderRouter } from './modules/work-orders/work-order-router';
@@ -113,6 +114,7 @@ export function createApp(): express.Application {
   api.use(depositDeductionRouter);
   api.use(operationalDashboardRouter);
   api.use(inspectionRouter);
+  api.use(handoverRouter);
   api.use(vendorRouter);
   api.use(workOrderRouter);
   api.use(portfolioRouter);

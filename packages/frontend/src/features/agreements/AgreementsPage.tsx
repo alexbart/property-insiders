@@ -1,3 +1,4 @@
+import { handoverUiEnabled } from '@/features/inspections/InspectionHandoversPage';
 import { refreshWorkflowNotifications } from '@/components/sidebar/WorkflowNotifications';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
@@ -86,6 +87,7 @@ export function AgreementGate(): JSX.Element {
 }
 
 export function AgreementsPage(): JSX.Element {
+  const { hasRole } = useAuth();
   const [page, setPage] = useState<Page<Agreement>>();
   const [canUseSigning, setCanUseSigning] = useState(false);
   const [opened, setOpened] = useState<string[]>([]);
@@ -107,6 +109,7 @@ export function AgreementsPage(): JSX.Element {
   }
   return <main className="space-y-4">
     <h1 className="text-2xl font-bold">Agreements to review</h1>
+    {handoverUiEnabled && hasRole('TENANT') && <Link className="underline" to="/inspection-handovers">Annex 1 handovers</Link>}
     {error && <p role="alert">{error}</p>}
     {!page && !error && <p role="status">Loading agreements…</p>}
     {page?.items.map((item) => <section key={item.id} className={panel}>

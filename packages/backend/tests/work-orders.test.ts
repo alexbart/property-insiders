@@ -2266,3 +2266,88 @@ it('commits a work-order assignment and its audit event after a delayed audit wr
     audit.mockRestore();
   }
 }, 20000);
+
+it('issues an immutable Annex 1 handover, keeps funds separate and completes tenant and agency signatures', async () => {
+  vi.stubEnv('HANDOVER_UAT_ENABLED', 'true');
+  vi.stubEnv('UAT_MODE', 'true');
+  vi.stubEnv('VERCEL', '');
+  const base = '/v1/api/inspection-handovers';
+  const f = await fixture();
+  const reviewer = await account('ADMIN');
+  const finance = await account('FINANCE_OFFICER');
+  const outsider = await account('TENANT');
+  vi.stubEnv('HANDOVER_UAT_AGENCY_USER_ID', reviewer.id);
+  try {
+    const lease = await prisma.lease.update({where: {id: f.source.leaseId!},
+      data: { status: 'ACTIVE', moveInDate: new Date('2026-01-01') } });
+    const grant = (await f.approve(f.caretaker.id, 'CARETAKER', ['READ','INSPECTION_READ','INSPECTION_EXECUTE']).expect(201)).body;
+    const template = (await postAs(inspectionTemplates, f.staff.id, {
+      templateKey: 'property-inspection-annex-1', version: 1,
+      title: 'Annex 1 premises condition', items: [{ key: 'door', label: 'Door and window system', required: true }],
+    }).expect(201)).body;
+    const inspection = (await postAs(inspections, f.staff.id, {
+      propertyId: f.property.id, target: { type: 'UNIT', id: f.unit.id },
+      templateVersionId: template.id, assignmentId: grant.id, startsAt: timestamp(1), endsAt: timestamp(20),
+    }).expect(201)).body;
+    const inspectionPath = inspections + '/' + inspection.id;
+    await postAs(inspectionPath + '/actions', f.caretaker.id, { action: 'START', expectedRevision: 0 }).expect(200);
+    await postAs(inspectionPath + '/findings/door', f.caretaker.id, {
+      expectedRevision: 1, finding: { condition: 'DEFECT', severity: 'HIGH', summary: 'Synthetic cracked latch' },
+    }).expect(201);
+    await postAs(inspectionPath + '/actions', f.caretaker.id, { action: 'SUBMIT', expectedRevision: 2 }).expect(200);
+    await postAs(inspectionPath + '/actions', f.staff.id, { action: 'FINALISE', expectedRevision: 3 }).expect(200);
+    const prepared = {
+      inspectionId: inspection.id, leaseReference: lease.reference, kind: 'MOVE_IN',
+      deposit: { amountMinor: 15000, paidOn: '2026-01-01', reference: 'SYNTHETIC-DEPOSIT-01' },
+      goodwill: { amountMinor: 5000, paidOn: '2026-01-01', reference: 'SYNTHETIC-GOODWILL-01', payer: 'Test tenant', payee: 'Test landlord' },
+    };
+    const ledgerCounts = async () => Promise.all([prisma.payment.count(),prisma.rentCharge.count(),prisma.depositMovement.count()]);
+    const baseline = await ledgerCounts();
+    await getAs(base + '/lease-options?inspectionId=' + inspection.id, f.caretaker.id).expect(200).expect(({ body }) => {
+      expect(body.options).toEqual([{ id: lease.reference, label: lease.reference }]);
+    });
+    const first = (await postAs(base, f.caretaker.id, prepared).expect(201)).body;
+    const act = (id: string, actor: string, action: string, extra: object = {}) =>
+      postAs(base + '/' + id + '/actions', actor, { action, ...extra });
+    const list = async (actor: string) => (await getAs(base,actor).expect(200)).body.items;
+    expect(await list(f.resident.id)).toEqual([]);
+    expect(await list(f.caretaker.id)).toMatchObject([{ id: first.id }]);
+    await act(first.id,f.staff.id,'ISSUE').expect(409);
+    await act(first.id,finance.id,'VERIFY_FUNDS').expect(200);
+    const issued = (await act(first.id,f.staff.id,'ISSUE').expect(200)).body;
+    await getAs(base + '/notifications',f.resident.id).expect(200,{ count: 1 });
+    expect(await list(outsider.id)).toEqual([]);
+    await getAs(base + '/' + first.id + '/document',outsider.id).expect(404);
+    await getAs(base + '/' + first.id + '/document',f.resident.id).expect(200).expect('Content-Type', /pdf/);
+    await act(first.id,f.resident.id,'ACKNOWLEDGE',{hash:'0'.repeat(64),response:'AGREE'}).expect(409);
+    await act(first.id,f.resident.id,'ACKNOWLEDGE',{
+      hash:issued.documentHash,response:'CONCERN',itemKeys:['door'],comment:'Synthetic disputed latch',
+    }).expect(200);
+    await getAs(base + '/notifications',f.resident.id).expect(200,{ count: 0 });
+    const strokes = [[[0.1,0.1],[0.8,0.6]]];
+    await act(first.id,f.resident.id,'SIGN_TENANT',{hash:issued.documentHash,consent:true,strokes}).expect(409);
+    const second = (await postAs(base,f.caretaker.id,{...prepared,correction:'Synthetic concern reviewed on site.'}).expect(201)).body;
+    expect(second.version).toBe(2);
+    await act(second.id,finance.id,'VERIFY_FUNDS').expect(200);
+    const updated = (await act(second.id,f.staff.id,'ISSUE').expect(200)).body;
+    expect(updated.documentHash).not.toBe(issued.documentHash);
+    const sign = {hash:updated.documentHash,consent:true,strokes};
+    await act(second.id,f.resident.id,'ACKNOWLEDGE',{hash:updated.documentHash,response:'AGREE'}).expect(200);
+    await act(second.id,reviewer.id,'SIGN_AGENCY',sign).expect(409);
+    await act(second.id,f.resident.id,'SIGN_TENANT',sign).expect(200);
+    await act(second.id,f.staff.id,'SIGN_AGENCY',sign).expect(403);
+    const finished = (await act(second.id,reviewer.id,'SIGN_AGENCY',sign).expect(200)).body;
+    expect(finished.documentHash).not.toBe(updated.documentHash);
+    const signed = await getAs(base + '/' + second.id + '/document?copy=signed',f.resident.id).expect(200).expect('Content-Type', /pdf/);
+    expect(signed.body.subarray(0,4).toString()).toBe('%PDF');
+    expect(await list(f.resident.id)).toMatchObject([
+      { id:second.id, signedHash:finished.documentHash, deposit:{ amountMinor:15000 }, goodwill:{ amountMinor:5000 } },
+      { id:first.id, current:false, acknowledgement:{ response:'CONCERN' } },
+    ]);
+    expect(await ledgerCounts()).toEqual(baseline);
+    expect(await prisma.auditLog.count({where:{entityId:second.id, action:'INSPECTION_HANDOVER_SIGN_AGENCY'}})).toBe(1);
+    await expect(prisma.inspectionHandoverVersion.update({where:{id:second.id},data:{snapshot:{}}})).rejects.toThrow();
+    vi.stubEnv('HANDOVER_UAT_ENABLED', 'false');
+    await getAs(base,f.staff.id).expect(404);
+  } finally { vi.unstubAllEnvs(); }
+}, 25000);

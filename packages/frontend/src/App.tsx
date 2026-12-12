@@ -1,3 +1,4 @@
+import { InspectionHandoversPage } from '@/features/inspections/InspectionHandoversPage';
 import { ListingEnquiriesInbox, ListingEnquiriesRouteGuard } from '@/features/properties/ListingEnquiries';
 import { AdminListings, PublicCatalogue } from '@/features/properties/PublicListings';
 import { DepositDeductionPage } from '@/features/leases/DepositDeductionPage';
@@ -116,6 +117,7 @@ function StaffApplication(): JSX.Element {
               <Route path="/listing-enquiries" element={<ListingEnquiriesInbox />} />
             </Route>
             <Route path="/agreements" element={<AgreementsPage />} />
+            <Route path="/inspection-handovers" element={<InspectionHandoversPage />} />
             <Route element={<PermissionRoute permission="system:admin" role="ADMIN" />}>
               <Route path="/agreement-administration" element={<AgreementAdministrationPage />} />
             </Route>

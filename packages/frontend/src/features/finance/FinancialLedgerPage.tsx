@@ -1,3 +1,4 @@
+import { handoverUiEnabled } from '@/features/inspections/InspectionHandoversPage';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiClient } from '@/lib/api';
@@ -167,6 +168,7 @@ export function FinancialLedgerPage() {
       {hasPermission('finance:evidence_read') && <Link className="mr-4 underline" to="/finance/evidence-reviews">Evidence reviews</Link>}
       {hasPermission('finance:penalty_preview') && <Link className="mr-4 underline" to="/finance/penalties">Penalty management</Link>}
       {hasPermission('finance:dashboard_read') && <Link className="mr-4 underline" to="/finance/dashboard">Financial dashboard</Link>}
+      {handoverUiEnabled && <Link className="mr-4 underline" to="/inspection-handovers">Annex 1 handovers</Link>}
       {hasPermission('finance:statement_read') && <Link className="mr-4 underline" to="/finance/statements">Property statements</Link>}
       {hasPermission('finance:arrears_read') && <Link className="mr-4 underline" to="/finance/arrears">Arrears and balances</Link>}
       {hasPermission('finance:payment_read') && <Link className="mr-4 underline" to="/finance/mpesa">M-Pesa payments</Link>}
