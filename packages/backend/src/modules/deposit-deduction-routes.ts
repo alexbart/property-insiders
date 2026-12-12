@@ -223,7 +223,12 @@ function show(row: Case, audience: 'staff' | 'tenant' | 'landlord') {
     property: row.property.name,
     status: row.status,
   };
-  if (audience === 'landlord') return summary;
+  if (audience === 'landlord') {
+    return {
+      ...summary,
+      particulars: items.parse(row.items).map(({ note, amountMinor }) => ({ note, amountMinor })),
+    };
+  }
   return {
     ...summary,
     items: row.items,

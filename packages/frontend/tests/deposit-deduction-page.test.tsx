@@ -119,3 +119,28 @@ it('preloads eligible leases and resets the optional report when switching lease
     api.role = 'TENANT';
   }
 });
+
+it('shows published landlord particulars without evidence or workflow controls', async () => {
+  api.role = 'LANDLORD';
+  api.get.mockReset().mockResolvedValue({
+    data: {
+      cases: [{
+        id: 'case-1', leaseReference: 'LSE-2026-0002', property: 'Synthetic property',
+        status: 'PUBLISHED', particulars: [
+          { note: 'Entry-door scuff', amountMinor: 10000 },
+          { note: 'Broken latch', amountMinor: 25000 },
+        ],
+      }],
+      hasMore: false,
+    },
+  });
+  try {
+    render(<DepositDeductionPage />);
+    expect(await screen.findByText(/Entry-door scuff.*100[.]00/)).toBeVisible();
+    expect(screen.getByText(/Broken latch.*250[.]00/)).toBeVisible();
+    expect(screen.queryByText(/Verified held|Dispute on items/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /photo|approve|return|submit|dispute/i })).not.toBeInTheDocument();
+  } finally {
+    api.role = 'TENANT';
+  }
+});
