@@ -1,3 +1,4 @@
+import { refreshWorkflowNotifications } from '@/components/sidebar/WorkflowNotifications';
 import {
   EntitySelector,
   type EntityOption,
@@ -170,6 +171,7 @@ export function DepositDeductionPage() {
     setFeedback('');
     try {
       await apiClient.post(path, await fields());
+      refreshWorkflowNotifications();
       success?.();
       setDecision(undefined);
       setRevision((value) => value + 1);

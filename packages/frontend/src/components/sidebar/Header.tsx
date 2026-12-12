@@ -1,11 +1,11 @@
 import { NavLink, useNavigate } from 'react-router-dom';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Dialog } from '@headlessui/react';
 import { useNavigationSections } from './navigation';
 import { twMerge } from 'tailwind-merge';
-import { apiClient } from '@/lib/api';
+import { WorkflowNotifications } from './WorkflowNotifications';
 import { useAuth } from '@/features/auth/AuthContext';
-import { User, LogOut, Menu, Bell, Moon, Sun, ChevronDown, Search, Settings, X } from 'lucide-react';
+import { User, LogOut, Menu, Moon, Sun, ChevronDown, Search, Settings, X } from 'lucide-react';
 
 interface HeaderProps {
   onMenuClick: () => void;
@@ -18,77 +18,9 @@ export function Header({ onMenuClick, darkTheme, onToggleTheme }: HeaderProps): 
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
 
-  const canReview = hasRole('ADMIN') && hasPermission('system:admin');
-  const [pendingCount, setPendingCount] = useState<number | null>(null);
-  const [notificationError, setNotificationError] = useState(false);
-
-  useEffect(() => {
-    if (!canReview) {
-      setPendingCount(null);
-      setNotificationError(false);
-      return;
-    }
-    let current = true;
-    let latest = 0;
-    async function refresh() {
-      const request = ++latest;
-      try {
-        const { data } = await apiClient.get<{ count: number }>('/approvals/pending-count');
-        if (current && request === latest) {
-          setPendingCount(data.count);
-          setNotificationError(false);
-        }
-      } catch {
-        if (current && request === latest) {
-          setPendingCount(null);
-          setNotificationError(true);
-        }
-      }
-    }
-    void refresh();
-    window.addEventListener('approval-inbox-changed', refresh);
-    window.addEventListener('focus', refresh);
-    return () => {
-      current = false;
-      window.removeEventListener('approval-inbox-changed', refresh);
-      window.removeEventListener('focus', refresh);
-    };
-  }, [canReview, notificationsOpen, user?.id]);
-
-
-  const noticeStaff = hasRole('ADMIN') && hasPermission('lease:terminate');
-  const noticeTenant = hasRole('TENANT') && hasPermission('maintenance:own');
-  const [noticeSummary, setNoticeSummary] = useState<Partial<Record<'SUBMITTED' | 'ACCEPTED' | 'REJECTED', number>>>({});
-  useEffect(() => {
-    setNoticeSummary({});
-    if (!notificationsOpen || (!noticeStaff && !noticeTenant)) return;
-    let current = true;
-    const endpoint = noticeStaff ? '/admin/tenant-notices' : '/tenant/notices';
-    void apiClient.get<{ counts: typeof noticeSummary }>(endpoint + '/status-summary').then(
-      ({ data }) => { if (current) setNoticeSummary(data.counts); },
-      () => { if (current) setNoticeSummary({}); },
-    );
-    return () => { current = false; };
-  }, [notificationsOpen, noticeStaff, noticeTenant, user?.id]);
-  const pendingNotices = noticeSummary.SUBMITTED ?? 0;
-  const acceptedNotices = noticeSummary.ACCEPTED ?? 0;
-  const rejectedNotices = noticeSummary.REJECTED ?? 0;
-  const hasNoticeSummary = pendingNotices + acceptedNotices + rejectedNotices > 0;
-
   const depositEnabled = import.meta.env.DEV || import.meta.env.VITE_HOSTED_UAT === 'true';
   const depositTenant = hasRole('TENANT');
   const depositAccess = depositEnabled && (depositTenant || ['ADMIN', 'FINANCE_OFFICER', 'CARETAKER', 'PROPERTY_MANAGER', 'LANDLORD'].some(role => hasRole(role)));
-  const [depositAlerts, setDepositAlerts] = useState(0);
-  useEffect(() => {
-    setDepositAlerts(0);
-    if (!notificationsOpen || !depositEnabled || !depositTenant) return;
-    let current = true;
-    void apiClient.get<{ count: number }>('/deposit-deductions/notifications').then(
-      ({ data }) => { if (current) setDepositAlerts(data.count); },
-      () => { if (current) setDepositAlerts(0); },
-    );
-    return () => { current = false; };
-  }, [notificationsOpen, depositEnabled, depositTenant, user?.id]);
   const sections = useNavigationSections();
   const navigate = useNavigate();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -146,48 +78,7 @@ export function Header({ onMenuClick, darkTheme, onToggleTheme }: HeaderProps): 
               className="rounded-lg p-2 text-slate-300 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-300">
               {darkTheme ? <Sun className="h-5 w-5" aria-hidden="true" /> : <Moon className="h-5 w-5" aria-hidden="true" />}
             </button>
-            {/* Notifications */}
-            <div className="relative">
-              <button
-                type="button"
-                className="relative p-2 rounded-full text-slate-300 hover:bg-white/10 hover:text-white focus:outline-none focus:ring-2 focus:ring-teal-300"
-                onClick={() => setNotificationsOpen(!notificationsOpen)}
-                aria-label="Notifications"
-                aria-expanded={notificationsOpen}
-              >
-                <Bell className="w-5 h-5" aria-hidden="true" />
-                {canReview && Boolean(pendingCount) && <span aria-label="Pending approvals" className="absolute right-0 top-0 rounded-full bg-teal-400 px-1 text-xs font-semibold text-slate-950">{pendingCount}</span>}
-              </button>
-
-              {notificationsOpen && (
-                <div className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-5rem)] bg-white rounded-lg shadow-lg border border-gray-200 py-2 z-50">
-                  <div className="px-4 py-3 border-b border-gray-200">
-                    <h3 className="text-sm font-semibold text-gray-900">Notifications</h3>
-                  </div>
-                  <div className="py-2">
-
-                    {depositAlerts > 0 && <NavLink to="/deposit-deductions" onClick={() => setNotificationsOpen(false)}
-                    className="block px-4 py-2 text-sm hover:bg-slate-100">
-                    Deposit statements awaiting acknowledgement ({depositAlerts})
-                  </NavLink>}
-                  {hasNoticeSummary && (
-                      <NavLink to={noticeStaff ? '/tenant-notices' : '/my-notices'} onClick={() => setNotificationsOpen(false)}
-                        className="block px-4 py-2 text-sm font-medium text-primary-700">
-                        {noticeStaff ? 'Tenant notices awaiting review (' + pendingNotices + ')' :
-                          'Move-out notices · ' + pendingNotices + ' pending, ' + acceptedNotices + ' accepted, ' + rejectedNotices + ' rejected'}
-                      </NavLink>
-                    )}
-                    {canReview && pendingCount ? (
-                      <NavLink to="/approvals" onClick={() => setNotificationsOpen(false)} className="block px-4 py-2 text-sm font-medium text-primary-700">
-                        Pending approvals ({pendingCount})
-                      </NavLink>
-                    ) : !hasNoticeSummary && depositAlerts === 0 && <p className="px-4 text-sm text-gray-500">
-                      {canReview && notificationError ? 'Pending approvals unavailable' : canReview && pendingCount === null ? 'Loading notifications…' : 'No new notifications'}
-                    </p>}
-                  </div>
-                </div>
-              )}
-            </div>
+            <WorkflowNotifications open={notificationsOpen} setOpen={setNotificationsOpen} />
 
             {/* User menu */}
             <div className="relative">

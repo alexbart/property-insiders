@@ -12,7 +12,8 @@ vi.mock('../src/features/auth/AuthContext', () => ({
     hasRole: (role: string) => role === mocks.role,
     hasPermission: (permission: string) =>
       (mocks.role === 'ADMIN' && permission === 'system:admin') ||
-      (mocks.role === 'OPERATIONS_OFFICER' && permission === 'officer-approval:request'),
+      (mocks.role === 'OPERATIONS_OFFICER' &&
+        permission === 'officer-approval:request'),
   }),
 }));
 vi.mock('../src/features/officer-scope/OfficerScopePages', () => ({
@@ -22,7 +23,11 @@ vi.mock('../src/features/officer-scope/OfficerScopePages', () => ({
 it('shows the dashboard shortcut only to users with approval access', () => {
   for (const role of ['ADMIN', 'OPERATIONS_OFFICER', 'LANDLORD']) {
     mocks.role = role;
-    const view = render(<MemoryRouter><DashboardPage /></MemoryRouter>);
+    const view = render(
+      <MemoryRouter>
+        <DashboardPage />
+      </MemoryRouter>,
+    );
     const link = screen.queryByRole('link', { name: 'Approvals' });
     if (role === 'LANDLORD') expect(link).not.toBeInTheDocument();
     else expect(link).toHaveAttribute('href', '/approvals');
@@ -33,10 +38,78 @@ it('shows the dashboard shortcut only to users with approval access', () => {
 it('loads the administrator pending count and refreshes it after a decision', async () => {
   mocks.role = 'ADMIN';
   mocks.get.mockResolvedValue({ data: { count: 3 } });
-  render(<MemoryRouter><Header darkTheme={false} onMenuClick={() => {}} onToggleTheme={() => {}} /></MemoryRouter>);
+  render(
+    <MemoryRouter>
+      <Header
+        darkTheme={false}
+        onMenuClick={() => {}}
+        onToggleTheme={() => {}}
+      />
+    </MemoryRouter>,
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
-  expect(await screen.findByRole('link', { name: 'Pending approvals (3)' })).toHaveAttribute('href', '/approvals');
+  expect(
+    await screen.findByRole('link', { name: 'Pending approvals (3)' }),
+  ).toHaveAttribute('href', '/approvals');
   mocks.get.mockResolvedValue({ data: { count: 0 } });
   fireEvent(window, new Event('approval-inbox-changed'));
-  await waitFor(() => expect(screen.getByText('No new notifications')).toBeVisible());
+  await waitFor(() =>
+    expect(screen.getByText('No new notifications')).toBeVisible(),
+  );
+});
+
+it('keeps a slow tenant deposit alert loading, exposes failure, and retries without hiding other alerts', async () => {
+  mocks.role = 'TENANT';
+  let finishDeposit!: () => void;
+  let failDeposit!: () => void;
+  mocks.get.mockReset().mockImplementation((path: string) => {
+    if (path === '/agreements/status')
+      return Promise.resolve({ data: { pending: true } });
+    if (path === '/deposit-deductions/notifications')
+      return new Promise((resolve, reject) => {
+        finishDeposit = () => resolve({ data: { count: 1 } });
+        failDeposit = () => reject(new Error('Gateway timeout'));
+      });
+    throw new Error('Unexpected notification source: ' + path);
+  });
+  render(
+    <MemoryRouter>
+      <Header
+        darkTheme={false}
+        onMenuClick={() => {}}
+        onToggleTheme={() => {}}
+      />
+    </MemoryRouter>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
+  expect(
+    await screen.findByRole('link', {
+      name: 'Agreement acknowledgement required',
+    }),
+  ).toHaveAttribute('href', '/agreements');
+  expect(screen.getByText('Loading notifications…')).toBeVisible();
+  expect(screen.queryByText('No new notifications')).not.toBeInTheDocument();
+  failDeposit();
+  expect(
+    await screen.findByText('Deposit statements unavailable'),
+  ).toBeVisible();
+  expect(
+    screen.getByRole('link', { name: 'Agreement acknowledgement required' }),
+  ).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry notifications' }));
+  finishDeposit();
+  expect(
+    await screen.findByRole('link', {
+      name: 'Deposit statements awaiting acknowledgement (1)',
+    }),
+  ).toHaveAttribute('href', '/deposit-deductions');
+  expect(screen.getByLabelText('2 pending notifications')).toBeVisible();
+
+  mocks.get.mockImplementation((path: string) =>
+    Promise.resolve({
+      data: path === '/agreements/status' ? { pending: false } : { count: 0 },
+    }),
+  );
+  fireEvent(window, new Event('workflow-notifications-changed'));
+  expect(await screen.findByText('No new notifications')).toBeVisible();
 });
