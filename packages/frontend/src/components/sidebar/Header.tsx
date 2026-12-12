@@ -1,5 +1,5 @@
 import { NavLink, useNavigate } from 'react-router-dom';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Dialog } from '@headlessui/react';
 import { useNavigationSections } from './navigation';
 import { twMerge } from 'tailwind-merge';
