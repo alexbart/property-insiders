@@ -106,7 +106,7 @@ type Accounting = {
   preview?: string | null;
   proposalId?: string | null;
   position?: { source: string; evidence: string; openingMinor: number } | null;
-  movements?: { id: string; kind: string; amountMinor: number; recordedAt: string }[];
+  movements?: Array<{ id: string; kind: string; amountMinor: number; recordedAt: string }>;
 };
 
 function DepositAccounting({ id, finance, admin }: { id: string; finance: boolean; admin: boolean }) {
