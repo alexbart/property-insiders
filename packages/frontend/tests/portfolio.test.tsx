@@ -67,9 +67,14 @@ describe('Operational dashboard and portfolio', () => {
   });
 
   it('shows live metrics, a null occupancy rate and report links', async () => {
-    mock.get.mockResolvedValue({ data: summary });
+    mock.get.mockResolvedValue({ data: { ...summary, recentActivity: [{
+      id: 'event', action: 'LEASE_ACTIVATED', entity: 'Lease', createdAt: '2026-11-30T21:30:00Z',
+    }] } });
     show(<PortfolioDashboard />);
     expect(screen.getByRole('status')).toHaveTextContent('Loading dashboard');
+    const activity = within(await screen.findByRole('region', { name: 'Recent activity' }));
+    expect(activity.getByRole('columnheader', { name: 'Time (EAT)' })).toBeVisible();
+    expect(activity.getByRole('cell', { name: 'Lease activated' })).toBeVisible();
     expect(
       await screen.findByRole('heading', { name: 'Monthly rental projections' })
     ).toBeInTheDocument();

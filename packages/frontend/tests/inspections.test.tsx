@@ -52,7 +52,11 @@ beforeEach(() => {
       data:
         path === root
           ? { items: [inspection], nextCursor: null }
-          : /\/(history|findings)$/.test(path)
+          : path === root + '/templates'
+            ? { items: [], nextCursor: null }
+            : path === root + '/property-options'
+            ? { options: [{ id: 'property', label: 'Park Court · PROP-001' }] }
+            : /\/(history|findings)$/.test(path)
             ? { items: [], nextRevision: null }
             : {
                 ...inspection,
@@ -111,4 +115,30 @@ it('submits the exact finding ID and a separate approved referral summary', asyn
   expect(
     await screen.findByText('Maintenance referral recorded. Request request'),
   ).toBeInTheDocument();
+});
+
+it('preloads scoped property choices and filters by the selected record', async () => {
+  render(<InspectionsPage />);
+  await screen.findByRole('option', { name: 'Park Court · PROP-001' });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Filter by property' }), {
+    target: { value: 'property' },
+  });
+  await waitFor(() => expect(mock.get).toHaveBeenCalledWith(root, {
+    params: { propertyId: 'property' },
+  }));
+});
+
+it('publishes the Annex 1 inspection checklist through the administrator form', async () => {
+  mock.role = 'ADMIN';
+  render(<InspectionsPage />);
+  fireEvent.click(screen.getByRole('button', { name: 'Load Annex 1 checklist' }));
+  expect(screen.getByLabelText('Template key')).toHaveValue('property-inspection-annex-1');
+  expect(screen.getAllByLabelText('Item label').map((field) => (field as HTMLInputElement).value)).toEqual([
+    'Door and window system', 'Electric appliances and accessories', 'Toilet area and accessories',
+    'Wall and state of paints', 'Floor area and tiles', 'Door keys', 'Veranda', 'Other comments',
+  ]);
+  fireEvent.click(screen.getByRole('button', { name: 'Publish checklist' }));
+  await waitFor(() => expect(mock.post).toHaveBeenCalledWith('/admin/inspection-templates', expect.objectContaining({
+    templateKey: 'property-inspection-annex-1', version: 1,
+  })));
 });

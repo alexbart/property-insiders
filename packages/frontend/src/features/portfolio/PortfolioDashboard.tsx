@@ -16,6 +16,10 @@ import {
   type Tenancies,
 } from './portfolio-api';
 
+const activityTime = new Intl.DateTimeFormat('en-KE', {
+  timeZone: 'Africa/Nairobi', dateStyle: 'medium', timeStyle: 'short',
+});
+
 const metricIcons = {
   landlords: Users, tenants: Users, properties: Building2, buildings: Building2,
   units: Home, available: KeyRound, physical: Home, occupancy_rate: Gauge,
@@ -365,14 +369,28 @@ function AdminDashboard({
         <Card className="p-4">
           <h2 className="font-semibold">Recent activity</h2>
           {data.recentActivity.length ? (
-            <ul>
-              {data.recentActivity.map((event) => (
-                <li key={event.id}>
-                  {title(event.action.toLowerCase())} ·{' '}
-                  {new Date(event.createdAt).toLocaleString()}
-                </li>
-              ))}
-            </ul>
+            <div className="mt-3 overflow-x-auto rounded-lg border" role="region" aria-label="Recent activity" tabIndex={0}>
+              <table className="w-full text-left text-sm">
+                <thead className="bg-gray-50 dark:bg-slate-800">
+                  <tr>
+                    <th scope="col" className="px-3 py-2">Activity</th>
+                    <th scope="col" className="px-3 py-2">Record</th>
+                    <th scope="col" className="px-3 py-2">Time (EAT)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {data.recentActivity.map((event) => (
+                    <tr key={event.id}>
+                      <td className="px-3 py-2">{title(event.action.toLowerCase())}</td>
+                      <td className="px-3 py-2">{event.entity.replace(/([a-z])([A-Z])/g, '$1 $2')}</td>
+                      <td className="whitespace-nowrap px-3 py-2">
+                        <time dateTime={event.createdAt}>{activityTime.format(new Date(event.createdAt))}</time>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : (
             <p>No recent activity.</p>
           )}

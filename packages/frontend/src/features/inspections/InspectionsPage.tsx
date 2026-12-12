@@ -1,3 +1,4 @@
+import { EntitySelector, type EntityOption } from '@/components/ui/EntitySelector';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { isAxiosError } from 'axios';
 import { apiClient } from '@/lib/api';
@@ -6,6 +7,23 @@ import { useAuth } from '@/features/auth/AuthContext';
 
 const root = '/operations/inspections';
 const templates = '/admin/inspection-templates';
+async function findInspectionProperties(q: string) {
+  const { data } = await apiClient.get<{ options: EntityOption[] }>(root + '/property-options', {
+    params: { q },
+  });
+  return data.options;
+}
+
+const annexChecklist = [
+  { key: 'doors-windows', label: 'Door and window system', required: true },
+  { key: 'electrical', label: 'Electric appliances and accessories', required: true },
+  { key: 'toilet', label: 'Toilet area and accessories', required: true },
+  { key: 'walls-paint', label: 'Wall and state of paints', required: true },
+  { key: 'floor-tiles', label: 'Floor area and tiles', required: true },
+  { key: 'door-keys', label: 'Door keys', required: true },
+  { key: 'veranda', label: 'Veranda', required: true },
+  { key: 'other-comments', label: 'Other comments', required: false },
+] satisfies Checklist[];
 const field = 'block w-full rounded border border-gray-300 p-2';
 const category = ['PLUMBING', 'ELECTRICAL', 'STRUCTURAL', 'SECURITY', 'OTHER'];
 const label = (value: string) => value.toLowerCase().replace(/_/g, ' ');
@@ -378,14 +396,19 @@ export function InspectionsPage({initialRecordId}:{initialRecordId?:string|null}
           )}
         </section>
       )}
-      <label>
-        Filter by property ID
-        <input
-          className={field}
-          value={property}
-          onChange={(event) => setProperty(event.target.value)}
-        />
-      </label>
+      <EntitySelector
+        label="Filter by property"
+        searchLabel="Search inspection properties"
+        placeholder="All properties"
+        controlClass={field}
+        preload
+        search={findInspectionProperties}
+        value={property}
+        onChange={(id) => {
+          setProperty(id);
+          setCurrent(null);
+        }}
+      />
       {loading ? (
         <p role="status">Loading inspections…</p>
       ) : rows.items.length === 0 ? (
@@ -660,6 +683,9 @@ function TemplateForm({
   busy: boolean;
   submit: (payload: object) => void;
 }) {
+  const [key, setKey] = useState('');
+  const [version, setVersion] = useState('');
+  const [title, setTitle] = useState('');
   const [items, setItems] = useState<Checklist[]>([
     { key: '', label: '', required: true },
   ]);
@@ -682,11 +708,21 @@ function TemplateForm({
       }}
     >
       <h2 className="text-lg font-semibold">Publish a checklist version</h2>
+      <Button type="button" variant="outline" disabled={busy} onClick={() => {
+        setKey('property-inspection-annex-1');
+        setVersion('1');
+        setTitle('Annex 1 · Premises condition');
+        setItems(annexChecklist);
+      }}>
+        Load Annex 1 checklist
+      </Button>
       <label>
         Template key
         <input
           className={field}
           name="templateKey"
+          value={key}
+          onChange={(event) => setKey(event.target.value)}
           required
           pattern="[A-Za-z0-9_-]{1,64}"
         />
@@ -696,6 +732,8 @@ function TemplateForm({
         <input
           className={field}
           name="version"
+          value={version}
+          onChange={(event) => setVersion(event.target.value)}
           type="number"
           required
           min="1"
@@ -706,6 +744,8 @@ function TemplateForm({
         <input
           className={field}
           name="title"
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
           required
           minLength={2}
           maxLength={150}
