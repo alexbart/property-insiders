@@ -5,6 +5,7 @@ import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { usePropertyOptions } from '@/features/properties/usePropertyOptions';
 import { useAuth } from '@/features/auth/AuthContext';
+import { ChewascoTariffPreview } from './ChewascoTariffPreview';
 import { prepareMeterPhoto, readingKind, SubmitWaterReading, TariffRegister, WaterReadingReviews, waterMoney,
   type HandoverLease, type Rate, type Submission } from './WaterReview';
 
@@ -359,6 +360,16 @@ export function WaterMetersPage() {
         userId={model.userId} canReview={model.canReview ?? model.admin} review={review} canCaptureDirect={model.canCaptureDirect ?? (hostedUat || import.meta.env.DEV)}
         leases={selected?.leases ?? []} submissions={selected?.submissions?.filter(row => row.meterId === meter.id) ?? []} />)}
       <BillingPreview meters={meters} review={review} />
+      {review && (hostedUat || import.meta.env.DEV) && (
+        <ChewascoTariffPreview key={unitId} periods={meters.flatMap(meter => meter.readings.flatMap((reading, index) => {
+          const previous = meter.readings[index - 1];
+          const { from, to, usageLitres, occupancy, rateChanges } = reading.preview;
+          if (previous?.kind !== 'MONTHLY' || reading.kind !== 'MONTHLY' || previous.month === reading.month
+            || usageLitres === null || usageLitres < 0 || rateChanges
+            || (occupancy !== 'OCCUPIED' && occupancy !== 'VACANT')) return [];
+          return [{ id: reading.id, serial: meter.serial, from, to, litres: usageLitres, vacant: occupancy === 'VACANT' }];
+        }))} />
+      )}
     </>}
   </main>;
 }
