@@ -2224,6 +2224,8 @@ model ListingEnquiryEvent {
 model LeaseDamageReport {
   id          String   @id @default(uuid())
   leaseId     String   @map("lease_id")
+  reference   String   @unique
+  sequence    Int
   description String
   recordedBy  String   @map("recorded_by")
   recorder    String
@@ -2232,6 +2234,7 @@ model LeaseDamageReport {
 
   lease Lease @relation(fields: [leaseId], references: [id], onDelete: Restrict)
 
+  @@unique([leaseId, sequence])
   @@index([leaseId, recordedAt, id])
   @@map("lease_damage_reports")
 }

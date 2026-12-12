@@ -5478,6 +5478,36 @@ paths:
           description: Eligible lease or UAT workflow unavailable
         '409':
           description: Lease already has an open or approved case
+  /deposit-deductions/options:
+    get:
+      operationId: listDepositDeductionOptions
+      summary: List scoped leases or damage reports for a caretaker deduction statement
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: q, schema: { type: string, maxLength: 100 } }
+        - { in: query, name: leaseReference, schema: { type: string, minLength: 1, maxLength: 64 } }
+      responses:
+        '200':
+          description: Up to 25 matching options
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [options]
+                properties:
+                  options:
+                    type: array
+                    maxItems: 25
+                    items:
+                      type: object
+                      required: [id, label]
+                      properties:
+                        id: { type: string }
+                        label: { type: string }
+        '400': { description: Invalid search }
+        '401': { description: Authentication required }
+        '403': { description: Caretaker role required }
+        '404': { description: Review or lease unavailable }
   /deposit-deductions/notifications:
     get:
       operationId: countDepositStatementsAwaitingAcknowledgement

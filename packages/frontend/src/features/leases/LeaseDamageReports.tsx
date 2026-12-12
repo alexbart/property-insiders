@@ -4,7 +4,7 @@ import { apiClient } from '@/lib/api';
 import { prepareEvidencePhoto } from '@/lib/prepare-evidence-photo';
 import { message } from './api';
 
-type Report = { id: string; description: string; recorder: string; recordedAt: string };
+type Report = { id: string; reference: string; description: string; recorder: string; recordedAt: string };
 type ReportPage = { reports: Report[]; hasMore: boolean };
 const recordedTime = new Intl.DateTimeFormat('en-KE', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Nairobi',
@@ -101,6 +101,7 @@ export function LeaseDamageReports({ leaseId, canRecord }: { leaseId: string; ca
     {loadError ? <p role="alert">{loadError}</p> : !data && <p role="status">Loading damage reports…</p>}
     {data?.reports.length === 0 && <p>No damage reports for this lease.</p>}
     {data?.reports.map((report) => <article key={report.id} className="space-y-2 rounded-lg border p-4">
+      <p className="font-medium">{report.reference}</p>
       <p className="whitespace-pre-wrap break-words">{report.description}</p>
       <p className="text-sm">Recorded by {report.recorder} · {recordedTime.format(new Date(report.recordedAt))} (Nairobi)</p>
       <EvidencePhoto url={base + '/' + report.id + '/photo'} />

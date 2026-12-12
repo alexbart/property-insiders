@@ -123,6 +123,48 @@ it('scopes deposit statements, verifies delivery and the balance, and enforces i
     ],
   };
   await api.get(root).expect(401);
+  const options = root + '/options';
+  await api.get(options).set(header, manager.id).expect(403);
+  const scoped = await api
+    .get(options)
+    .set(header, caretaker.id)
+    .query({ q: lease.reference })
+    .expect(200);
+  expect(scoped.body.options).toEqual([
+    { id: lease.reference, label: expect.stringContaining(lease.reference) },
+  ]);
+  const unassigned = await account(['CARETAKER']);
+  const outside = await api
+    .get(options)
+    .set(header, unassigned.id)
+    .query({ q: lease.reference })
+    .expect(200);
+  expect(outside.body.options).toEqual([]);
+  await api
+    .get(options)
+    .set(header, unassigned.id)
+    .query({ leaseReference: lease.reference })
+    .expect(404);
+  const reference = lease.reference + '-DMG-001';
+  const report = await prisma.leaseDamageReport.create({
+    data: {
+      leaseId: lease.id,
+      reference,
+      sequence: 1,
+      description: 'Synthetic picker evidence',
+      recordedBy: admin.id,
+      recorder: 'Synthetic admin',
+      photo: Buffer.from([1]),
+    },
+  });
+  const reports = await api
+    .get(options)
+    .set(header, caretaker.id)
+    .query({ leaseReference: lease.reference, q: 'picker' })
+    .expect(200);
+  expect(reports.body.options).toEqual([
+    { id: report.id, label: expect.stringContaining(reference) },
+  ]);
   const chargeCount = await prisma.rentCharge.count();
   const recordAudit = auditService.logInTransaction.bind(auditService);
   const delayedAudit = vi

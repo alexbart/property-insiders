@@ -62,13 +62,20 @@ it('records immutable private evidence and exposes it only to the tenant of the 
   }
   expect(await prisma.leaseDamageReport.count({ where: { leaseId: subject.id } })).toBe(0);
   const { body: report } = await record(admin.id).expect(201);
-  expect(report).toMatchObject({ description: input.description, recorder: 'Synthetic reviewer' });
+  expect(report).toMatchObject({ reference: subject.reference + '-DMG-001', description: input.description, recorder: 'Synthetic reviewer' });
   expect(report).not.toHaveProperty('photo');
   expect(report).not.toHaveProperty('recordedBy');
   expect(await prisma.auditLog.count({ where: { entityId: report.id, action: 'LEASE_DAMAGE_REPORT_RECORDED' } })).toBe(1);
   const { body } = await api.get(route).set('x-test-user', owner.id).expect(200).expect('Cache-Control', 'private, no-store');
   expect(body.reports).toEqual([report]);
   await api.get(route).set('x-test-user', other.id).expect(404);
+  const next = await Promise.all([record(admin.id).expect(201), record(admin.id).expect(201)]);
+  expect(next.map(({ body }) => body.reference).sort()).toEqual([
+    subject.reference + '-DMG-002', subject.reference + '-DMG-003',
+  ]);
+  const separate = await api.post('/v1/api/leases/' + differentLease.id + '/damage-reports')
+    .set('x-test-user', admin.id).send(input).expect(201);
+  expect(separate.body.reference).toBe(differentLease.reference + '-DMG-001');
   const image = route + '/' + report.id + '/photo';
   await api.get(image).set('x-test-user', other.id).expect(404);
   await api.get('/v1/api/leases/' + differentLease.id + '/damage-reports/' + report.id + '/photo')
