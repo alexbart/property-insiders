@@ -97,6 +97,8 @@ export function WorkflowNotifications({
   const deposits =
     tenant &&
     (import.meta.env.DEV || import.meta.env.VITE_HOSTED_UAT === 'true');
+  const handovers = tenant && import.meta.env['VITE_HANDOVER_UAT_ENABLED'] === 'true' &&
+    (import.meta.env.DEV || import.meta.env.VITE_HOSTED_UAT === 'true');
   const agreements = !admin && (tenant || hasRole('LANDLORD'));
   const key = JSON.stringify([
     user?.id,
@@ -107,12 +109,13 @@ export function WorkflowNotifications({
     tenantNotices,
     deposits,
     agreements,
+    handovers,
   ]);
   const expected =
     Number(approvals) +
     Number(staffNotices || tenantNotices) +
     Number(deposits) +
-    Number(agreements);
+    Number(agreements) + Number(handovers);
 
   useEffect(() => {
     const refresh = () => setRevision((value) => value + 1);
@@ -158,6 +161,9 @@ export function WorkflowNotifications({
             },
           ]
         : []),
+      ...(handovers ? [{ name: 'Inspection handovers', load: () => countAlert(
+        '/inspection-handovers/notifications', '/inspection-handovers', 'Inspection handovers awaiting acknowledgement',
+      ) }] : []),
       ...(agreements
         ? [{ name: 'Agreement alerts', load: agreementAlert }]
         : []),
@@ -190,6 +196,7 @@ export function WorkflowNotifications({
     tenantNotices,
     deposits,
     agreements,
+    handovers,
   ]);
 
   const results = snapshot?.key === key ? snapshot.results : [];

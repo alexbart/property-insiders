@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+import { handoverUiEnabled } from './InspectionHandoversPage';
 import { EntitySelector, type EntityOption } from '@/components/ui/EntitySelector';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { isAxiosError } from 'axios';
@@ -287,6 +289,7 @@ export function InspectionsPage({initialRecordId}:{initialRecordId?:string|null}
   return (
     <main className="mx-auto max-w-5xl space-y-5">
       <h1 className="text-2xl font-semibold">Property inspections</h1>
+      {handoverUiEnabled && <Link className="underline" to="/inspection-handovers">Annex 1 handovers</Link>}
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {scheduleAccess &&
@@ -452,6 +455,9 @@ export function InspectionsPage({initialRecordId}:{initialRecordId?:string|null}
           <h2 className="text-lg font-semibold">
             {current.template.title} · v{current.template.version}
           </h2>
+          {handoverUiEnabled && current.status === 'FINALISED' && current.unitId && current.template.templateKey === 'property-inspection-annex-1' &&
+            <Link className="underline" to={'/inspection-handovers?inspection=' + current.id}>Prepare Annex 1 handover</Link>}
+
           <p>
             {label(current.status)} ·{' '}
             {current.unitId

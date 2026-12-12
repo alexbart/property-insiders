@@ -969,6 +969,7 @@ enum LeaseDocumentType {
 }
 
 model Lease {
+  handoverVersions InspectionHandoverVersion[]
   depositPosition DepositPosition?
   depositDeductionCases DepositDeductionCase[]
   damageReports LeaseDamageReport[]
@@ -2014,6 +2015,7 @@ model InspectionTemplateVersion {
   @@map("inspection_template_versions")
 }
 model Inspection {
+  handoverVersions InspectionHandoverVersion[]
   id String @id @default(uuid())
   templateVersionId String
   propertyId String
@@ -2301,4 +2303,39 @@ model DepositMovement {
   recordedAt DateTime @default(now()) @db.Timestamptz(3) @map("recorded_at")
   @@unique([caseId, kind])
   @@map("deposit_movements")
+}
+
+model InspectionHandoverVersion {
+  id String @id @default(uuid())
+  leaseId String @map("lease_id")
+  lease Lease @relation(fields: [leaseId], references: [id], onDelete: Restrict)
+  inspectionId String @map("inspection_id")
+  inspection Inspection @relation(fields: [inspectionId], references: [id], onDelete: Restrict)
+  kind String
+  version Int
+  tenantId String @map("tenant_id")
+  tenantUserId String @map("tenant_user_id")
+  tenantIdentity String @map("tenant_identity")
+  bindingRevision Int @map("binding_revision")
+  preparedBy String @map("prepared_by")
+  snapshot Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3) @map("created_at")
+  events InspectionHandoverEvent[]
+  @@unique([leaseId, kind, version])
+  @@index([tenantUserId, createdAt, id])
+  @@map("inspection_handover_versions")
+}
+
+model InspectionHandoverEvent {
+  versionId String @map("version_id")
+  version InspectionHandoverVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  action String
+  actorId String @map("actor_id")
+  actorIdentity String @map("actor_identity")
+  details Json
+  documentHash String? @map("document_hash")
+  pdf Bytes?
+  createdAt DateTime @default(now()) @db.Timestamptz(3) @map("created_at")
+  @@id([versionId, action])
+  @@map("inspection_handover_events")
 }
