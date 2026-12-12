@@ -44,3 +44,17 @@ The hosted run used an administrator as reviewer and the default tariff. The ass
 **Billing remains preview-only.** The amounts above are estimates. The handover approvals posted no charges.
 
 Power meter details and the tenant utility summary remain follow-up work. The KES 200 monthly garbage fee needs a separate decision and billing workflow. Damages are a later discussion.
+
+## Hosted CHEWASCO tariff preview acceptance — 12 December 2026
+
+The owner accepted [PR #122](https://github.com/alexbart/property-insiders/pull/122) for the tested hosted UAT scope. c4ld redeployed merge commit `c37593f327b6c576250ac73455914977b2616a0e` with `WATER_METER_REVIEW_UAT_ENABLED` and `VITE_WATER_METER_REVIEW_UAT` enabled for that project’s hosted UAT domain. Vercel reported the redeploy Ready. [Verified deployment](https://vercel.com/alexbart695gmailcoms-projects/property-insiders-c4ld/HtWAg1Funu9E2GhhEgiMHq4Q15DY).
+
+Staff selected each schedule in the CHEWASCO preview for synthetic meter `UAT-122-CHEWASCO` on vacant unit `UAT112PM01`.
+
+| Check | Observed result |
+| --- | --- |
+| Residential, 30 September to 31 October 2026 | 8 m³. The first 6 m³ at KES 50 and the next 2 m³ at KES 70 gave a water estimate of **KES 440.00**. |
+| Commercial, 31 October to 30 November 2026 | 94 m³. The first 50 m³ at KES 85 and the next 44 m³ at KES 105 gave a water estimate of **KES 8,870.00**. |
+| Vacancy | Both cycles displayed **KES 0.00** as the tenant estimate. |
+
+The water estimates reconciled to the sample invoice water lines. The commercial invoice’s KES 50 meter rent was separate. Water charge posting, the live cutover, M006, and the PR #38 deployment retry remain gated.
