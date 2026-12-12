@@ -397,6 +397,15 @@ export class PropertyService {
       throw new NotFoundError('Landlord', data.landlordId);
     }
 
+    const startDate = new Date(data.startDate);
+    const endDate = data.endDate ? new Date(data.endDate) : null;
+    if (Number.isNaN(startDate.getTime()) || (endDate && Number.isNaN(endDate.getTime()))) {
+      throw new ValidationError('Provide valid ownership dates.');
+    }
+    if (endDate && endDate < startDate) {
+      throw new ValidationError('End date must be on or after the start date.');
+    }
+
     const shareInput: OwnershipShareInput = {
       landlordId: data.landlordId,
       percentage: data.percentage,
@@ -414,8 +423,8 @@ export class PropertyService {
           propertyId,
           landlordId: data.landlordId,
           percentage: data.percentage,
-          startDate: new Date(data.startDate),
-          endDate: data.endDate ? new Date(data.endDate) : null,
+          startDate,
+          endDate,
           notes: data.notes ?? null,
           createdBy: actorId,
         },

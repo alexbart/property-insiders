@@ -6758,7 +6758,7 @@ paths:
       tags: [properties]
       security:
         - bearerAuth: []
-      description: 'Required permissions: OWNERSHIP_CREATE'
+      description: 'Requires the ADMIN role and OWNERSHIP_CREATE permission.'
       parameters:
         - name: id
           in: path

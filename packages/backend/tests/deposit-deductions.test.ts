@@ -52,14 +52,27 @@ it('scopes deposit statements, verifies delivery and the balance, and enforces i
   const owner = await prisma.landlord.create({
     data: { userId: landlord.id, name: 'Synthetic owner', type: 'INDIVIDUAL' },
   });
-  await prisma.ownershipShare.create({
-    data: {
-      propertyId: property.id,
-      landlordId: owner.id,
-      percentage: 100,
-      startDate: new Date('2026-01-01'),
-    },
-  });
+  const api = request(createApp());
+  const header = 'x-test-user';
+  const today = new Date().toISOString().slice(0, 10);
+  const endDate = new Date(Date.now() + 86400000).toISOString().slice(0, 10) + 'T00:00:00.000Z';
+  const ownershipPath = '/v1/api/properties/' + property.id + '/owners';
+  const share = {
+    landlordId: owner.id,
+    percentage: 1,
+    startDate: today + 'T00:00:00.000Z',
+    endDate,
+    notes: 'Synthetic end-dated ownership for deposit UAT',
+  };
+  const nonAdminManager = await account(['PROPERTY_MANAGER']);
+  await api.post(ownershipPath).set(header, nonAdminManager.id).send(share).expect(403);
+  await api.post(ownershipPath).set(header, admin.id)
+    .send({ ...share, endDate: '2000-01-01T00:00:00.000Z' }).expect(400);
+  const ownership = await api.post(ownershipPath).set(header, admin.id).send(share).expect(201);
+  expect(ownership.body.endDate).toBe(endDate);
+  expect(await prisma.auditLog.count({
+    where: { entityId: ownership.body.id, action: 'OWNERSHIP_CREATED' },
+  })).toBe(1);
   const unit = await prisma.unit.create({
     data: {
       propertyId: property.id,
@@ -109,9 +122,7 @@ it('scopes deposit statements, verifies delivery and the balance, and enforces i
       },
     });
   }
-  const api = request(createApp());
   const root = '/v1/api/deposit-deductions';
-  const header = 'x-test-user';
   const body = {
     leaseReference: lease.reference,
     items: [
