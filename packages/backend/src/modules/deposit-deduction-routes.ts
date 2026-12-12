@@ -578,7 +578,7 @@ depositDeductionRouter.post(
                 : input.evidence,
           };
           break;
-        case 'DISPUTE':
+        case 'DISPUTE': {
           if (!tenant) throw new NotFoundError('Deposit deduction case');
           require(row.status === 'PUBLISHED' &&
             deadline !== null &&
@@ -598,6 +598,7 @@ depositDeductionRouter.post(
             },
           };
           break;
+        }
         case 'RESOLVE':
           if (!manager || !independent || actor.id === row.approvedBy)
             throw new ForbiddenError();
