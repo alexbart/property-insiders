@@ -2474,6 +2474,36 @@ paths:
           description: "Resource unavailable"
         "409":
           description: "Conflicting or stale operation, including an open vendor engagement during completion or cancellation"
+  /tenant/notices/{id}/pdf:
+    get:
+      operationId: downloadOwnTenantNoticePdf
+      summary: Download a tenant-scoped notice PDF
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: PDF attachment with private no-store cache policy
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '403': { description: Role or permission denied }
+        '404': { description: Record unavailable }
+  /admin/tenant-notices/{id}/pdf:
+    get:
+      operationId: downloadAdminTenantNoticePdf
+      summary: Download an administrator notice PDF
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: PDF attachment with private no-store cache policy
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '403': { description: Role or permission denied }
+        '404': { description: Record unavailable }
   /tenant/notices:
     get:
       summary: List my notices and eligible leases
@@ -7870,6 +7900,22 @@ paths:
         '400': { description: Invalid report or photo }
         '403': { description: Administrator access required }
         '404': { description: Lease unavailable }
+  /leases/{id}/damage-reports/{reportId}/pdf:
+    get:
+      operationId: downloadLeaseDamageReportPdf
+      summary: Download a private damage report PDF
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+        - { in: path, name: reportId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: PDF attachment with private no-store cache policy
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '403': { description: Role or permission denied }
+        '404': { description: Record unavailable }
   /leases/{id}/damage-reports/{reportId}/photo:
     get:
       summary: Read a private damage report image

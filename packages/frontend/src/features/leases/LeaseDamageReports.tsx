@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/Button';
+import { downloadPdf } from '@/lib/download-pdf';
 import { apiClient } from '@/lib/api';
 import { prepareEvidencePhoto } from '@/lib/prepare-evidence-photo';
 import { message } from './api';
@@ -45,6 +46,7 @@ export function LeaseDamageReports({ leaseId, canRecord }: { leaseId: string; ca
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [saveError, setSaveError] = useState('');
+  const [pdfError, setPdfError] = useState('');
   const [notice, setNotice] = useState('');
   const base = '/leases/' + encodeURIComponent(leaseId) + '/damage-reports';
 
@@ -96,6 +98,7 @@ export function LeaseDamageReports({ leaseId, canRecord }: { leaseId: string; ca
       </label>
       <Button type="submit" disabled={busy}>{busy ? 'Recording…' : 'Record damage report'}</Button>
     </form>}
+    {pdfError && <p role="alert">{pdfError}</p>}
     {saveError && <p role="alert">{saveError}</p>}
     {notice && <p role="status">{notice}</p>}
     {loadError ? <p role="alert">{loadError}</p> : !data && <p role="status">Loading damage reports…</p>}
@@ -103,7 +106,12 @@ export function LeaseDamageReports({ leaseId, canRecord }: { leaseId: string; ca
     {data?.reports.map((report) => <article key={report.id} className="space-y-2 rounded-lg border p-4">
       <p className="font-medium">{report.reference}</p>
       <p className="whitespace-pre-wrap break-words">{report.description}</p>
-      <p className="text-sm">Recorded by {report.recorder} · {recordedTime.format(new Date(report.recordedAt))} (Nairobi)</p>
+      <p className="text-sm">Recorded by {report.recorder} · {recordedTime.format(new Date(report.recordedAt))} (EAT)</p>
+      <Button variant="outline" onClick={() => {
+        setPdfError('');
+        void downloadPdf(base + '/' + report.id + '/pdf', report.reference + '.pdf')
+          .catch(() => setPdfError('Could not download the damage report PDF.'));
+      }}>Download PDF</Button>
       <EvidencePhoto url={base + '/' + report.id + '/photo'} />
     </article>)}
     {(page > 1 || data?.hasMore) && <nav aria-label="Damage report pages" className="flex items-center gap-3">

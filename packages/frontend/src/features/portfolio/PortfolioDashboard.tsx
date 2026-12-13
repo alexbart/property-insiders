@@ -298,7 +298,7 @@ function AdminDashboard({
   return (
     <section className="space-y-5">
       <p>
-        Nairobi business date {data.businessDate} ·{' '}
+        EAT business date {data.businessDate} ·{' '}
         <Link to="/portfolio/properties" className="text-primary-700 underline">
           Portfolio reports
         </Link>

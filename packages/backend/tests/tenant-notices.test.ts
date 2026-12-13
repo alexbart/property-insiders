@@ -1,3 +1,5 @@
+import { readPdf } from './pdf-response';
+import { PDFDocument } from 'pdf-lib';
 import { noticeDates } from '../src/modules/tenant-notice-routes';
 import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
@@ -141,6 +143,16 @@ it('enforces 30 Nairobi calendar days, isolation, and one final decision', async
       .status,
   ).toBe('SUBMITTED');
   await decide().expect(200);
+  const pdfSuffix = '/' + saved.id + '/pdf';
+  await app.get(path + pdfSuffix).expect(401);
+  await app.get(path + pdfSuffix).set('x-test-user', other.account.id).expect(404);
+  await app.get(review + pdfSuffix).set('x-test-user', f.account.id).expect(403);
+  for (const [url, actor] of [[path, f.account.id], [review, f.staff.id]]) {
+    const pdf = await readPdf(app.get(url + pdfSuffix).set('x-test-user', actor))
+      .expect(200).expect('Content-Type', /application\/pdf/)
+      .expect('Content-Disposition', /attachment/).expect('Cache-Control', 'private, no-store');
+    expect((await PDFDocument.load(pdf.body as Buffer)).getTitle()).toBe('Tenant move-out notice');
+  }
   await decide().expect(409);
   await app
     .post(path + '/' + saved.id + '/withdraw')

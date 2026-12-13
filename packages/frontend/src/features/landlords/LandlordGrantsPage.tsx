@@ -225,7 +225,7 @@ export function LandlordGrantsPage() {
             </div>
             <div>
               <dt>Ownership checked on</dt>
-              <dd>{review.businessDate} (Nairobi)</dd>
+              <dd>{review.businessDate} (EAT)</dd>
             </div>
           </dl>
           {review.episodeKey &&
@@ -256,7 +256,7 @@ export function LandlordGrantsPage() {
                     />
                   </label>
                   <label>
-                    Expiry (Nairobi time)
+                    Expiry (EAT)
                     <input
                       required
                       type="datetime-local"

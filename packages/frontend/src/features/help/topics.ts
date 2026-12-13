@@ -58,7 +58,7 @@ export const helpTopics: readonly HelpTopic[] = [
     id: 'portfolio-reports', title: 'Run portfolio reports', roles: ['ADMIN'], permissions: ['portfolio:read'],
     intro: 'Use portfolio reports for property, occupancy and upcoming lease information.',
     steps: ['Open Portfolio reports from Dashboard. Choose the report that answers your question.',
-      'Apply the filters and check the Nairobi business date shown above the results.',
+      'Apply the filters and check the EAT business date shown above the results.',
       'Select Export CSV when available. Read the filters and report date before sharing the file.'],
     to: '/portfolio/properties', action: 'Open portfolio reports',
   },

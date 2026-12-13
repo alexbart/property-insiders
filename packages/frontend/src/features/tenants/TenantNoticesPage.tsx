@@ -2,6 +2,7 @@ import { refreshWorkflowNotifications } from '@/components/sidebar/WorkflowNotif
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { downloadPdf } from '@/lib/download-pdf';
 import { apiClient } from '@/lib/api';
 
 type Notice = {
@@ -107,7 +108,7 @@ export function TenantNoticesPage({ staff = false }: { staff?: boolean }) {
         </h1>
         <p>
           Move-out dates must be at least 30 calendar days after submission,
-          using Nairobi time.
+          using EAT.
         </p>
       </header>
       {!staff && Boolean(inbox?.leases?.length) && (
@@ -157,6 +158,13 @@ export function TenantNoticesPage({ staff = false }: { staff?: boolean }) {
             Received {notice.receivedOn.slice(0, 10)} · Requested move-out{' '}
             {notice.moveOutOn.slice(0, 10)}
           </p>
+          <button className={control} type="button" onClick={() => {
+            setError('');
+            void downloadPdf(endpoint + '/' + notice.id + '/pdf', 'tenant-notice-' + notice.id + '.pdf')
+              .catch(() => setError('Could not download the notice PDF.'));
+          }}>
+            Download PDF
+          </button>
           {notice.message && <p>{notice.message}</p>}
           {staff && notice.status === 'ACCEPTED' && (
             <p>

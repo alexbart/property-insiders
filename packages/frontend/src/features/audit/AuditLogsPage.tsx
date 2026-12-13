@@ -83,7 +83,7 @@ export function AuditLogsPage(): JSX.Element {
         events.length === 0 ? <p>No audit events match these filters.</p> : (
           <div className="overflow-x-auto rounded border">
             <table className="w-full text-left text-sm">
-              <thead><tr>{['Time (Nairobi)', 'Action', 'Entity', 'Actor', 'IP address', 'Browser', 'Request ID'].map((label) => (
+              <thead><tr>{['Time (EAT)', 'Action', 'Entity', 'Actor', 'IP address', 'Browser', 'Request ID'].map((label) => (
                 <th key={label} scope="col" className="p-3">{label}</th>
               ))}</tr></thead>
               <tbody>{events.map((event) => (

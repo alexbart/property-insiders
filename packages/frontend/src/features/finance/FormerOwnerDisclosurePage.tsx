@@ -250,7 +250,7 @@ export function FormerOwnerDisclosurePage() {
               <input className={field} name="endDate" type="date" required />
             </label>
             <label>
-              Recorded through (Nairobi time)
+              Recorded through (EAT)
               <input
                 className={field}
                 name="recordedThrough"
@@ -454,7 +454,7 @@ export function FormerOwnerDisclosurePage() {
                     </select>
                   </label>
                   <label>
-                    Expires at (Nairobi time)
+                    Expires at (EAT)
                     <input
                       className={field}
                       name="expiresAt"

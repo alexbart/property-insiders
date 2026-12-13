@@ -244,7 +244,7 @@ export function PenaltyManagementPage() {
       </div>
       <div className="flex flex-wrap items-end gap-2">
         <label className="grid gap-1">
-          Accrual date (defaults to the latest closed Nairobi day)
+          Accrual date (defaults to the latest closed EAT day)
           <input
             type="date"
             className="rounded border p-2"
@@ -273,7 +273,7 @@ export function PenaltyManagementPage() {
             {[
               ['Contractual due date', preview.dueDate],
               ['Grace period ends', preview.graceEnd],
-              ['Accrual date (Nairobi)', preview.accrualDate],
+              ['Accrual date (EAT)', preview.accrualDate],
               ['Recorded through (UTC)', preview.recordedThrough],
               ['Unpaid rent principal', 'KES ' + preview.principal],
               ['Daily rate', Number(preview.rate) * 100 + '%'],

@@ -1,7 +1,9 @@
+import { formatEat } from '@/lib/format-eat';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Button } from '@/components/ui/Button';
+import { downloadPdf } from '@/lib/download-pdf';
 import { apiClient } from '@/lib/api';
 
 const endpoint = '/finance/receipts';
@@ -99,17 +101,10 @@ export function ReceiptsPage() {
     setBusy(true);
     setError('');
     try {
-      const { data } = await apiClient.get<Blob>(
+      await downloadPdf(
         endpoint + '/' + row.id + '/pdf',
-        { responseType: 'blob' },
+        row.number + (row.status === 'VOID' ? '-void' : '') + '.pdf',
       );
-      const url = URL.createObjectURL(data);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download =
-        row.number + (row.status === 'VOID' ? '-void' : '') + '.pdf';
-      link.click();
-      URL.revokeObjectURL(url);
     } catch (failure) {
       setError(message(failure));
     } finally {
@@ -236,9 +231,7 @@ export function ReceiptsPage() {
             </div>
             <p>
               {row.paymentReference} · {row.tenantName} · Issued{' '}
-              {new Date(row.issuedAt).toLocaleString('en-KE', {
-                timeZone: 'Africa/Nairobi',
-              })}
+              {formatEat(row.issuedAt)}
             </p>
             <p>
               KES {row.allocatedToRent} allocated to rent · KES{' '}

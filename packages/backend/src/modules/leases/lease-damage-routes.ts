@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { Router, type Request } from 'express';
 import sharp from 'sharp';
 import { z } from 'zod';
+import { formatEat, renderPrintableDocument } from '@lib/printable-document';
 import { prisma } from '@lib/prisma';
 import { authorizePermission, authorizeRole } from '@middleware/authorize';
 import { asyncHandler } from '@middleware/async-handler';
@@ -78,6 +79,27 @@ leaseDamageRouter.get('/:reportId/photo', asyncHandler(async (req, res) => {
   });
   if (!row) throw new NotFoundError('Damage report photo');
   res.type('jpeg').send(row.photo);
+}));
+
+leaseDamageRouter.get('/:reportId/pdf', asyncHandler(async (req, res) => {
+  const reportId = z.string().uuid().parse(req.params['reportId']);
+  const { leaseReference, report } = await prisma.$transaction(async (tx) => {
+    const { leaseId, leaseReference } = await access(tx, req);
+    const report = await tx.leaseDamageReport.findFirst({
+      where: { id: reportId, leaseId },
+      select: { ...projection, photo: true },
+    });
+    if (!report) throw new NotFoundError('Damage report');
+    return { leaseReference, report };
+  });
+  const pdf = await renderPrintableDocument('Damage report', [
+    ['Report reference', report.reference],
+    ['Lease', leaseReference],
+    ['Recorded by', report.recorder],
+    ['Recorded at', formatEat(report.recordedAt)],
+    ['Damage description', report.description],
+  ], Buffer.from(report.photo));
+  res.attachment(report.reference + '.pdf').type('pdf').send(pdf);
 }));
 
 leaseDamageRouter.post('/',

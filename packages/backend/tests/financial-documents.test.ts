@@ -1,3 +1,4 @@
+import { readPdf } from './pdf-response';
 import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import request from 'supertest';
@@ -243,14 +244,7 @@ async function fixture() {
 }
 
 function pdf(id: string, actorId: string) {
-  return get(receipts + '/' + id + '/pdf', actorId)
-    .buffer(true)
-    .parse((response, done) => {
-      const chunks: Buffer[] = [];
-      response.on('data', (data: Buffer) => chunks.push(data));
-      response.on('error', done);
-      response.on('end', () => done(null, Buffer.concat(chunks)));
-    });
+  return readPdf(get(receipts + '/' + id + '/pdf', actorId));
 }
 
 it('issues one immutable annual receipt for verified unallocated funds and restricts copies by tenant', async () => {

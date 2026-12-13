@@ -237,7 +237,7 @@ export function OfficerScopeAdminPage(): JSX.Element {
           <select required className={field} value={target} onChange={(event) => setTarget(event.target.value)}>
             <option value="">Select a target</option>{kind === 'LOCATION' ? locationOptions : propertyOptions}
           </select></label>
-        <label className="block">Expiry (Nairobi time)<input type="datetime-local" className={field} required={kind === 'PROPERTY_EXCEPTION'} value={expiry} onChange={(event) => setExpiry(event.target.value)} /></label>
+        <label className="block">Expiry (EAT)<input type="datetime-local" className={field} required={kind === 'PROPERTY_EXCEPTION'} value={expiry} onChange={(event) => setExpiry(event.target.value)} /></label>
       </div>
       <label className="block">Reason<textarea required className={field} value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} /></label>
       <Button type="submit" disabled={busy || !userId || !target}>Grant access</Button>

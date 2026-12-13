@@ -197,7 +197,7 @@ export function PublicEnquiry({
             />
           </label>
           <label className="grid gap-1">
-            Preferred callback time in Nairobi (optional)
+            Preferred callback time in EAT (optional)
             <input className={control} name="callbackWindow" maxLength={100} />
           </label>
         </>
@@ -321,12 +321,12 @@ function EnquiryDetail({
         <strong>{row.contact}</strong>
       </p>
       {row.callbackWindow && (
-        <p>Preferred callback time in Nairobi: {row.callbackWindow}</p>
+        <p>Preferred callback time in EAT: {row.callbackWindow}</p>
       )}
       {row.message && <p className="whitespace-pre-wrap">{row.message}</p>}
       {row.followUpAt && (
         <p>
-          Follow-up due {time.format(new Date(row.followUpAt))} Nairobi time
+          Follow-up due {time.format(new Date(row.followUpAt))} EAT
         </p>
       )}
       {error && <p role="alert">{error}</p>}
@@ -403,7 +403,7 @@ function EnquiryDetail({
               <textarea className={control} name="note" maxLength={1000} />
             </label>
             <label className="grid gap-1">
-              Next follow-up in Nairobi (optional)
+              Next follow-up in EAT (optional)
               <input
                 className={control}
                 name="followUpAt"
@@ -421,7 +421,7 @@ function EnquiryDetail({
             onSubmit={(event) => record(event, 'FOLLOW_UP')}
           >
             <label className="grid gap-1">
-              Set or clear follow-up in Nairobi
+              Set or clear follow-up in EAT
               <input
                 className={control}
                 name="followUpAt"
@@ -473,7 +473,7 @@ function EnquiryDetail({
         <Table aria-label="Enquiry history" className="min-w-[31rem] text-left">
           <TableHeader className="bg-gray-50 text-gray-700 dark:bg-slate-800 dark:text-slate-200">
             <TableRow className="dark:border-slate-700 hover:bg-transparent">
-              {['Date (Nairobi)', 'Action', 'Outcome', 'Note'].map((column) => (
+              {['Date (EAT)', 'Action', 'Outcome', 'Note'].map((column) => (
                 <th
                   key={column}
                   scope="col"
@@ -632,7 +632,7 @@ export function ListingEnquiriesInbox() {
             Enquiry register
           </h2>
           <p className="text-sm text-gray-600 dark:text-slate-300">
-            Dates and times shown in Nairobi time.
+            Dates and times shown in EAT.
           </p>
         </div>
         <div

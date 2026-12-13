@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client';
 import type { Request } from 'express';
 import { Router } from 'express';
 import { z } from 'zod';
+import { formatEat, renderPrintableDocument } from '@lib/printable-document';
 import { prisma } from '@lib/prisma';
 import { nairobiDate } from '@lib/yearly-reference';
 import { asyncHandler } from '@middleware/async-handler';
@@ -126,6 +127,48 @@ for (const router of [tenant, staff]) {
 }
 tenantNoticeRouter.use('/tenant/notices', tenant);
 tenantNoticeRouter.use('/admin/tenant-notices', staff);
+
+const printableStatus = {
+  SUBMITTED: 'Awaiting review',
+  ACCEPTED: 'Accepted',
+  REJECTED: 'Rejected',
+  WITHDRAWN: 'Withdrawn',
+};
+
+for (const [router, isStaff] of [[tenant, false], [staff, true]] as const) {
+  router.get(
+    '/:id/pdf',
+    asyncHandler(async (req, res) => {
+      const noticeId = z.string().uuid().parse(req.params['id']);
+      const notice = await prisma.$transaction(async (tx) => {
+        if (isStaff) await authorize(tx, req, true, false);
+        const scope = isStaff ? null : await tenantScope(tx, req, false);
+        const notice = await tx.tenantNotice.findFirst({
+          where: {
+            id: noticeId,
+            ...(scope && { ...scope.identity, lease: { tenantId: scope.tenantId } }),
+          },
+          select,
+        });
+        if (!notice) throw new NotFoundError('Tenant notice');
+        return notice;
+      });
+      const date = (value: Date) => value.toISOString().slice(0, 10);
+      const fields: Array<[string, string]> = [
+        ['Notice ID', notice.id],
+        ['Lease', notice.lease.reference],
+        ['Status', printableStatus[notice.status]],
+        ['Submitted at', formatEat(notice.submittedAt)],
+        ['Received date (EAT)', date(notice.receivedOn)],
+        ['Requested move-out date (EAT)', date(notice.moveOutOn)],
+      ];
+      if (notice.decidedAt) fields.push(['Status updated at', formatEat(notice.decidedAt)]);
+      if (notice.message) fields.push(['Message to tenant', notice.message]);
+      const pdf = await renderPrintableDocument('Tenant move-out notice', fields);
+      res.attachment('tenant-notice-' + notice.id + '.pdf').type('pdf').send(pdf);
+    }),
+  );
+}
 
 tenant.get(
   '/status-summary',

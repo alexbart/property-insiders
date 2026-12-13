@@ -262,7 +262,7 @@ export function LandlordActivityPage() {
             </label>
             {mode === 'RESTATED_AS_OF_RECORDED_THROUGH' && (
               <label>
-                Recorded through (Nairobi time)
+                Recorded through (EAT)
                 <input
                   className={field}
                   type="datetime-local"

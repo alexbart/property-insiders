@@ -142,7 +142,7 @@ export async function previewPenalty(
   const latestClosedDay = addDays(today, -1);
   const accrualDate = requestedDate ?? latestClosedDay;
   if (accrualDate > latestClosedDay)
-    throw new ValidationError('Choose a completed Nairobi accrual date');
+    throw new ValidationError('Choose a completed EAT accrual date');
   const row = await charge(client, id);
   const cutoff = dayEnd(accrualDate);
   const dueDate = calendar(row.dueDate);
@@ -329,7 +329,7 @@ export async function postPenaltyAssessment(
 
     if (input.accrualDate !== addDays(calendar(clock.effectiveDate), -1))
       throw new ConflictError(
-        'Only the latest completed Nairobi day can be posted',
+        'Only the latest completed EAT day can be posted',
       );
     const { principal, proposed, preview } = await previewPenalty(
       tx,
