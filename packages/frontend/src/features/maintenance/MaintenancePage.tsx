@@ -353,7 +353,7 @@ export function MaintenancePage({ staff = false, initialRecordId }: { staff?: bo
         ) : (
           <div className="overflow-x-auto rounded-lg border" tabIndex={0} role="region" aria-label="Maintenance requests table">
             <table className="w-full min-w-[38rem] text-left text-sm">
-              <caption className="sr-only">Maintenance requests. Dates and times are in Nairobi time.</caption>
+              <caption className="sr-only">Maintenance requests. Dates and times are in EAT.</caption>
               <thead className="border-b bg-gray-50 text-gray-800">
                 <tr>
                   <th scope="col" className={column}>Request</th>

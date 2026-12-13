@@ -106,7 +106,7 @@ function BookingFields({
         ))}
       </datalist>
       <label>
-        Start (Nairobi)
+        Start (EAT)
         <input
           className={field}
           name="startsAt"
@@ -115,7 +115,7 @@ function BookingFields({
         />
       </label>
       <label>
-        End (Nairobi)
+        End (EAT)
         <input className={field} name="endsAt" type="datetime-local" required />
       </label>
       <Button
@@ -467,7 +467,7 @@ export function InspectionsPage({initialRecordId}:{initialRecordId?:string|null}
                 : 'Property ' + current.propertyId}
           </p>
           <p>
-            {time(current.startsAt)} to {time(current.endsAt)} (Nairobi)
+            {time(current.startsAt)} to {time(current.endsAt)} (EAT)
           </p>
           <h3 className="font-semibold">Condition checklist</h3>
           <ul className="space-y-3">

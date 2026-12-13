@@ -15,7 +15,7 @@ import { caller, effective } from '../work-orders/work-order-router';
 import { splitPreview } from './usage-preview';
 
 const id = z.string().min(1).max(128);
-const date = z.string().date().refine(value => value <= nairobiDate(), 'Choose a date on or before today in Nairobi');
+const date = z.string().date().refine(value => value <= nairobiDate(), 'Choose a date on or before today in EAT');
 const note = z.string().trim().min(1).max(500);
 const quantity = z.string().regex(/^\d{1,7}(?:\.\d{1,3})?$/, 'Enter a cumulative reading in m³ with up to three decimal places')
   .transform(value => Math.round(Number(value) * 1000)).pipe(z.number().int().min(0).max(2147483647));
@@ -465,7 +465,7 @@ waterMeterRouter.post(ROOT + '/tariffs', asyncHandler(async (req, res) => {
   requireReviewFeature();
   const propertyId = id.parse(req.params['propertyId']);
   const input = z.object({
-    effectiveFrom: z.string().date().refine(value => value > nairobiDate(), 'Choose a future effective date in Nairobi'),
+    effectiveFrom: z.string().date().refine(value => value > nairobiDate(), 'Choose a future effective date in EAT'),
     rate: z.string().regex(/^\d{1,5}(?:\.\d{1,2})?$/, 'Enter a KES rate with up to two decimal places')
       .transform(value => Math.round(Number(value) * 100)).pipe(z.number().int().min(0).max(1000000)),
     reason: note,

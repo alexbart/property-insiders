@@ -1,3 +1,4 @@
+import { formatEat } from '@/lib/format-eat';
 import { LeaseDirectory } from '@/features/leases/LeasesPage';
 import { ScopedArrearsSummary } from '@/features/finance/ArrearsPage';
 import { useState, useEffect, type FormEvent } from 'react';
@@ -562,7 +563,7 @@ export function TenantDetailPage() {
           <ul>
             {events.map((event) => (
               <li key={event.id}>
-                {event.action} · {new Date(event.createdAt).toLocaleString()}
+                {event.action} · {formatEat(event.createdAt)}
               </li>
             ))}
           </ul>
@@ -656,7 +657,7 @@ export function TenantDetailPage() {
                 </div>
                 <div className="text-sm text-gray-500">
                   Uploaded by {doc.uploadedBy || 'Unknown'} •{' '}
-                  {new Date(doc.createdAt).toLocaleString()}
+                  {formatEat(doc.createdAt)}
                 </div>
               </div>
             ))}
@@ -720,11 +721,11 @@ export function TenantDetailPage() {
         <div className="grid gap-4 md:grid-cols-4 text-sm">
           <div>
             <p className="text-gray-500">Created</p>
-            <p>{new Date(tenant.createdAt).toLocaleString()}</p>
+            <p>{formatEat(tenant.createdAt)}</p>
           </div>
           <div>
             <p className="text-gray-500">Updated</p>
-            <p>{new Date(tenant.updatedAt).toLocaleString()}</p>
+            <p>{formatEat(tenant.updatedAt)}</p>
           </div>
           <div>
             <p className="text-gray-500">Created By</p>

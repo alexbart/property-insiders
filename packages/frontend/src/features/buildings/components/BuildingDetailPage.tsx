@@ -1,3 +1,4 @@
+import { formatEat } from '@/lib/format-eat';
 import { PortfolioPanel } from '@/features/portfolio/PortfolioPanel';
 import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -168,11 +169,11 @@ export function BuildingDetailPage() {
         <div className="grid gap-4 md:grid-cols-4 text-sm">
           <div>
             <p className="text-gray-500">Created</p>
-            <p>{new Date(building.createdAt).toLocaleString()}</p>
+            <p>{formatEat(building.createdAt)}</p>
           </div>
           <div>
             <p className="text-gray-500">Updated</p>
-            <p>{new Date(building.updatedAt).toLocaleString()}</p>
+            <p>{formatEat(building.updatedAt)}</p>
           </div>
           <div>
             <p className="text-gray-500">Created By</p>

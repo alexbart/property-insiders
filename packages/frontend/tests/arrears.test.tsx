@@ -82,10 +82,10 @@ it('pins historical cutoffs across filtered reconciliation and CSV export', asyn
   fireEvent.change(screen.getByLabelText('Reporting mode'), {
     target: { value: summary.mode },
   });
-  fireEvent.change(screen.getByLabelText('Business date (Nairobi)'), {
+  fireEvent.change(screen.getByLabelText('Business date (EAT)'), {
     target: { value: summary.businessDate },
   });
-  fireEvent.change(screen.getByLabelText('Recorded through (Nairobi input)'), {
+  fireEvent.change(screen.getByLabelText('Recorded through (EAT input)'), {
     target: { value: '2026-11-30T14:00' },
   });
   fireEvent.change(screen.getByLabelText('Ageing'), {

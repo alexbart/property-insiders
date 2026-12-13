@@ -154,7 +154,7 @@ export function TariffRegister({ rates, admin, busy, url, submit }: {
     {admin && <form className="space-y-3" onSubmit={event => submit(event, url)}>
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label="Rate (KES per m³)"><input name="rate" inputMode="decimal" defaultValue="70.00" pattern="[0-9]{1,5}(\.[0-9]{1,2})?" required className={field} /></Field>
-        <Field label="Effective from (Nairobi)"><input name="effectiveFrom" type="date" required className={field} /></Field>
+        <Field label="Effective from (EAT)"><input name="effectiveFrom" type="date" required className={field} /></Field>
         <Field label="Rate change reason"><input name="reason" maxLength={500} required className={field} /></Field>
       </div>
       <Button type="submit" disabled={busy}>Schedule rate</Button>

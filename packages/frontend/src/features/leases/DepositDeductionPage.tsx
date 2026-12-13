@@ -536,7 +536,7 @@ export function DepositDeductionPage() {
                   )}
                   {row.deadline && (
                     <p>
-                      Response deadline: {localDate(row.deadline)} (Nairobi)
+                      Response deadline: {localDate(row.deadline)} (EAT)
                     </p>
                   )}
                   {row.dispute && (

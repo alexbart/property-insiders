@@ -99,7 +99,7 @@ function CutoffFields({
         </select>
       </label>
       <label>
-        Business date (Nairobi){' '}
+        Business date (EAT){' '}
         <input
           className={field}
           type="date"
@@ -108,7 +108,7 @@ function CutoffFields({
         />
       </label>
       <label>
-        Recorded through (Nairobi input){' '}
+        Recorded through (EAT input){' '}
         <input
           className={field}
           type="datetime-local"

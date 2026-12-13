@@ -79,10 +79,10 @@ it('uses the approved access window and exact work revision when a manager plans
   fireEvent.click(
     screen.getByRole('button', { name: 'Load vendor engagements' }),
   );
-  fireEvent.change(await screen.findByLabelText('Access start (Nairobi)'), {
+  fireEvent.change(await screen.findByLabelText('Access start (EAT)'), {
     target: { value: '2026-12-02T09:00' },
   });
-  fireEvent.change(screen.getByLabelText('Access end (Nairobi, exclusive)'), {
+  fireEvent.change(screen.getByLabelText('Access end (EAT, exclusive)'), {
     target: { value: '2026-12-02T10:00' },
   });
   fireEvent.click(

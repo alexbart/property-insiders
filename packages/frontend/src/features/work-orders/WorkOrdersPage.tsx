@@ -357,7 +357,7 @@ export function WorkOrdersPage() {
           {item.scheduledStart && item.scheduledEnd && (
             <p>
               {timestamp(item.scheduledStart)} to {timestamp(item.scheduledEnd)}{' '}
-              (Nairobi)
+              (EAT)
             </p>
           )}
           {item.estimateMinor != null && (
@@ -442,7 +442,7 @@ export function WorkOrdersPage() {
               {action === 'SCHEDULE' && (
                 <>
                   <label>
-                    Start (Nairobi)
+                    Start (EAT)
                     <input
                       className={field}
                       name="start"
@@ -451,7 +451,7 @@ export function WorkOrdersPage() {
                     />
                   </label>
                   <label>
-                    End (Nairobi)
+                    End (EAT)
                     <input
                       className={field}
                       name="end"
@@ -617,7 +617,7 @@ export function OperationsAssignmentsPage() {
           </select>
         </label>
         <label>
-          Effective start (Nairobi)
+          Effective start (EAT)
           <input
             className={field}
             name="startsAt"
@@ -626,7 +626,7 @@ export function OperationsAssignmentsPage() {
           />
         </label>
         <label>
-          Effective end (Nairobi, exclusive)
+          Effective end (EAT, exclusive)
           <input
             className={field}
             name="endsAt"
@@ -685,7 +685,7 @@ export function OperationsAssignmentsPage() {
                     : 'Effective'}
             </p>
             <p>
-              {timestamp(item.startsAt)} to {timestamp(item.endsAt)} (Nairobi)
+              {timestamp(item.startsAt)} to {timestamp(item.endsAt)} (EAT)
             </p>
             <Button
               disabled={busy}

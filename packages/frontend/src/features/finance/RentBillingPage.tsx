@@ -1,3 +1,4 @@
+import { formatEat } from '@/lib/format-eat';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
@@ -458,8 +459,8 @@ function RunStatus({ run }: { run: Run }) {
       skipped · {run.counts['FAILED'] ?? 0} failed
       <span className="block text-sm">
         {run.requesterId ?? 'Billing scheduler'} ·{' '}
-        {new Date(run.createdAt).toLocaleString()}{' '}
-        {run.completedAt && `– ${new Date(run.completedAt).toLocaleString()}`}
+        {formatEat(run.createdAt)}{' '}
+        {run.completedAt && `– ${formatEat(run.completedAt)}`}
       </span>
     </p>
   );

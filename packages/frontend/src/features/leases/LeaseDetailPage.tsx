@@ -1,3 +1,4 @@
+import { formatEat } from '@/lib/format-eat';
 import { LeaseDamageReports } from './LeaseDamageReports';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -487,7 +488,7 @@ export function LeaseDetailPage() {
                 {audit.map((event) => (
                   <li key={event.id}>
                     {event.action} ·{' '}
-                    {new Date(event.createdAt).toLocaleString()}
+                    {formatEat(event.createdAt)}
                   </li>
                 ))}
               </ul>
