@@ -6,11 +6,18 @@ export function renderReceiptPdf(
   snapshot: ReceiptSnapshot,
   voidEvent: { at: string; reference: string } | null,
 ) {
+  const isUat =
+    process.env['VITE_HOSTED_UAT'] === 'true' ||
+    (['development', 'test'].includes(process.env['NODE_ENV'] ?? '') &&
+      process.env['UAT_MODE'] === 'true' &&
+      !process.env['VERCEL']);
+
   return new Promise<Buffer>((resolve, reject) => {
     const document = new PDFDocument({
       size: 'A4',
       margin: 48,
       compress: false,
+      bufferPages: isUat,
       info: {
         Title: 'Payment receipt ' + snapshot.number,
         Author: snapshot.legalIssuer,
@@ -121,6 +128,18 @@ export function renderReceiptPdf(
         'This receipt acknowledges funds received. Rent settlement is determined by allocations recorded in the financial ledger.',
         { width },
       );
+    if (isUat) {
+      const { start, count } = document.bufferedPageRange();
+      for (let page = start; page < start + count; page++) {
+        document.switchToPage(page);
+        document.rect(48, 18, width, 21).fill('#FDECEC');
+        document.font('Helvetica-Bold').fontSize(11).fillColor('#8B1616');
+        const watermark = 'UAT - SIMULATED RECEIPT';
+        document.text(watermark, (document.page.width - document.widthOfString(watermark)) / 2, 23, {
+          lineBreak: false,
+        });
+      }
+    }
     document.end();
   });
 }
