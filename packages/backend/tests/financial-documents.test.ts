@@ -247,6 +247,40 @@ function pdf(id: string, actorId: string) {
   return readPdf(get(receipts + '/' + id + '/pdf', actorId));
 }
 
+it('watermarks receipt downloads only in hosted or isolated local UAT', async () => {
+  const f = await fixture();
+  const payment = await f.payment();
+  const { receipt } = (await f.issue(payment.id).expect(201)).body;
+  const watermark = 'UAT - SIMULATED RECEIPT';
+  const extractLines = (body: Buffer) =>
+    Array.from(body.toString('latin1').matchAll(/\[([^\]]*)\] TJ/g), ([, line]) =>
+      Array.from((line ?? '').matchAll(/<([0-9a-f]+)>/gi), ([, hex]) =>
+        Buffer.from(hex ?? '', 'hex').toString('latin1'),
+      ).join(''),
+    );
+
+  try {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('VERCEL', '1');
+    vi.stubEnv('UAT_MODE', 'true');
+    vi.stubEnv('VITE_HOSTED_UAT', 'false');
+    const live = await pdf(receipt.id, f.tenantUser.id).expect(200);
+    expect(extractLines(live.body as Buffer)).not.toContain(watermark);
+
+    vi.stubEnv('VITE_HOSTED_UAT', 'true');
+    const hosted = await pdf(receipt.id, f.tenantUser.id).expect(200);
+    expect(extractLines(hosted.body as Buffer)).toContain(watermark);
+
+    vi.stubEnv('VITE_HOSTED_UAT', 'false');
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('VERCEL', '');
+    const local = await pdf(receipt.id, f.tenantUser.id).expect(200);
+    expect(extractLines(local.body as Buffer)).toContain(watermark);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 it('issues one immutable annual receipt for verified unallocated funds and restricts copies by tenant', async () => {
   const f = await fixture();
   const pending = await f.capture();
