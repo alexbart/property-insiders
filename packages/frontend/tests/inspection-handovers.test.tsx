@@ -37,6 +37,10 @@ it('requires the issued PDF, then acknowledges and signs the exact handover vers
   const click = vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(() => {});
   try {
     render(<MemoryRouter><InspectionHandoversPage /></MemoryRouter>);
+    expect(await screen.findByRole('table')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'View handover LSE-UAT version 1' }));
+    expect(await screen.findByRole('dialog', { name: /LSE-UAT/ })).toBeVisible();
+    expect(screen.getByRole('table', { name: 'Inspection findings' })).toBeVisible();
     const acknowledge = await screen.findByRole('button', { name: 'Acknowledge receipt' });
     expect(acknowledge).toBeDisabled();
     expect(screen.getByText(/KES 150.00.*DEP-UAT/)).toBeVisible();
