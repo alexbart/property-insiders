@@ -15,9 +15,9 @@ The owner accepted the hosted UAT results on 13 December 2026. Testing used tagg
 
 The test created one tagged evidence review and one receipt for an existing simulated payment. The PDF checks covered download and rendered layout. Physical printing was outside the test scope.
 
-## Open follow-up
+## Watermark gap found during initial UAT
 
-The UAT receipt PDF uses company branding and has no visible UAT or simulated watermark. The PDF alone does not identify the transaction as synthetic. A visible UAT-only marker is an outstanding follow-up.
+The original UAT receipt used company branding and lacked a visible UAT or simulated watermark. PR #149 addressed that gap.
 
 Live deposit and water posting, live cutover, M006 and the separate PR #38 deployment retry remain gated. The one-off landlord listing fee stays last.
 
