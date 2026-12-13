@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { downloadPdf } from '@/lib/download-pdf';
+import { formatEat } from '@/lib/format-eat';
 import { apiClient } from '@/lib/api';
 
 const endpoint = '/finance/receipts';

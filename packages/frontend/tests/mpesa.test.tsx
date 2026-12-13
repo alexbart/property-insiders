@@ -24,6 +24,7 @@ beforeEach(() => {
 });
 
 it('submits exact KES and EAT and reuses the request key after a failure', async () => {
+  mocks.get.mockResolvedValue({ data: { tenants: [] } });
   mocks.post
     .mockRejectedValueOnce(new Error('network'))
     .mockResolvedValueOnce({ data: { id: 'payment-id' } });
