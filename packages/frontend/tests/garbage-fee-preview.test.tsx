@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 import { GarbageFeePreviewPage } from '@/features/finance/GarbageFeePreviewPage';
 
-const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
+const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn() }));
 vi.mock('@/lib/api', () => ({ apiClient: api }));
 vi.mock('@/features/auth/AuthContext', () => ({
   useAuth: () => ({ hasPermission: () => true }),
@@ -84,4 +84,30 @@ it('opts in an eligible property and shows tenant and vacant estimates separatel
     expect(screen.queryByText('KES 180.00')).not.toBeInTheDocument(),
   );
   expect(screen.getByRole('button', { name: 'Preview fee' })).toBeDisabled();
+});
+
+
+it('approves the exact displayed UAT proposal without offering posting', async () => {
+  const fingerprint = 'a'.repeat(64);
+  api.get.mockResolvedValueOnce({ data: { properties: [{
+    id: 'property', name: 'UAT Residential', reference: 'UAT-P', garbageFeeStartMonth: '2020-11',
+  }] } });
+  api.get.mockResolvedValueOnce({ data: {
+    month: '2020-11', monthDays: 30, monthlyAmount: '200.00', calculatedAt: '2020-12-01T07:00:00Z',
+    provisional: false, fingerprint, approvalEnabled: true, canPrepare: true,
+    proposal: { id: 'proposal', status: 'PENDING', canApprove: true },
+    rows: [],
+  } });
+  api.post.mockResolvedValueOnce({ data: { id: 'proposal', status: 'APPROVED', canApprove: false } });
+  render(<MemoryRouter><GarbageFeePreviewPage /></MemoryRouter>);
+  await screen.findByRole('option', { name: 'UAT Residential (UAT-P)' });
+  fireEvent.change(screen.getByLabelText('Residential property'), { target: { value: 'property' } });
+  fireEvent.change(screen.getByLabelText('Billing month'), { target: { value: '2020-11' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Preview fee' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Approve proposed fees' }));
+  expect(api.post).toHaveBeenCalledWith('/finance/garbage-fee/proposals/approve', {
+    propertyId: 'property', month: '2020-11', fingerprint,
+  });
+  expect(await screen.findByText('Approved in UAT. Posting is disabled.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /post|charge/i })).not.toBeInTheDocument();
 });

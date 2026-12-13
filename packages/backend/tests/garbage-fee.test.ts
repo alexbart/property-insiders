@@ -31,8 +31,8 @@ it('assigns the handover day to the incoming lease and separates vacancy', () =>
   ]);
   expect(result).toEqual({
     allocations: expect.arrayContaining([
-      { leaseReference: 'OUT', days: 12, estimate: '80.00' },
-      { leaseReference: 'IN', days: 15, estimate: '100.00' },
+      { leaseReference: 'OUT', days: 12, estimate: '80.00', startDate: '2026-11-01', endDate: '2026-11-12' },
+      { leaseReference: 'IN', days: 15, estimate: '100.00', startDate: '2026-11-13', endDate: '2026-11-27' },
     ]),
     tenantEstimate: '180.00',
     vacantDays: 3,
@@ -83,9 +83,7 @@ it('holds genuine overlaps and incomplete dates for staff review', () => {
   });
 });
 
-it('authorises property opt-in once and recalculates without creating charges', async () => {
-  await authorizationService.seedRolesAndPermissions();
-  async function user(role: string) {
+async function user(role: string) {
     const id = randomUUID();
     const assigned = await prisma.role.findUniqueOrThrow({
       where: { name: role },
@@ -100,7 +98,10 @@ it('authorises property opt-in once and recalculates without creating charges', 
         userRoles: { create: { roleId: assigned.id } },
       },
     });
-  }
+}
+
+it('authorises property opt-in once and recalculates without creating charges', async () => {
+  await authorizationService.seedRolesAndPermissions();
   const [admin, tenantUser] = await Promise.all([
     user('ADMIN'),
     user('TENANT'),
@@ -211,3 +212,83 @@ it('authorises property opt-in once and recalculates without creating charges', 
     }),
   ).toBe(1);
 });
+
+
+it('approves only an exact closed UAT proposal once and leaves the ledger untouched', async () => {
+  await authorizationService.seedRolesAndPermissions();
+  const [preparer, reviewer, tenantUser] = await Promise.all([user('ADMIN'), user('ADMIN'), user('TENANT')]);
+  const property = await prisma.property.create({
+    data: { name: 'UAT Garbage Approval', reference: randomUUID(), classification: 'RESIDENTIAL' },
+  });
+  const month = '2020-11';
+  const scope = { propertyId: property.id, month };
+  await prisma.garbageFeeOptIn.create({ data: { propertyId: property.id, startMonth: month } });
+  const makeUnit = () => prisma.unit.create({ data: {
+    propertyId: property.id, reference: randomUUID(), unitType: 'BEDSITTER',
+    monthlyRent: 1000, createdAt: new Date(month + '-01'),
+  } });
+  const [occupied, vacant] = await Promise.all([makeUnit(), makeUnit()]);
+  const tenant = await prisma.tenant.create({ data: {
+    reference: randomUUID(), firstName: 'Garbage', lastName: 'Approval', phoneNumber: '+254700000123',
+  } });
+  const rental = await prisma.lease.create({ data: {
+    reference: randomUUID(), tenantId: tenant.id, unitId: occupied.id, status: 'ACTIVE',
+    leaseType: 'PERIODIC', startDate: new Date(month + '-15'), monthlyRent: 1000, depositAmount: 0, rentDueDay: 1,
+  } });
+  const api = request(createApp());
+  const root = '/v1/api/finance/garbage-fee';
+  const preview = (id = preparer.id) => api.get(root + '/preview').query(scope).set('x-test-user', id).expect(200);
+  const send = (id: string, fingerprint: string, path = '/proposals') =>
+    api.post(root + path).set('x-test-user', id).send({ ...scope, fingerprint });
+  const before = await prisma.rentCharge.count();
+  vi.stubEnv('GARBAGE_FEE_APPROVAL_UAT_ENABLED', 'false');
+  const disabled = (await preview()).body;
+  expect(disabled.approvalEnabled).toBe(false);
+  await send(preparer.id, disabled.fingerprint).expect(403);
+
+  vi.stubEnv('NODE_ENV', 'test');
+  vi.stubEnv('VERCEL', '');
+  vi.stubEnv('VITE_HOSTED_UAT', 'false');
+  vi.stubEnv('UAT_MODE', 'true');
+  vi.stubEnv('GARBAGE_FEE_APPROVAL_UAT_ENABLED', 'true');
+  try {
+    const quote = (await preview()).body;
+    expect(quote.canPrepare).toBe(true);
+    expect(quote.rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({ unitId: occupied.id, tenantEstimate: '106.67', vacantDays: 14,
+        allocations: [expect.objectContaining({ days: 16, startDate: '2020-11-15', endDate: '2020-11-30' })] }),
+      expect.objectContaining({ unitId: vacant.id, tenantEstimate: '0.00', vacantEstimate: '200.00', allocations: [] }),
+    ]));
+    await send(tenantUser.id, quote.fingerprint).expect(403);
+    const [first, retry] = await Promise.all([
+      send(preparer.id, quote.fingerprint).expect(200),
+      send(preparer.id, quote.fingerprint).expect(200),
+    ]);
+    expect(first.body).toMatchObject({ status: 'PENDING', canApprove: false });
+    expect(retry.body.id).toBe(first.body.id);
+    await send(preparer.id, quote.fingerprint, '/proposals/approve').expect(403);
+
+    await prisma.lease.update({ where: { id: rental.id }, data: { moveInDate: new Date(month + '-16') } });
+    await send(reviewer.id, quote.fingerprint, '/proposals/approve').expect(409);
+    const revised = (await preview()).body;
+    expect(revised.fingerprint).not.toBe(quote.fingerprint);
+    expect(revised.proposal).toBeNull();
+    const prepared = (await send(preparer.id, revised.fingerprint).expect(200)).body;
+    expect((await preview(reviewer.id)).body.proposal).toMatchObject({ canApprove: true });
+    const approvals = await Promise.all([
+      send(reviewer.id, revised.fingerprint, '/proposals/approve').expect(200),
+      send(reviewer.id, revised.fingerprint, '/proposals/approve').expect(200),
+    ]);
+    for (const approval of approvals) expect(approval.body).toMatchObject({ id: prepared.id, status: 'APPROVED' });
+    expect(await prisma.garbageFeeProposal.count({ where: { ...scope, approvedBy: { not: null } } })).toBe(1);
+    const events = await prisma.auditLog.findMany({ where: { entityId: prepared.id }, orderBy: { createdAt: 'asc' } });
+    expect(events.map(({ action, userId }) => ({ action, userId }))).toEqual([
+      { action: 'GARBAGE_FEE_PROPOSAL_PREPARED', userId: preparer.id },
+      { action: 'GARBAGE_FEE_PROPOSAL_APPROVED', userId: reviewer.id },
+    ]);
+    await send(reviewer.id, revised.fingerprint, '/post').expect(404);
+    expect(await prisma.rentCharge.count()).toBe(before);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+}, 30000);

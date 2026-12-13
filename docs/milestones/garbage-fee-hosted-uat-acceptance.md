@@ -17,3 +17,11 @@ Applied only `20261212130000_add_garbage_fee_preview_opt_in` to `propertyinsider
 | Repeat preview | Both previews showed identical rows. The property's rent-charge count stayed at one, and the property had one opt-in record after testing. |
 
 The synthetic property remains opted in for UAT. The acceptance covers estimates only. The live cutover, M006, and the PR #38 deployment retry remain gated.
+
+## UAT approval workflow
+
+The KES 200 monthly garbage fee is a separate proposed charge on top of rent. The preview uses inclusive occupancy dates and rounds each lease amount to the nearest cent. Fully vacant units have no tenant amount. Vacancy is shown separately, and rounding each share independently can produce a small rounding variance across shares. A same-day handover attributes that day to the incoming lease. Unresolved overlaps block review.
+
+Preparation and independent approval are available for closed months with resolved occupancy and at least one tenant estimate. The proposal stores the exact preview and its fingerprint. A changed preview requires a new proposal and review. Identical retries use the same proposal and approval. Both actions are audited.
+
+The approval workflow defaults to disabled. After applying the proposal migration to the selected UAT database, use `GARBAGE_FEE_APPROVAL_UAT_ENABLED=true` alongside the existing hosted UAT marker or isolated local UAT mode. Approval does not post a charge or change statements. Posting and the existing release gates remain in place. The one-off landlord listing fee stays last.

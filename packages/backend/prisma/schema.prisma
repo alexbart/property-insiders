@@ -553,9 +553,26 @@ model GarbageFeeOptIn {
   @@map("garbage_fee_opt_ins")
 }
 
+model GarbageFeeProposal {
+  id          String    @id @default(uuid())
+  propertyId  String    @map("property_id")
+  month       String    @db.VarChar(7)
+  fingerprint String    @db.Char(64)
+  snapshot    Json
+  preparedBy  String    @map("prepared_by")
+  preparedAt  DateTime  @default(now()) @map("prepared_at") @db.Timestamptz(3)
+  approvedBy  String?   @map("approved_by")
+  approvedAt  DateTime? @map("approved_at") @db.Timestamptz(3)
+  property    Property  @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+
+  @@unique([propertyId, month, fingerprint], map: "garbage_fee_proposal_fingerprint_key")
+  @@map("garbage_fee_proposals")
+}
+
 model Property {
   depositDeductionCases DepositDeductionCase[]
   garbageFeeOptIn GarbageFeeOptIn?
+  garbageFeeProposals GarbageFeeProposal[]
   waterTariffs WaterTariff[]
   listingEnquiries ListingEnquiry[]
   publicListings PublicListing[]
