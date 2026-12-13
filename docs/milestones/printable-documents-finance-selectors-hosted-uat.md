@@ -20,3 +20,9 @@ The test created one tagged evidence review and one receipt for an existing simu
 The UAT receipt PDF uses company branding and has no visible UAT or simulated watermark. The PDF alone does not identify the transaction as synthetic. A visible UAT-only marker is an outstanding follow-up.
 
 Live deposit and water posting, live cutover, M006 and the separate PR #38 deployment retry remain gated. The one-off landlord listing fee stays last.
+
+## Receipt watermark follow-up accepted
+
+On 13 December 2026, the owner accepted the c4ld watermark check for PR #149. The test used merge commit `050996dfce15d0956f12eb6dccfb9e55b632e149`. The existing synthetic receipt `RCT-2026-000001` was downloaded again and rendered as a single A4 page. The red **UAT - SIMULATED RECEIPT** watermark was clearly visible above the receipt header. The download used the existing receipt record. [PR #149](https://github.com/alexbart/property-insiders/pull/149) · [c4ld deployment](https://vercel.com/alexbart695gmailcoms-projects/property-insiders-c4ld/3QnQuxzaqzxQp5zQmUoJizqD3D5y)
+
+The production-mode negative check passed in local integration testing. The hosted check covered c4ld UAT. Live deposit and water posting, live cutover, M006 and the separate PR #38 retry remain gated. The one-off landlord listing fee stays last.
