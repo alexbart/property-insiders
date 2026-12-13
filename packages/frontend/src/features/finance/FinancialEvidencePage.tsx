@@ -1,3 +1,5 @@
+import { EntitySelector } from '@/components/ui/EntitySelector';
+import { findFinanceTenants, findPayments } from './selector-options';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -180,25 +182,13 @@ export function FinancialEvidencePage() {
                 </option>
               </select>
             </label>
-            <label>
-              Original payment ID
-              <input
-                className={field}
-                required
-                value={paymentId}
-                onChange={(event) => setPaymentId(event.target.value)}
-              />
-            </label>
+            <EntitySelector label="Original payment" controlClass={field} required preload search={findPayments}
+              value={paymentId} selected={paymentFilter ? { id: paymentFilter, label: "Linked payment" } : undefined}
+              onChange={(id) => { setPaymentId(id); setConfirmed(false); }} />
             {kind === 'ATTRIBUTION' ? (
-              <label>
-                Tenant ID
-                <input
-                  className={field}
-                  required
-                  value={tenantId}
-                  onChange={(event) => setTenantId(event.target.value)}
-                />
-              </label>
+              <EntitySelector label="Tenant" controlClass={field} required preload search={findFinanceTenants}
+                value={tenantId} selected={query.get("tenantId") ? { id: query.get("tenantId")!, label: "Linked tenant" } : undefined}
+                onChange={(id) => { setTenantId(id); setConfirmed(false); }} />
             ) : (
               <>
                 <label>

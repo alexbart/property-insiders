@@ -6337,6 +6337,11 @@ paths:
           in: query
           schema:
             type: string
+        - name: obligationId
+          in: query
+          description: Restricts the ledger to adjustments on this rent or penalty obligation.
+          schema:
+            type: string
         - name: page
           in: query
           schema:

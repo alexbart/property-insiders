@@ -13,6 +13,7 @@ export type Page = {
   limit: number;
   search?: string | undefined;
   kind?: string | undefined;
+  obligationId?: string | undefined;
 };
 export const organisationWide = (scope: FinancialScope) =>
   !scope.tenantUserId && !scope.tenantId && !scope.leaseId;
@@ -263,6 +264,10 @@ export async function financeRegister(
     matching AS (
       SELECT * FROM records WHERE true
       ${id ? Prisma.sql`AND id = ${id}` : Prisma.empty}
+      ${q.obligationId ? Prisma.sql`AND type = 'ADJUSTMENT' AND EXISTS (
+        SELECT 1 FROM adjustments adjustment WHERE adjustment.id = records.id
+          AND (adjustment.rent_charge_id = ${q.obligationId} OR adjustment.penalty_entry_id = ${q.obligationId})
+      )` : Prisma.empty}
       ${q.kind ? Prisma.sql`AND type = ${q.kind}` : Prisma.empty}
       ${filter ? Prisma.sql`AND reference ILIKE ${'%' + filter + '%'}` : Prisma.empty}
     )

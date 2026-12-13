@@ -134,3 +134,25 @@ it('hides confirmation from the maker and requires explicit verification for a r
     { verified: true },
   );
 });
+
+
+it('preloads named tenants and refreshes available leases when the suggested tenant changes', async () => {
+  mocks.get.mockImplementation(async (url: string, options?: { params?: { tenantId?: string } }) => {
+    if (url.startsWith('/tenants')) return { data: { tenants: [
+      { id: 'a', reference: 'TEN-001', firstName: 'Amina', middleName: 'Jane', lastName: 'Example' },
+      { id: 'b', reference: 'TEN-002', firstName: 'Brian', lastName: 'Example' },
+    ] } };
+    return { data: { leases: options?.params?.tenantId === 'a'
+      ? [{ id: 'lease-a', reference: 'LSE-001' }]
+      : [{ id: 'lease-b', reference: 'LSE-002' }] } };
+  });
+  render(<MemoryRouter><MpesaCapturePage /></MemoryRouter>);
+  expect(await screen.findByRole('option', { name: 'TEN-001 · Amina Jane Example' })).toBeVisible();
+  fireEvent.change(screen.getByLabelText('Suggested tenant'), { target: { value: 'a' } });
+  expect(await screen.findByRole('option', { name: 'LSE-001' })).toBeVisible();
+  fireEvent.change(screen.getByLabelText('Suggested lease'), { target: { value: 'lease-a' } });
+  fireEvent.change(screen.getByLabelText('Suggested tenant'), { target: { value: 'b' } });
+  expect(screen.getByLabelText('Suggested lease')).toHaveValue('');
+  expect(await screen.findByRole('option', { name: 'LSE-002' })).toBeVisible();
+  expect(screen.queryByRole('option', { name: 'LSE-001' })).toBeNull();
+});

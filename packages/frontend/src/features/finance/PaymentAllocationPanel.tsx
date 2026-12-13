@@ -4,7 +4,7 @@ import { isAxiosError } from 'axios';
 import { Link } from 'react-router-dom';
 import { apiClient } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
-import { tenantsApi } from '@/features/tenants/api';
+import { findFinanceTenants } from './selector-options';
 import { useAuth } from '@/features/auth/AuthContext';
 
 type Charge = {
@@ -176,13 +176,7 @@ export function PaymentAllocationPanel({
           <fieldset disabled={busy} className="flex flex-wrap items-end gap-3">
             <EntitySelector label="Verified tenant" searchLabel="Find tenant" searchAction="Search tenants"
               controlClass={field} value={tenantId} placeholder="Select tenant"
-              search={async (search) => {
-                const { tenants } = await tenantsApi.list({ search, limit: 20 });
-                return tenants.map((tenant) => ({
-                  id: tenant.id,
-                  label: [tenant.reference, [tenant.firstName, tenant.middleName, tenant.lastName].filter(Boolean).join(' ')].join(' · '),
-                }));
-              }}
+              preload search={findFinanceTenants}
               onChange={(id) => {
                 setTenant(id);
                 setEligible(undefined);

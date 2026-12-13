@@ -1,3 +1,6 @@
+import { EntitySelector } from '@/components/ui/EntitySelector';
+import { listLandlords } from '@/features/landlords/api';
+import { findFinanceProperties } from './selector-options';
 import { useEffect, useState, type FormEvent } from 'react';
 import { isAxiosError } from 'axios';
 import { Link } from 'react-router-dom';
@@ -21,6 +24,11 @@ const requestFields = [
   ],
   ['supersedesId', 'Prior rejected or cancelled case ID (optional)'],
 ] as const;
+async function findLandlords(search: string) {
+  const { landlords } = await listLandlords({ search, limit: 25 });
+  return landlords.map(({ id, name }) => ({ id, label: name }));
+}
+
 const amounts = [
   ['RENT_BILLED', 'Rent billed'],
   ['RENT_ADJUSTMENTS', 'Signed rent adjustments'],
@@ -54,7 +62,13 @@ type Detail = {
     recordedAt: string;
   }>;
 };
-type Item = { id: string; createdAt: string };
+type Item = {
+  id: string;
+  createdAt: string;
+  state?: string;
+  landlordId: string | null;
+  propertyId: string | null;
+};
 function message(error: unknown) {
   return isAxiosError<{ error?: { message?: string } }>(error)
     ? (error.response?.data?.error?.message ?? 'Disclosure request failed.')
@@ -71,6 +85,8 @@ export function FormerOwnerDisclosurePage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [creating, setCreating] = useState(false);
+  const [landlordId, setLandlordId] = useState('');
+  const [propertyId, setPropertyId] = useState('');
   const [action, setAction] = useState('');
   useEffect(() => {
     const controller = new AbortController();
@@ -123,6 +139,8 @@ export function FormerOwnerDisclosurePage() {
       const list = await apiClient.get<{ rows: Item[] }>(root);
       setRows(list.data.rows);
       setCreating(false);
+      setLandlordId('');
+      setPropertyId('');
       setSuccess('Request recorded.');
     });
   }
@@ -228,15 +246,22 @@ export function FormerOwnerDisclosurePage() {
       {creating && (
         <form className="space-y-3 rounded border p-3" onSubmit={create}>
           <div className="grid gap-2 md:grid-cols-2">
-            {requestFields.map(([key, label]) => (
+            <EntitySelector label="Former landlord" name="landlordId" required
+              controlClass={field} preload search={findLandlords} value={landlordId} onChange={setLandlordId} />
+            <EntitySelector label="Property" name="propertyId" required
+              controlClass={field} preload search={findFinanceProperties} value={propertyId} onChange={setPropertyId} />
+            <EntitySelector key={landlordId + ':' + propertyId} label="Prior rejected or cancelled case (optional)"
+              name="supersedesId" controlClass={field} disabled={!landlordId || !propertyId}
+              options={rows?.filter((row) => row.landlordId === landlordId && row.propertyId === propertyId &&
+                (row.state === 'REJECTED' || row.state === 'CANCELLED'))
+                .map((row) => ({ id: row.id, label: row.createdAt.slice(0, 10) + ' · ' + row.state + ' · ' + row.id })) ?? []} />
+            {requestFields.filter(([key]) => key !== 'landlordId' && key !== 'propertyId' && key !== 'supersedesId').map(([key, label]) => (
               <label key={key}>
                 {label}
                 <input
                   className={field}
                   name={key}
-                  required={
-                    key !== 'corporateAuthority' && key !== 'supersedesId'
-                  }
+                  required={key !== 'corporateAuthority'}
                   maxLength={500}
                 />
               </label>
