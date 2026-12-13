@@ -64,7 +64,7 @@ export async function completeSigningPdf(source: Buffer, hash: string, counterpa
           end: { x: 56 + x2 * 314, y: y + 80 - y2 * 72 }, thickness: 1.5, color: blue });
       }
     }
-    page.drawText('Signed ' + nairobi.format(mark.signedAt) + ' (Nairobi)', { x: 48, y: y - 24, size: 11, font });
+    page.drawText('Signed ' + nairobi.format(mark.signedAt) + ' (EAT)', { x: 48, y: y - 24, size: 11, font });
   }
   if (agency.stampPng) await addImage(pdf, page, agency.stampPng, 418, 338, 119);
   page.drawText('Reviewed PDF SHA-256', { x: 48, y: 126, size: 10, font });

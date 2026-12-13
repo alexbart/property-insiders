@@ -17,7 +17,7 @@ it('shows the tenant report without a staff submission form and loads evidence o
   mocks.get.mockRejectedValueOnce(new Error('offline'));
   render(<LeaseDamageReports leaseId="tagged-lease" canRecord={false} />);
   expect(await screen.findByText(record.description)).toBeInTheDocument();
-  expect(screen.getByText(/Recorded by UAT Administrator.*Nairobi/)).toBeInTheDocument();
+  expect(screen.getByText(/Recorded by UAT Administrator.*EAT/)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Record damage report' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'View evidence photo' }));
   await waitFor(() => expect(mocks.get).toHaveBeenCalledWith(

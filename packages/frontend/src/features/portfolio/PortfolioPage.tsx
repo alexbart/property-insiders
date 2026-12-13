@@ -371,7 +371,7 @@ export function PortfolioPage() {
           <>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p>
-                {data.total} matching records · Nairobi business date{' '}
+                {data.total} matching records · EAT business date{' '}
                 {data.businessDate}
               </p>
               {hasPermission('portfolio:export') && (

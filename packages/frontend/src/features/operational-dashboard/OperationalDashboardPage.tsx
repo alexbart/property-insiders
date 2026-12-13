@@ -157,7 +157,7 @@ export function OperationalDashboardPage() {
         <Link className="underline" to="/maintenance-calendar">Maintenance calendar</Link>
         {overview && (
           <p className="text-sm text-gray-600">
-            Overview as of {local(overview.asOf)} (Nairobi)
+            Overview as of {local(overview.asOf)} (EAT)
           </p>
         )}
       </header>
@@ -239,7 +239,7 @@ export function OperationalDashboardPage() {
           <h2 className="text-lg font-semibold">{titles[active.metric]}</h2>
           <p className="text-sm text-gray-600">
             {active.page.total} matching · Queue as of {local(active.asOf)}{' '}
-            (Nairobi)
+            (EAT)
           </p>
           {active.page.items.length === 0 ? (
             <p>No matching items.</p>
@@ -251,7 +251,7 @@ export function OperationalDashboardPage() {
                     {format(row.status)} · Property {row.propertyId}
                   </p>
                   {row.dueAt && (
-                    <p>Booking ends {local(row.dueAt)} (Nairobi)</p>
+                    <p>Booking ends {local(row.dueAt)} (EAT)</p>
                   )}
                   {row.reviewSince && (
                     <p>

@@ -194,7 +194,7 @@ export function FinancialLedgerPage() {
           />
         </label>
         <label>
-          Business date (Nairobi){' '}
+          Business date (EAT){' '}
           <input
             className="block rounded border p-1"
             type="date"

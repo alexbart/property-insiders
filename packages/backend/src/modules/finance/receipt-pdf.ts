@@ -1,12 +1,6 @@
+import { formatEat } from '@lib/printable-document';
 import PDFDocument from 'pdfkit';
 import type { ReceiptSnapshot } from './receipts';
-
-const formatTime = new Intl.DateTimeFormat('en-KE', {
-  timeZone: 'Africa/Nairobi',
-  dateStyle: 'medium',
-  timeStyle: 'short',
-});
-const nairobi = (value: string) => formatTime.format(new Date(value)) + ' EAT';
 
 export function renderReceiptPdf(
   snapshot: ReceiptSnapshot,
@@ -52,7 +46,7 @@ export function renderReceiptPdf(
       document
         .font('Helvetica')
         .fontSize(10)
-        .text(nairobi(voidEvent.at) + '  |  ' + voidEvent.reference);
+        .text(formatEat(voidEvent.at) + '  |  ' + voidEvent.reference);
       document.moveDown(0.75);
     }
     const boxTop = document.y;
@@ -97,9 +91,9 @@ export function renderReceiptPdf(
       'Attributed tenant',
       snapshot.tenantName + ' (' + snapshot.tenantReference + ')',
     );
-    row('Funds received', nairobi(snapshot.transactionAt));
-    row('Payment confirmed', nairobi(snapshot.confirmedAt));
-    row('Receipt issued', nairobi(snapshot.issuedAt));
+    row('Funds received', formatEat(snapshot.transactionAt));
+    row('Payment confirmed', formatEat(snapshot.confirmedAt));
+    row('Receipt issued', formatEat(snapshot.issuedAt));
     if (snapshot.replacesNumber)
       row('Replaces receipt', snapshot.replacesNumber);
     document.moveDown(0.5);

@@ -124,8 +124,8 @@ function PacketCard({ item, admin, model, act }: {
     <p className="text-sm">{item.relationship} · Version {item.version}</p>
     <p className="text-sm font-medium">{item.completedAt ? 'Fully signed' : item.releasedAt ? 'Awaiting signature' : 'Draft for review'}</p>
     <ul className="space-y-1 text-sm">
-      <li>{counterparty} · {item.counterpartySignedAt ? <time dateTime={item.counterpartySignedAt}>{time.format(new Date(item.counterpartySignedAt))} (Nairobi)</time> : 'Pending'}</li>
-      <li>Property Insiders MD · {item.agencySignedAt ? <time dateTime={item.agencySignedAt}>{time.format(new Date(item.agencySignedAt))} (Nairobi)</time> : 'Pending'}</li>
+      <li>{counterparty} · {item.counterpartySignedAt ? <time dateTime={item.counterpartySignedAt}>{time.format(new Date(item.counterpartySignedAt))} (EAT)</time> : 'Pending'}</li>
+      <li>Property Insiders MD · {item.agencySignedAt ? <time dateTime={item.agencySignedAt}>{time.format(new Date(item.agencySignedAt))} (EAT)</time> : 'Pending'}</li>
     </ul>
     <div className="flex flex-wrap gap-2">
       <button type="button" className={button} disabled={busy} onClick={() => void run(open)}>Review agreement PDF</button>

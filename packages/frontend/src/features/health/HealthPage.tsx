@@ -1,3 +1,4 @@
+import { formatEat } from '@/lib/format-eat';
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Card } from '@/components/ui/Card';
@@ -54,7 +55,7 @@ export function HealthPage(): JSX.Element {
   };
 
   const formatTimestamp = (timestamp: string) => {
-    return new Date(timestamp).toLocaleString();
+    return formatEat(timestamp);
   };
 
   const formatLatency = (ms?: number | string) => {

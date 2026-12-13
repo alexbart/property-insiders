@@ -1,3 +1,4 @@
+import { formatEat } from '@/lib/format-eat';
 import { UnitLeaseHandover } from '@/features/leases/UnitLeaseHandover';
 import { LeaseDirectory } from '@/features/leases/LeasesPage';
 import { useState, useEffect } from 'react';
@@ -225,11 +226,11 @@ export function UnitDetailPage() {
         <div className="grid gap-4 md:grid-cols-4 text-sm">
           <div>
             <p className="text-gray-500">Created</p>
-            <p>{new Date(unit.createdAt).toLocaleString()}</p>
+            <p>{formatEat(unit.createdAt)}</p>
           </div>
           <div>
             <p className="text-gray-500">Updated</p>
-            <p>{new Date(unit.updatedAt).toLocaleString()}</p>
+            <p>{formatEat(unit.updatedAt)}</p>
           </div>
           <div>
             <p className="text-gray-500">Created By</p>

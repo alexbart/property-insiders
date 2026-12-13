@@ -232,7 +232,7 @@ export function GarbageFeePreviewPage() {
             {new Date(preview.calculatedAt).toLocaleString('en-KE', {
               timeZone: 'Africa/Nairobi',
             })}{' '}
-            (Nairobi)
+            (EAT)
           </p>
           {preview.rows.length === 0 ? (
             <p>No units for this month.</p>

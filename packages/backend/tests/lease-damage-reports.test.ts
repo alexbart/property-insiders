@@ -1,3 +1,5 @@
+import { readPdf } from './pdf-response';
+import { PDFDocument } from 'pdf-lib';
 import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import sharp from 'sharp';
@@ -83,6 +85,16 @@ it('records immutable private evidence and exposes it only to the tenant of the 
   const response = await api.get(image).set('x-test-user', owner.id).expect(200)
     .expect('Content-Type', /image\/jpeg/).expect('Cache-Control', 'private, no-store');
   expect((await sharp(response.body as Buffer).metadata()).exif).toBeUndefined();
+  const pdfRoute = route + '/' + report.id + '/pdf';
+  await api.get(pdfRoute).expect(401);
+  await api.get(pdfRoute).set('x-test-user', other.id).expect(404);
+  await api.get('/v1/api/leases/' + differentLease.id + '/damage-reports/' + report.id + '/pdf')
+    .set('x-test-user', owner.id).expect(404);
+  const pdf = await readPdf(api.get(pdfRoute).set('x-test-user', owner.id))
+    .expect(200).expect('Content-Type', /application\/pdf/)
+    .expect('Content-Disposition', /attachment/).expect('Cache-Control', 'private, no-store');
+  expect((await PDFDocument.load(pdf.body as Buffer)).getTitle()).toBe('Damage report');
+  expect((pdf.body as Buffer).toString('latin1')).toContain('/Subtype /Image');
   await expect(prisma.leaseDamageReport.update({ where: { id: report.id }, data: { description: 'Changed' } })).rejects.toThrow();
   expect((await prisma.lease.findUniqueOrThrow({ where: { id: subject.id } })).depositAmount.toString()).toBe('500');
 }, 30000);

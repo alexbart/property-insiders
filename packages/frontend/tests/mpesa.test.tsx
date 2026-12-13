@@ -23,8 +23,7 @@ beforeEach(() => {
   mocks.userId = 'maker';
 });
 
-it('submits exact KES and Nairobi time and reuses the request key after a failure', async () => {
-  mocks.get.mockResolvedValue({ data: { tenants: [] } });
+it('submits exact KES and EAT and reuses the request key after a failure', async () => {
   mocks.post
     .mockRejectedValueOnce(new Error('network'))
     .mockResolvedValueOnce({ data: { id: 'payment-id' } });
@@ -42,13 +41,13 @@ it('submits exact KES and Nairobi time and reuses the request key after a failur
   fireEvent.change(screen.getByLabelText('Amount received (KES)'), {
     target: { value: '10000.01' },
   });
-  fireEvent.change(screen.getByLabelText('Transaction time (Nairobi)'), {
+  fireEvent.change(screen.getByLabelText('Transaction time (EAT)'), {
     target: { value: '2026-11-31 12:10' },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Save for confirmation' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('Enter a valid Nairobi date and time');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Enter a valid EAT date and time');
   expect(mocks.post).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText('Transaction time (Nairobi)'), {
+  fireEvent.change(screen.getByLabelText('Transaction time (EAT)'), {
     target: { value: '2026-11-29 12:10' },
   });
   fireEvent.click(

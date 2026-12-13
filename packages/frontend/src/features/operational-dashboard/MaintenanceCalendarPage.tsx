@@ -166,7 +166,7 @@ export function MaintenanceCalendarPage() {
     <main className="mx-auto max-w-6xl space-y-4">
       <Link className="underline" to="/operational-dashboard">Back to operational dashboard</Link>
       <h1 className="text-2xl font-semibold">Maintenance calendar</h1>
-      <p>Schedule times are shown in Nairobi time.</p>
+      <p>Schedule times are shown in EAT.</p>
       <div className="flex flex-wrap items-center gap-3">
         <Button onClick={() => moveMonth(-1)}>Previous month</Button>
         <h2 className="font-semibold" aria-live="polite">{monthLabel.format(first)}</h2>

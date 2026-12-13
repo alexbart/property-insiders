@@ -215,7 +215,7 @@ export function AgreementAdministrationPage(): JSX.Element {
           <label className="block">Verified ownership record ID <input className={field} name="ownershipId" required /></label>
           <label className="block">Management contract reference <input className={field} name="contractReference" required maxLength={160} /></label>
         </div>}
-        <label className="block">Effective date (Nairobi) <input className={field} type="date" name="effectiveOn" required /></label>
+        <label className="block">Effective date (EAT) <input className={field} type="date" name="effectiveOn" required /></label>
         <button className={button} disabled={busy}>Assign version</button>
       </form>
       {canUseSigning && <AgreementSigning administration={{
@@ -224,7 +224,7 @@ export function AgreementAdministrationPage(): JSX.Element {
       }} />}
       <section className={panel} aria-labelledby="agreement-register-heading">
         <h2 id="agreement-register-heading" className="font-semibold">Acknowledgement register</h2>
-        <p className="text-sm text-gray-600">Dates and times shown in Nairobi time.</p>
+        <p className="text-sm text-gray-600">Dates and times shown in EAT.</p>
         {assignments?.items.length === 0 && <p className="text-sm text-gray-600">No agreement assignments yet.</p>}
         {!!assignments?.items.length && (
           <div className="overflow-x-auto rounded-lg border focus-ring" role="region" aria-label="Agreement assignments" tabIndex={0}>

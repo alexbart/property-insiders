@@ -258,7 +258,7 @@ export function MpesaPaymentsPage() {
                 {[
                   'Reference',
                   'Code',
-                  'Transaction time (Nairobi)',
+                  'Transaction time (EAT)',
                   'Status',
                   'Identification',
                   'Original (KES)',
@@ -384,7 +384,7 @@ export function MpesaCapturePage({
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(wallTime) ||
         !Number.isFinite(calendarTime.getTime()) ||
         calendarTime.toISOString().slice(0, 16) !== wallTime) {
-      setError('Enter a valid Nairobi date and time in YYYY-MM-DD HH:mm format.');
+      setError('Enter a valid EAT date and time in YYYY-MM-DD HH:mm format.');
       return;
     }
     submitLock.current = true;
@@ -460,7 +460,7 @@ export function MpesaCapturePage({
             />
           </label>
           <div>
-            <label htmlFor="mpesa-transaction-time">Transaction time (Nairobi)</label>
+            <label htmlFor="mpesa-transaction-time">Transaction time (EAT)</label>
             <input id="mpesa-transaction-time"
               className={fieldStyle}
               required
@@ -590,15 +590,15 @@ export function MpesaPaymentDetailPage() {
               ['Payer phone', payment.payerPhone],
               ['Account reference', payment.accountReference],
               [
-                'Transaction time (Nairobi)',
+                'Transaction time (EAT)',
                 readableTime(payment.transactionAt),
               ],
-              ['Captured at (Nairobi)', readableTime(payment.recordedAt)],
+              ['Captured at (EAT)', readableTime(payment.recordedAt)],
               ['Captured by', payment.capturedByName ?? 'Unknown user'],
               ['Confirmed by', payment.confirmedBy ? payment.confirmedByName ?? 'Unknown user' : null],
               ['Notes', payment.notes],
               [
-                'Confirmed at (Nairobi)',
+                'Confirmed at (EAT)',
                 payment.confirmedAt ? readableTime(payment.confirmedAt) : null,
               ],
               ['Ledger effective date', payment.effectiveDate],

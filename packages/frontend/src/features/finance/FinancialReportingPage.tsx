@@ -479,7 +479,7 @@ export function FinancialReportingPage({
         </label>
         {filters.mode === restated && (
           <label>
-            Recorded through (Nairobi time)
+            Recorded through (EAT)
             <input
               type="datetime-local"
               required

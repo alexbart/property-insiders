@@ -146,7 +146,7 @@ function WindowFields() {
   return (
     <>
       <label>
-        Access start (Nairobi)
+        Access start (EAT)
         <input
           className={field}
           name="startsAt"
@@ -155,7 +155,7 @@ function WindowFields() {
         />
       </label>
       <label>
-        Access end (Nairobi, exclusive)
+        Access end (EAT, exclusive)
         <input className={field} name="endsAt" type="datetime-local" required />
       </label>
     </>
@@ -711,7 +711,7 @@ export function VendorCoordination({
                   {item.vendorDisplayName} · {label(item.status)}
                 </p>
                 <p>
-                  {time(item.startsAt)} to {time(item.endsAt)} (Nairobi)
+                  {time(item.startsAt)} to {time(item.endsAt)} (EAT)
                 </p>
                 <p className="whitespace-pre-wrap">{item.brief}</p>
                 {item.requiresReview && (
