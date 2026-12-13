@@ -1,3 +1,4 @@
+import { handoverUiEnabled } from '@/features/inspections/InspectionHandoversPage';
 import { ArrowUpRight, BookOpen } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -15,6 +16,7 @@ const landlordScreenshots = [
 export function HelpPage(): JSX.Element {
   const { hasRole, hasPermission } = useAuth();
   const topics = helpTopics.filter((topic) =>
+    (!topic.handoverUat || handoverUiEnabled) &&
     (!topic.roles || topic.roles.some(hasRole)) &&
     (!topic.permissions || topic.permissions.every(hasPermission)),
   );

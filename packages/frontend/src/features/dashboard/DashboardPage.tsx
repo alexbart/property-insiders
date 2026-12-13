@@ -1,3 +1,4 @@
+import { handoverUiEnabled } from '@/features/inspections/InspectionHandoversPage';
 import { AssignedPropertiesPage } from '@/features/officer-scope/OfficerScopePages';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -32,6 +33,10 @@ export function DashboardPage(): JSX.Element {
       )}
       <nav aria-label="Management shortcuts" className="flex flex-wrap gap-3">
         {hasRole('ADMIN') && hasPermission('system:admin') && approvalShortcut}
+        {handoverUiEnabled && (hasRole('TENANT') || hasRole('FINANCE_OFFICER') ||
+          (hasRole('ADMIN') && hasPermission('inspection:review')) ||
+          ((hasRole('CARETAKER') || hasRole('PROPERTY_MANAGER')) && hasPermission('inspection:execute'))) &&
+          <Link className="rounded border bg-white px-4 py-2 text-primary-700" to="/inspection-handovers">Annex 1 handovers</Link>}
         {links
           .filter(([, , permission]) => hasPermission(permission))
           .map(([label, path]) => (
