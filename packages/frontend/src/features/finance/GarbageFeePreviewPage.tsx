@@ -12,7 +12,16 @@ type Property = {
   reference: string;
   garbageFeeStartMonth: string | null;
 };
+type Proposal = {
+  id: string;
+  status: 'PENDING' | 'APPROVED';
+  canApprove: boolean;
+};
 type Preview = {
+  fingerprint: string;
+  approvalEnabled: boolean;
+  canPrepare: boolean;
+  proposal: Proposal | null;
   month: string;
   monthDays: number;
   calculatedAt: string;
@@ -28,6 +37,8 @@ type Preview = {
     allocations: Array<{
       leaseReference: string;
       days: number;
+      startDate: string;
+      endDate: string;
       estimate: string;
     }>;
   }>;
@@ -117,6 +128,23 @@ export function GarbageFeePreviewPage() {
     }
   }
 
+  async function review(approve: boolean) {
+    if (!preview) return;
+    setBusy(true);
+    setError('');
+    try {
+      const { data } = await apiClient.post<Proposal>(
+        endpoint + '/proposals' + (approve ? '/approve' : ''),
+        { propertyId, month: preview.month, fingerprint: preview.fingerprint },
+      );
+      setPreview({ ...preview, proposal: data });
+    } catch (cause) {
+      setError(message(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section className="space-y-4">
       <Link className="underline" to="/finance">
@@ -124,7 +152,7 @@ export function GarbageFeePreviewPage() {
       </Link>
       <h1 className="text-2xl font-semibold">Garbage fee preview</h1>
       <p>
-        Estimate KES 200.00 per occupied unit per month. Vacant usage is shown
+        Estimate a separate KES 200.00 monthly fee on top of rent. Vacancy is shown
         separately. No charges are posted.
       </p>
       <form
@@ -234,6 +262,28 @@ export function GarbageFeePreviewPage() {
             })}{' '}
             (EAT)
           </p>
+          {preview.approvalEnabled && hasPermission('finance:billing_generate') && (
+            <div className="flex flex-wrap items-center gap-3">
+              {preview.proposal?.status === 'APPROVED' ? (
+                <p role="status">Approved in UAT. Posting is disabled.</p>
+              ) : preview.proposal ? (
+                <>
+                  <p role="status">Awaiting independent administrator approval.</p>
+                  {preview.proposal.canApprove && (
+                    <Button onClick={() => void review(true)} disabled={busy}>
+                      Approve proposed fees
+                    </Button>
+                  )}
+                </>
+              ) : preview.canPrepare ? (
+                <Button onClick={() => void review(false)} disabled={busy}>
+                  Prepare for approval
+                </Button>
+              ) : (
+                <p>Approval requires a closed month, at least one tenant estimate and resolved occupancy.</p>
+              )}
+            </div>
+          )}
           {preview.rows.length === 0 ? (
             <p>No units for this month.</p>
           ) : (
@@ -268,6 +318,7 @@ export function GarbageFeePreviewPage() {
                               <li key={item.leaseReference}>
                                 {item.leaseReference} · {item.days} days ·{' '}
                                 {displayAmount(item.estimate)}
+                                {item.startDate && <> · {item.startDate} to {item.endDate}</>}
                               </li>
                             ))}
                           </ul>

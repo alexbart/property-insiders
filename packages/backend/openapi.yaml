@@ -5938,6 +5938,76 @@ paths:
           description: Residential property unavailable
         '409':
           description: A different opt-in month already exists
+  /finance/garbage-fee/proposals/approve:
+    post:
+      operationId: approveGarbageFeeProposal
+      summary: Independently approve the exact garbage fee estimate in UAT
+      tags: [Finance]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [propertyId, month, fingerprint]
+              properties:
+                propertyId: { type: string }
+                month: { type: string }
+                fingerprint: { type: string, pattern: '^[a-f0-9]{64}$' }
+      responses:
+        '200':
+          description: Proposal review outcome. No fee is posted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status, canApprove]
+                properties:
+                  id: { type: string }
+                  status: { type: string, enum: [PENDING, APPROVED] }
+                  canApprove: { type: boolean }
+        '400': { description: Invalid or ineligible proposal }
+        '403': { description: UAT or administrator approval requirements not met }
+        '404': { description: Property or proposal does not exist }
+        '409': { description: Preview changed since calculation }
+  /finance/garbage-fee/proposals:
+    post:
+      operationId: prepareGarbageFeeProposal
+      summary: Prepare an immutable garbage fee estimate in UAT
+      tags: [Finance]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [propertyId, month, fingerprint]
+              properties:
+                propertyId: { type: string }
+                month: { type: string }
+                fingerprint: { type: string, pattern: '^[a-f0-9]{64}$' }
+      responses:
+        '200':
+          description: Proposal review outcome. No fee is posted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status, canApprove]
+                properties:
+                  id: { type: string }
+                  status: { type: string, enum: [PENDING, APPROVED] }
+                  canApprove: { type: boolean }
+        '400': { description: Invalid or ineligible proposal }
+        '403': { description: UAT or administrator approval requirements not met }
+        '404': { description: Property or proposal does not exist }
+        '409': { description: Preview changed since calculation }
   /finance/garbage-fee/preview:
     get:
       operationId: previewGarbageFee
@@ -5960,13 +6030,24 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [month, monthDays, monthlyAmount, calculatedAt, provisional, rows]
+                required: [month, monthDays, monthlyAmount, calculatedAt, provisional, rows, fingerprint, approvalEnabled, canPrepare, proposal]
                 properties:
                   month: { type: string }
                   monthDays: { type: integer }
                   monthlyAmount: { type: string }
                   calculatedAt: { type: string, format: date-time }
                   provisional: { type: boolean }
+                  fingerprint: { type: string }
+                  approvalEnabled: { type: boolean }
+                  canPrepare: { type: boolean }
+                  proposal:
+                    type: object
+                    nullable: true
+                    required: [id, status, canApprove]
+                    properties:
+                      id: { type: string }
+                      status: { type: string, enum: [PENDING, APPROVED] }
+                      canApprove: { type: boolean }
                   rows:
                     type: array
                     items:
@@ -5983,10 +6064,12 @@ paths:
                           type: array
                           items:
                             type: object
-                            required: [leaseReference, days, estimate]
+                            required: [leaseReference, days, estimate, startDate, endDate]
                             properties:
                               leaseReference: { type: string }
                               days: { type: integer }
+                              startDate: { type: string, format: date }
+                              endDate: { type: string, format: date }
                               estimate: { type: string }
         '400':
           description: Invalid input, preview limit, or property has not opted in for this month

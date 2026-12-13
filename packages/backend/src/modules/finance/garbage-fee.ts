@@ -40,7 +40,7 @@ export function previewGarbageUnit(month: string, leases: Occupancy[]) {
     return blocked('Incomplete or inconsistent lease dates');
   }
 
-  const counts = new Map<string, number>();
+  const counts = new Map<string, { days: number; startDate: string; endDate: string }>();
   let vacantDays = 0;
   for (let d = 1; d <= monthDays; d++) {
     const date = month + '-' + String(d).padStart(2, '0');
@@ -63,39 +63,32 @@ export function previewGarbageUnit(month: string, leases: Occupancy[]) {
       }
       occupant = incoming[0];
     }
-    if (occupant)
-      counts.set(occupant.reference, (counts.get(occupant.reference) ?? 0) + 1);
-    else vacantDays++;
+    if (!occupant) {
+      vacantDays++;
+      continue;
+    }
+    const previous = counts.get(occupant.reference);
+    counts.set(occupant.reference, {
+      days: (previous?.days ?? 0) + 1,
+      startDate: previous?.startDate ?? date,
+      endDate: date,
+    });
   }
 
-  // Distribute leftover cents by largest remainder across tenant and vacancy buckets.
-  const buckets = [
-    ...[...counts].map(([leaseReference, days]) => ({ leaseReference, days })),
-    ...(vacantDays ? [{ leaseReference: null, days: vacantDays }] : []),
-  ].map((bucket) => ({
-    ...bucket,
-    cents: Math.floor((monthlyCents * bucket.days) / monthDays),
-    remainder: (monthlyCents * bucket.days) % monthDays,
-  }));
-  buckets.sort(
-    (a, b) =>
-      b.remainder - a.remainder ||
-      (a.leaseReference ?? '').localeCompare(b.leaseReference ?? ''),
-  );
-  const remaining =
-    monthlyCents - buckets.reduce((sum, bucket) => sum + bucket.cents, 0);
-  buckets.slice(0, remaining).forEach((bucket) => bucket.cents++);
-  const vacantCents =
-    buckets.find((bucket) => bucket.leaseReference === null)?.cents ?? 0;
+  const proratedCents = (days: number) =>
+    Math.floor((2 * monthlyCents * days + monthDays) / (2 * monthDays));
+  let tenantCents = 0;
+  const allocations = [...counts].map(([leaseReference, period]) => {
+    const cents = proratedCents(period.days);
+    tenantCents += cents;
+    return { leaseReference, ...period, estimate: money(cents) };
+  });
+
   return {
-    allocations: buckets.flatMap(({ leaseReference, days, cents }) =>
-      leaseReference === null
-        ? []
-        : [{ leaseReference, days, estimate: money(cents) }],
-    ),
+    allocations,
     vacantDays,
-    tenantEstimate: money(monthlyCents - vacantCents),
-    vacantEstimate: money(vacantCents),
+    tenantEstimate: money(tenantCents),
+    vacantEstimate: money(proratedCents(vacantDays)),
     reviewReason: null,
   };
 }
