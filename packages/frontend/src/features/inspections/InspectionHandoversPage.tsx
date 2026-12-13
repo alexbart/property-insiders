@@ -1,3 +1,4 @@
+import { Modal } from '@/components/ui/Modal';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { isAxiosError } from 'axios';
 import { useSearchParams } from 'react-router-dom';
@@ -28,6 +29,15 @@ type Page = { items: Handover[]; next: string | null };
 const formatTime = new Intl.DateTimeFormat('en-KE', {
   timeZone: 'Africa/Nairobi', dateStyle: 'medium', timeStyle: 'short',
 });
+
+function handoverStatus(row: Handover) {
+  if (row.completedAt) return 'Signed and finalised';
+  if (!row.current) return 'Historical version';
+  if (row.acknowledgement?.response === 'CONCERN') return 'Concern recorded';
+  if (row.tenantSignedAt) return 'Awaiting countersignature';
+  if (row.acknowledgedAt) return 'Awaiting tenant signature';
+  return row.issuedHash ? 'Awaiting acknowledgement' : 'Draft';
+}
 
 function money(amountMinor: number) {
   return 'KES ' + (amountMinor / 100).toFixed(2);
@@ -117,18 +127,30 @@ function HandoverCard({ row, busy, run }: {
     if (!signed) setOpened(true);
   }
   const sign = row.actions.includes('SIGN_TENANT') ? 'SIGN_TENANT' : row.actions.includes('SIGN_AGENCY') ? 'SIGN_AGENCY' : null;
-  return <article className="space-y-3 rounded border p-4">
-    <h2 className="font-semibold">{row.lease} · {row.kind === 'MOVE_IN' ? 'Move-in' : 'Move-out'} · v{row.version}</h2>
+  return <article className="space-y-4">
     <p>{row.property} · {row.unit} · {row.tenant} · {row.handoverOn}</p>
-    <p>{row.completedAt ? 'Signed and finalised' : !row.current ? 'Historical version' : row.issuedHash ? 'Issued' : 'Draft'}</p>
+    <p className="font-medium">{handoverStatus(row)}</p>
     {row.correction && <p>Correction: {row.correction}</p>}
-    <ul className="list-disc pl-5">
-      {row.findings.map((finding) => {
-        const prior = row.moveIn?.find((item) => item.key === finding.key);
-        return <li key={finding.key}>{finding.label} · {finding.condition.toLowerCase().replace(/_/g, ' ')} {finding.summary}
-          {prior && <span className="block">At move-in: {prior.condition.toLowerCase().replace(/_/g, ' ')} {prior.summary}</span>}</li>;
-      })}
-    </ul>
+    <div className="overflow-x-auto rounded border">
+      <table className="w-full text-left text-sm">
+        <caption className="sr-only">Inspection findings</caption>
+        <thead className="bg-slate-50">
+          <tr><th scope="col" className="p-2">Checklist item</th><th scope="col" className="p-2">Condition</th><th scope="col" className="p-2">Observation</th></tr>
+        </thead>
+        <tbody className="divide-y">
+          {row.findings.map((finding) => {
+            const prior = row.moveIn?.find((item) => item.key === finding.key);
+            return <tr key={finding.key}>
+              <th scope="row" className="p-2 font-medium">{finding.label}</th>
+              <td className="p-2">{finding.condition.toLowerCase().replace(/_/g, ' ')}</td>
+              <td className="p-2">{finding.summary || '—'}
+                {prior && <span className="block text-slate-600">At move-in: {prior.condition.toLowerCase().replace(/_/g, ' ')} {prior.summary}</span>}
+              </td>
+            </tr>;
+          })}
+        </tbody>
+      </table>
+    </div>
     <dl>
       <dt>Deposit</dt><dd>{row.deposit ? money(row.deposit.amountMinor) + ' · ' + row.deposit.paidOn + ' · ' + row.deposit.reference : 'Unverified'}</dd>
       <dt>Goodwill</dt><dd>{row.goodwill ? money(row.goodwill.amountMinor) + ' · ' + row.goodwill.paidOn + ' · ' + row.goodwill.reference + ' · ' + row.goodwill.payer + ' to ' + row.goodwill.payee : 'Not applicable'}</dd>
@@ -171,6 +193,8 @@ export function InspectionHandoversPage() {
   const [query] = useSearchParams();
   const inspectionId = query.get('inspection');
   const [page, setPage] = useState<Page>();
+  const [selectedId, setSelectedId] = useState<string>();
+  const selected = page?.items.find((row) => row.id === selectedId);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const load = useCallback(async (before?: string) => {
@@ -196,11 +220,37 @@ export function InspectionHandoversPage() {
   if (!handoverUiEnabled) return <p>Inspection handovers are unavailable.</p>;
   return <main className="space-y-4">
     <h1 className="text-2xl font-semibold">Annex 1 inspection handovers</h1>
-    {error && <p role="alert">{error}</p>}
+    {error && !selected && <p role="alert">{error}</p>}
     {inspectionId && <Preparation key={inspectionId} inspectionId={inspectionId} run={run} busy={busy} />}
     {!page && !error && <p role="status">Loading handovers…</p>}
     {page?.items.length === 0 && <p>No handovers available.</p>}
-    {page?.items.map((row) => <HandoverCard key={row.id} row={row} busy={busy} run={run} />)}
+    {page && page.items.length > 0 && <div className="overflow-x-auto rounded-lg border" role="region" aria-label="Handover register" tabIndex={0}>
+      <table className="w-full text-left text-sm">
+        <thead className="bg-slate-50 dark:bg-slate-800">
+          <tr>{['Lease', 'Property / unit', 'Handover date', 'Status', 'Actions'].map((label) =>
+            <th key={label} scope="col" className="px-3 py-2">{label}</th>)}</tr>
+        </thead>
+        <tbody className="divide-y">
+          {page.items.map((row) => <tr key={row.id}>
+            <th scope="row" className="px-3 py-2"><span>{row.lease}</span>
+              <span className="block font-normal">{row.kind === 'MOVE_IN' ? 'Move-in' : 'Move-out'} · v{row.version}</span>
+            </th>
+            <td className="px-3 py-2">{row.property} / {row.unit}</td>
+            <td className="whitespace-nowrap px-3 py-2">{row.handoverOn}</td>
+            <td className="px-3 py-2">{handoverStatus(row)}</td>
+            <td className="px-3 py-2"><button type="button" className={button} onClick={() => setSelectedId(row.id)}
+              aria-label={'View handover ' + row.lease + ' version ' + row.version}>View</button></td>
+          </tr>)}
+        </tbody>
+      </table>
+    </div>}
+    {selected && <Modal isOpen onClose={() => setSelectedId(undefined)} size="full"
+      title={selected.lease + ' · ' + (selected.kind === 'MOVE_IN' ? 'Move-in' : 'Move-out') + ' · v' + selected.version}>
+      <div className="text-slate-900">
+        {error && <p role="alert">{error}</p>}
+        <HandoverCard key={selected.id} row={selected} busy={busy} run={run} />
+      </div>
+    </Modal>}
     {page?.next && <button className={button} disabled={busy} onClick={() => void run(() => load(page.next ?? undefined), false)}>Load more</button>}
   </main>;
 }
