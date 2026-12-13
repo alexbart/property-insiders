@@ -588,6 +588,11 @@ it('rejects stale and over-allocating credits, and maintains penalty gross cap t
       _sum: { amountMinor: true },
     }),
   ).toMatchObject({ _sum: { amountMinor: 90n } });
+  const adjustmentOptions = '/v1/api/finance/ledger?kind=ADJUSTMENT&obligationId=';
+  const eligible = await get(adjustmentOptions + penalty.id, f.maker.id).expect(200);
+  expect(eligible.body.rows).toEqual([expect.objectContaining({ id: result.entityId })]);
+  const unrelated = await get(adjustmentOptions + charge.id, f.maker.id).expect(200);
+  expect(unrelated.body.rows).toEqual([]);
   const restore = await f.propose({
     ...waiver,
     direction: 'DEBIT',

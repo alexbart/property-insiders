@@ -85,7 +85,15 @@ it('shows an authorised tenant a void receipt copy without issuance controls', a
 });
 
 it('shows attribution disputes and retries issuance with the same key', async () => {
-  mocks.get.mockResolvedValue({ data: { rows: [], hasMore: false } });
+  mocks.get.mockImplementation(async (path: string) => {
+    if (path === '/finance/ledger') return { data: { rows: [{ id: 'payment1', reference: 'PAY-001', amount: '100.00' }] } };
+    if (path.startsWith('/tenants')) return { data: { tenants: [{ id: 'tenant1', reference: 'TEN-001', firstName: 'UAT', lastName: 'Tenant' }] } };
+    if (path === '/finance/evidence-reviews') return { data: { rows: [{
+      id: 'proof-1', kind: 'ATTRIBUTION', outcome: 'VERIFIED', tenantId: 'tenant1',
+      documentReference: 'Evidence-001', reviewedAt: '2026-12-10T09:00:00Z',
+    }] } };
+    return { data: { rows: [], hasMore: false } };
+  });
   mocks.post
     .mockRejectedValueOnce(
       new Error('A linked charge has an unresolved payment dispute'),
@@ -93,13 +101,12 @@ it('shows attribution disputes and retries issuance with the same key', async ()
     .mockResolvedValueOnce({ data: { receipt, replayed: false } });
   render(<ReceiptsPage />, { wrapper: MemoryRouter });
   fireEvent.click(screen.getByRole('button', { name: 'Issue a receipt' }));
-  for (const [label, value] of [
-    ['Payment ID', 'payment1'],
-    ['Verified tenant ID', 'tenant1'],
-    ['Verified attribution review ID', 'proof-1'],
-  ]) {
-    fireEvent.change(screen.getByLabelText(label), { target: { value } });
-  }
+  await screen.findByRole('option', { name: /PAY-001/ });
+  fireEvent.change(screen.getByLabelText('Payment'), { target: { value: 'payment1' } });
+  await screen.findByRole('option', { name: /TEN-001/ });
+  fireEvent.change(screen.getByLabelText('Verified tenant'), { target: { value: 'tenant1' } });
+  await screen.findByRole('option', { name: /Evidence-001/ });
+  fireEvent.change(screen.getByLabelText('Verified attribution review'), { target: { value: 'proof-1' } });
   const issue = screen.getByRole('button', { name: 'Issue verified receipt' });
   expect(issue).toBeDisabled();
   fireEvent.click(screen.getByRole('checkbox'));

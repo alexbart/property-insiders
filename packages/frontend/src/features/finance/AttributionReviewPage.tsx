@@ -1,4 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { EntitySelector } from '@/components/ui/EntitySelector';
+import { buildingsApi } from '@/features/buildings/api';
+import { unitsApi } from '@/features/units/api';
+import { findFinanceProperties, findLedgerRecords } from './selector-options';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { isAxiosError } from 'axios';
 import { Button } from '@/components/ui/Button';
 import { apiClient } from '@/lib/api';
@@ -58,12 +62,25 @@ const labels: Record<string, string> = {
   POSTING_SNAPSHOT_REQUIRES_REVIEW: 'Posting mapping requires evidence',
 };
 
+const findCharges = (query: string) => findLedgerRecords('RENT_CHARGE', query);
+
 export function AttributionReviewPage() {
   const { hasPermission } = useAuth();
   const [exception, setException] = useState<Exceptions>();
   const [charge, setCharge] = useState<Charge>();
   const [chargeId, setChargeId] = useState('');
   const [decision, setDecision] = useState('VERIFIED');
+  const [inventoryProperty, setInventoryProperty] = useState('');
+  const findUnits = useCallback(async (search: string) => {
+    if (!inventoryProperty) return [];
+    const { units } = await unitsApi.listByProperty(inventoryProperty, { search, limit: 25 });
+    return units.map(({ id, reference, name }) => ({ id, label: [reference, name].filter(Boolean).join(' · ') }));
+  }, [inventoryProperty]);
+  const findBuildings = useCallback(async (search: string) => {
+    if (!inventoryProperty) return [];
+    const { buildings } = await buildingsApi.list(inventoryProperty, { search, limit: 25 });
+    return buildings.map(({ id, reference, name }) => ({ id, label: [reference, name].filter(Boolean).join(' · ') }));
+  }, [inventoryProperty]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -95,6 +112,7 @@ export function AttributionReviewPage() {
       endpoint + '/charges/' + encodeURIComponent(id),
     );
     setCharge(response.data);
+    setInventoryProperty(response.data.lease.unit.propertyId);
     setChargeId(id);
     setDecision('VERIFIED');
   }
@@ -143,16 +161,9 @@ export function AttributionReviewPage() {
           void run(() => inspect(chargeId));
         }}
       >
-        <label>
-          Rent charge ID
-          <input
-            className={control}
-            value={chargeId}
-            onChange={(event) => setChargeId(event.target.value)}
-            required
-            maxLength={64}
-          />
-        </label>
+        <EntitySelector label="Rent charge" required controlClass={control} preload search={findCharges}
+          value={chargeId} selected={charge?.id === chargeId ? { id: chargeId, label: charge.reference } : undefined}
+          onChange={setChargeId} />
         <Button type="submit" disabled={busy}>
           Inspect charge
         </Button>
@@ -266,32 +277,17 @@ export function AttributionReviewPage() {
               </label>
               {decision === 'VERIFIED' && (
                 <div className="grid gap-2 sm:grid-cols-3">
-                  <label>
-                    Verified property ID
-                    <input
-                      className={control}
-                      name="propertyId"
-                      required
-                      maxLength={64}
-                    />
-                  </label>
-                  <label>
-                    Verified unit ID
-                    <input
-                      className={control}
-                      name="unitId"
-                      required
-                      maxLength={64}
-                    />
-                  </label>
-                  <label>
-                    Verified building ID (optional)
-                    <input
-                      className={control}
-                      name="buildingId"
-                      maxLength={64}
-                    />
-                  </label>
+                  <EntitySelector label="Historical property" name="propertyId" required
+                    controlClass={control} preload search={findFinanceProperties} />
+                  <EntitySelector label="Current property to find the unit or building" controlClass={control}
+                    value={inventoryProperty}
+                    selected={inventoryProperty === charge.lease.unit.propertyId ? { id: inventoryProperty, label: 'Current lease property' } : undefined}
+                    preload search={findFinanceProperties} onChange={setInventoryProperty} />
+                  <p className="text-sm">Verify the historical relationship against the evidence.</p>
+                  <EntitySelector key={'unit:' + inventoryProperty} label="Historical unit" name="unitId" required
+                    controlClass={control} preload search={findUnits} disabled={!inventoryProperty} />
+                  <EntitySelector key={'building:' + inventoryProperty} label="Historical building (optional)" name="buildingId"
+                    controlClass={control} preload search={findBuildings} disabled={!inventoryProperty} />
                 </div>
               )}
               <label>

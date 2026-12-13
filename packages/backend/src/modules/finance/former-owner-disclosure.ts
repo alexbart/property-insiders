@@ -531,10 +531,22 @@ formerOwnerRouter.get(
   asyncHandler(async (req, res) => {
     const rows = await prisma.$transaction(async (tx) => {
       await staff(tx, req, Permission.FORMER_OWNER_INSPECT);
-      return tx.formerOwnerCase.findMany({
+      const cases = await tx.formerOwnerCase.findMany({
         take: 100,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        select: { id: true, createdAt: true, preparerId: true },
+        select: {
+          id: true, createdAt: true, preparerId: true, request: true,
+          events: { where: { kind: { in: stages } }, orderBy: { sequence: 'desc' }, take: 1, select: { kind: true } },
+        },
+      });
+      return cases.map(({ request, events, ...row }) => {
+        const parsed = requestSchema.safeParse(request);
+        return {
+          ...row,
+          state: events[0]?.kind,
+          landlordId: parsed.success ? parsed.data.landlordId : null,
+          propertyId: parsed.success ? parsed.data.propertyId : null,
+        };
       });
     });
     res.json({ rows });

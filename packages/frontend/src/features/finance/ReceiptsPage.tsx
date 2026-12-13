@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { EntitySelector } from '@/components/ui/EntitySelector';
+import { findFinanceTenants, findPayments, findVerifiedReviews } from './selector-options';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Button } from '@/components/ui/Button';
@@ -31,6 +33,10 @@ export function ReceiptsPage() {
   const [paymentId, setPaymentId] = useState(paymentFilter);
   const [tenantId, setTenantId] = useState(query.get('tenantId') ?? '');
   const [evidence, setEvidence] = useState('');
+  const findEvidence = useCallback(async (query: string) => {
+    if (!paymentId || !tenantId) return [];
+    return findVerifiedReviews(paymentId, 'ATTRIBUTION', query, tenantId);
+  }, [paymentId, tenantId]);
   const [verified, setVerified] = useState(false);
   const [showIssue, setShowIssue] = useState(query.get('issue') === 'true');
   const [page, setPage] = useState(1);
@@ -139,45 +145,23 @@ export function ReceiptsPage() {
                 <legend className="font-semibold">
                   Verify payment attribution
                 </legend>
-                <label className="grid gap-1">
-                  Payment ID
-                  <input
-                    className={field}
-                    required
-                    maxLength={64}
-                    value={paymentId}
-                    onChange={(event) => {
-                      setPaymentId(event.target.value);
-                      setVerified(false);
-                    }}
-                  />
-                </label>
-                <label className="grid gap-1">
-                  Verified tenant ID
-                  <input
-                    className={field}
-                    required
-                    maxLength={64}
-                    value={tenantId}
-                    onChange={(event) => {
-                      setTenantId(event.target.value);
-                      setVerified(false);
-                    }}
-                  />
-                </label>
-                <label className="grid gap-1">
-                  Verified attribution review ID
-                  <input
-                    className={field}
-                    required
-                    maxLength={64}
-                    value={evidence}
-                    onChange={(event) => {
-                      setEvidence(event.target.value);
-                      setVerified(false);
-                    }}
-                  />
-                </label>
+                <EntitySelector label="Payment" controlClass={field} required preload search={findPayments}
+                  value={paymentId} selected={paymentFilter ? { id: paymentFilter, label: "Linked payment" } : undefined}
+                  onChange={(id) => {
+                    setPaymentId(id);
+                    setEvidence('');
+                    setVerified(false);
+                  }} />
+                <EntitySelector label="Verified tenant" controlClass={field} required preload search={findFinanceTenants}
+                  value={tenantId} selected={query.get("tenantId") ? { id: query.get("tenantId")!, label: "Linked tenant" } : undefined}
+                  onChange={(id) => {
+                    setTenantId(id);
+                    setEvidence('');
+                    setVerified(false);
+                  }} />
+                <EntitySelector key={paymentId + ':' + tenantId} label="Verified attribution review"
+                  controlClass={field} required preload search={findEvidence} disabled={!paymentId || !tenantId}
+                  value={evidence} onChange={(id) => { setEvidence(id); setVerified(false); }} />
                 <label>
                   <input
                     type="checkbox"

@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { EntitySelector } from '@/components/ui/EntitySelector';
+import { findLedgerRecords, findVerifiedReviews } from './selector-options';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Button } from '@/components/ui/Button';
@@ -159,6 +161,17 @@ export function FinancialCorrectionsPage() {
   );
   const external = kind === 'PAYMENT_REVERSAL' && reversalKind !== 'INTERNAL';
 
+  const targetKind = kind === 'ALLOCATION_REVERSAL' ? 'ALLOCATION'
+    : kind === 'ADJUSTMENT' ? (targetType === 'PENALTY' ? 'PENALTY' : 'RENT_CHARGE')
+    : 'PAYMENT';
+  const findTargets = useCallback((query: string) => findLedgerRecords(targetKind, query), [targetKind]);
+  const findAdjustments = useCallback((query: string) =>
+    findLedgerRecords('ADJUSTMENT', query, targetId), [targetId]);
+  const findProviderEvidence = useCallback(async (query: string) => {
+    if (!targetId) return [];
+    return findVerifiedReviews(targetId, reversalKind, query);
+  }, [targetId, reversalKind]);
+
   useEffect(() => {
     let active = true;
     void apiClient.get<Queue>(endpoint, { params: { page, status } }).then(
@@ -310,7 +323,11 @@ export function FinancialCorrectionsPage() {
               className={field}
               value={kind}
               onChange={(event) => {
-                if (isKind(event.target.value)) setKind(event.target.value);
+                if (!isKind(event.target.value)) return;
+                setKind(event.target.value);
+                setTargetId('');
+                setCorrectsId('');
+                setEvidenceReviewId('');
               }}
             >
               {Object.entries(actions)
@@ -324,23 +341,23 @@ export function FinancialCorrectionsPage() {
                 ))}
             </select>
           </label>
-          <label className="grid gap-1">
-            Target ID
-            <input
-              className={field}
-              value={targetId}
-              maxLength={64}
-              required
-              onChange={(event) => setTargetId(event.target.value)}
-            />
-          </label>
+          <EntitySelector key={targetKind} label="Target record" required controlClass={field}
+            preload search={findTargets} value={targetId}
+            selected={targetId ? { id: targetId, label: "Selected target" } : undefined} onChange={(id) => {
+              setTargetId(id);
+              setCorrectsId('');
+              setEvidenceReviewId('');
+            }} />
           {kind === 'PAYMENT_REVERSAL' && (
             <label className="grid gap-1">
               Reversal type
               <select
                 className={field}
                 value={reversalKind}
-                onChange={(event) => setReversalKind(event.target.value)}
+                onChange={(event) => {
+                  setReversalKind(event.target.value);
+                  setEvidenceReviewId('');
+                }}
               >
                 <option value="INTERNAL">Internal reversal</option>
                 <option value="EXTERNAL_REVERSAL">
@@ -357,7 +374,11 @@ export function FinancialCorrectionsPage() {
                 <select
                   className={field}
                   value={targetType}
-                  onChange={(event) => setTargetType(event.target.value)}
+                  onChange={(event) => {
+                    setTargetType(event.target.value);
+                    setTargetId('');
+                    setCorrectsId('');
+                  }}
                 >
                   <option value="RENT">Rent</option>
                   <option value="PENALTY">Penalty</option>
@@ -374,15 +395,9 @@ export function FinancialCorrectionsPage() {
                   <option value="DEBIT">Debit</option>
                 </select>
               </label>
-              <label className="grid gap-1">
-                Original adjustment ID (if correcting)
-                <input
-                  className={field}
-                  value={correctsId}
-                  maxLength={64}
-                  onChange={(event) => setCorrectsId(event.target.value)}
-                />
-              </label>
+              <EntitySelector key={targetId} label="Original adjustment (if correcting)"
+                controlClass={field} preload search={findAdjustments} disabled={!targetId}
+                value={correctsId} onChange={setCorrectsId} />
             </>
           )}
           {(external ||
@@ -426,16 +441,9 @@ export function FinancialCorrectionsPage() {
           )}
           {external && (
             <div className="grid gap-1">
-              <label>
-                Verified provider review ID
-                <input
-                  className={field}
-                  required
-                  maxLength={64}
-                  value={evidenceReviewId}
-                  onChange={(event) => setEvidenceReviewId(event.target.value)}
-                />
-              </label>
+              <EntitySelector key={targetId + ':' + reversalKind} label="Verified provider review"
+                required controlClass={field} preload search={findProviderEvidence} disabled={!targetId}
+                value={evidenceReviewId} onChange={setEvidenceReviewId} />
               <Link
                 className="underline"
                 to={

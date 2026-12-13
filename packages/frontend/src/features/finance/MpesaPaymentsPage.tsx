@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { EntitySelector } from '@/components/ui/EntitySelector';
+import { findFinanceTenants } from './selector-options';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { isAxiosError } from 'axios';
 import { apiClient } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/features/auth/AuthContext';
-import { tenantsApi } from '@/features/tenants/api';
 import { leaseApi } from '@/features/leases/api';
 import { PaymentAllocationHistory, PaymentAllocationPanel } from './PaymentAllocationPanel';
 
@@ -332,7 +333,6 @@ const blank = {
   suggestedLeaseId: '',
   reason: '',
 };
-type Option = { id: string; label: string };
 
 export function MpesaCapturePage({
   replacement = false,
@@ -340,9 +340,6 @@ export function MpesaCapturePage({
   const { id } = useParams();
   const navigate = useNavigate();
   const [input, setInput] = useState(blank);
-  const [tenantQuery, setTenantQuery] = useState('');
-  const [tenants, setTenants] = useState<Option[]>([]);
-  const [leases, setLeases] = useState<Option[]>([]);
   const [error, setError] = useState('');
   const [match, setMatch] = useState('');
   const [busy, setBusy] = useState(false);
@@ -356,43 +353,12 @@ export function MpesaCapturePage({
     }));
     if (field === 'code') setMatch('');
   };
-  async function findTenants() {
-    try {
-      const result = await tenantsApi.list({ limit: 20, search: tenantQuery });
-      setTenants(
-        result.tenants.map((tenant) => ({
-          id: tenant.id,
-          label: `${tenant.reference} · ${tenant.firstName} ${tenant.lastName}`,
-        })),
-      );
-    } catch (failure) {
-      setError(errorMessage(failure));
-    }
-  }
-  useEffect(() => {
-    if (!input.suggestedTenantId) {
-      setLeases([]);
-      return;
-    }
-    let active = true;
-    void leaseApi.list({ limit: 30, tenantId: input.suggestedTenantId }).then(
-      (result) => {
-        if (active)
-          setLeases(
-            result.leases.map((lease) => ({
-              id: lease.id,
-              label: lease.reference,
-            })),
-          );
-      },
-      (failure: unknown) => {
-        if (active) setError(errorMessage(failure));
-      },
-    );
-    return () => {
-      active = false;
-    };
+  const findLeases = useCallback(async (search: string) => {
+    if (!input.suggestedTenantId) return [];
+    const { leases } = await leaseApi.list({ limit: 30, search, tenantId: input.suggestedTenantId });
+    return leases.map(({ id, reference }) => ({ id, label: reference }));
   }, [input.suggestedTenantId]);
+
   async function duplicate() {
     setMatch('');
     setError('');
@@ -526,52 +492,13 @@ export function MpesaCapturePage({
               />
             </label>
           ))}
-          <label>
-            Find suggested tenant{' '}
-            <input
-              className={fieldStyle}
-              value={tenantQuery}
-              onChange={(e) => setTenantQuery(e.target.value)}
-            />
-          </label>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!tenantQuery.trim()}
-            onClick={() => void findTenants()}
-          >
-            Find tenant
-          </Button>
-          <label>
-            Suggested tenant{' '}
-            <select
-              className={fieldStyle}
-              value={input.suggestedTenantId}
-              onChange={(e) => change('suggestedTenantId', e.target.value)}
-            >
-              <option value="">Unidentified</option>
-              {tenants.map((tenant) => (
-                <option key={tenant.id} value={tenant.id}>
-                  {tenant.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Suggested lease{' '}
-            <select
-              className={fieldStyle}
-              value={input.suggestedLeaseId}
-              onChange={(e) => change('suggestedLeaseId', e.target.value)}
-            >
-              <option value="">No lease selected</option>
-              {leases.map((lease) => (
-                <option key={lease.id} value={lease.id}>
-                  {lease.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <EntitySelector label="Suggested tenant" searchLabel="Find suggested tenant"
+            placeholder="Unidentified" controlClass={fieldStyle} preload search={findFinanceTenants}
+            value={input.suggestedTenantId} onChange={(id) => change('suggestedTenantId', id)} />
+          <EntitySelector key={input.suggestedTenantId} label="Suggested lease"
+            placeholder="No lease selected" controlClass={fieldStyle} preload search={findLeases}
+            disabled={!input.suggestedTenantId} value={input.suggestedLeaseId}
+            onChange={(id) => change('suggestedLeaseId', id)} />
           {replacement && (
             <label>
               Replacement reason{' '}
