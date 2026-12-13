@@ -8,6 +8,7 @@ export interface HelpTopic {
   permissions?: readonly string[];
   roles?: readonly string[];
   note?: string;
+  handoverUat?: boolean;
 }
 
 export const helpTopics: readonly HelpTopic[] = [
@@ -64,8 +65,8 @@ export const helpTopics: readonly HelpTopic[] = [
   {
     id: 'statements', title: 'Generate an internal financial statement', roles: ['ADMIN'], permissions: ['finance:statement_read'],
     intro: 'Use financial statements to review recorded activity for a selected scope and time period.',
-    steps: ['Open Financial Statements and choose the reporting scope and dates.',
-      'Check the report cutoffs, balances, and any reconciliation warnings.',
+    steps: ['Open Financial Statements and choose the reporting scope. Use the July–June financial-year preset or enter custom dates.',
+      'Check the report cutoffs, balances, and any reconciliation warnings. The current financial year runs through today in EAT.',
       'Export the statement if your account permits it. Follow the approved disclosure process before sharing financial information.'],
     to: '/finance/statements', action: 'Open Financial Statements',
   },
@@ -91,6 +92,24 @@ export const helpTopics: readonly HelpTopic[] = [
       'Open a maintenance request, work order, or inspection from the available queue.',
       'Review the record and use the action available for your assignment. Add clear notes when sending work for review or referring a defect.'],
     to: '/operational-dashboard', action: 'Open Operational Dashboard',
+  },
+  {
+    id: 'annex-tenant', title: 'Review and sign an Annex 1 handover', roles: ['TENANT'], handoverUat: true,
+    intro: 'The notification bell shows an alert when your Annex 1 handover is ready to acknowledge.',
+    steps: ['Open Annex 1 handovers from Dashboard or the alert. Select View for the correct lease and version.',
+      'Download the issued PDF and review the checklist. Acknowledge receipt and either agree with the condition or select the items you want staff to review.',
+      'If you agree, draw your signature, confirm consent and select Sign handover. Return after the agency countersigns to download the signed PDF.'],
+    to: '/inspection-handovers', action: 'Open Annex 1 handovers',
+  },
+  {
+    id: 'annex-staff', title: 'Prepare and review Annex 1 handovers',
+    roles: ['ADMIN', 'CARETAKER', 'PROPERTY_MANAGER', 'FINANCE_OFFICER'], handoverUat: true,
+    intro: 'Annex 1 handovers link the finalised inspection to a lease and preserve each issued version.',
+    steps: ['Complete the Annex 1 unit checklist and submit it for independent inspection review. From the finalised record, select Prepare Annex 1 handover and choose the lease.',
+      'Enter deposit and goodwill as separate references. Finance verifies the references before an administrator other than the preparer issues the handover.',
+      'Open View in the handover register to review the findings, references and available actions. The designated agency signer countersigns after the tenant has signed.'],
+    note: 'The handover records references. It does not post charges, payments, refunds or deductions.',
+    to: '/inspection-handovers', action: 'Open Annex 1 handovers',
   },
   {
     id: 'users', title: 'Manage user accounts', permissions: ['user:read', 'user:list'],
