@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { EntitySelector } from '@/components/ui/EntitySelector';
 import { Modal } from '@/components/ui/Modal';
@@ -24,6 +24,7 @@ export function AddOwnershipShare({
   propertyId: string;
   onSaved: () => void;
 }) {
+  const formId = useId();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -87,9 +88,19 @@ export function AddOwnershipShare({
         title="Add Ownership Share"
         closeOnOverlayClick={!saving}
         showCloseButton={!saving}
+        footer={
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={close} disabled={saving}>
+              Cancel
+            </Button>
+            <Button type="submit" form={formId} disabled={saving}>
+              {saving ? 'Saving…' : 'Save ownership share'}
+            </Button>
+          </div>
+        }
       >
         {open && (
-          <form className="grid gap-3" onSubmit={(event) => void submit(event)}>
+          <form id={formId} className="grid gap-3" onSubmit={(event) => void submit(event)}>
             <EntitySelector
               label="Landlord"
               name="landlord"
@@ -147,19 +158,6 @@ export function AddOwnershipShare({
                 {error}
               </p>
             )}
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={close}
-                disabled={saving}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={saving}>
-                {saving ? 'Saving…' : 'Save ownership share'}
-              </Button>
-            </div>
           </form>
         )}
       </Modal>
