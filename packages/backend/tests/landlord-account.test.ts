@@ -83,3 +83,36 @@ it.each([undefined, '', '   '])('creates an unlinked landlord and its audit for 
     vi.unstubAllEnvs();
   }
 });
+
+it('saves blank registration numbers as null and returns a conflict for a duplicate number', async () => {
+  vi.stubEnv('SUPABASE_URL', 'https://example.test');
+  vi.stubEnv('SUPABASE_ANON_KEY', 'test-anon');
+  try {
+    const admin = await account('ADMIN');
+    provider.getUser.mockResolvedValue({ data: { user: { id: admin.supabaseId, email: admin.email } }, error: null });
+    const api = request(createApp());
+    const create = (body: { type: 'INDIVIDUAL' | 'CORPORATE'; identification?: string; registrationNo?: string }) =>
+      api.post('/v1/api/landlords')
+        .set('Authorization', 'Bearer ' + admin.supabaseId)
+        .send({ name: 'Registration number regression', ...body });
+
+    for (const registrationNo of [undefined, '', '', '   ']) {
+      const identification = randomUUID();
+      const response = await create({ type: 'INDIVIDUAL', identification, registrationNo }).expect(201);
+      expect(response.body.registrationNo).toBeNull();
+      const saved = await prisma.landlord.findUniqueOrThrow({ where: { identification } });
+      expect(saved.registrationNo).toBeNull();
+    }
+
+    const registrationNo = randomUUID();
+    await create({ type: 'CORPORATE', registrationNo }).expect(201);
+    const duplicate = await create({ type: 'CORPORATE', registrationNo }).expect(409);
+    expect(duplicate.body.error).toMatchObject({
+      code: 'CONFLICT',
+      message: 'Landlord with this registration number already exists',
+    });
+    expect(await prisma.landlord.count({ where: { registrationNo } })).toBe(1);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
