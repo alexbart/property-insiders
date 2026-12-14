@@ -1,4 +1,4 @@
-import type { PrismaClient, Prisma } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import { prisma } from '@lib/prisma';
 import { auditService } from '@modules/audit/audit.service';
 import { NotFoundError, ConflictError } from '@middleware/error-handler';
@@ -156,9 +156,10 @@ export class LandlordService {
       }
     }
 
-    if (data.registrationNo) {
+    const registrationNo = data.registrationNo?.trim() ? data.registrationNo : null;
+    if (registrationNo) {
       const existing = await tx.landlord.findUnique({
-        where: { registrationNo: data.registrationNo },
+        where: { registrationNo },
       });
       if (existing) {
         throw new ConflictError('Landlord with this registration number already exists');
@@ -182,7 +183,7 @@ export class LandlordService {
         email: data.email ?? null,
         phone: data.phone ?? null,
         identification: data.identification ?? null,
-        registrationNo: data.registrationNo ?? null,
+        registrationNo,
         addressLine1: data.addressLine1 ?? null,
         addressLine2: data.addressLine2 ?? null,
         city: data.city ?? null,
@@ -194,6 +195,14 @@ export class LandlordService {
         createdBy: actorId,
         updatedBy: actorId,
       },
+    }).catch((cause: unknown) => {
+      if (cause instanceof Prisma.PrismaClientKnownRequestError && cause.code === 'P2002') {
+        const target = cause.meta?.['target'];
+        if (Array.isArray(target) && target.some((field: unknown) => field === 'registration_no' || field === 'registrationNo')) {
+          throw new ConflictError('Landlord with this registration number already exists');
+        }
+      }
+      throw cause;
     });
 
     await auditService.logInTransaction(tx, {
