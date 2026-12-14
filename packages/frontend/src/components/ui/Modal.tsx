@@ -11,6 +11,7 @@ interface ModalProps {
   title?: string;
   description?: string;
   children: ReactNode;
+  footer?: ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl' | 'full';
   showCloseButton?: boolean;
   closeOnOverlayClick?: boolean;
@@ -30,6 +31,7 @@ export function Modal({
   title,
   description,
   children,
+  footer,
   size = 'md',
   showCloseButton = true,
   closeOnOverlayClick = true,
@@ -60,9 +62,15 @@ export function Modal({
               leaveFrom="opacity-100 scale-100"
               leaveTo="opacity-0 scale-95"
             >
-              <Dialog.Panel className={clsx('w-full transform overflow-hidden rounded-2xl bg-white text-left align-middle shadow-xl transition-all', sizes[size])}>
+              <Dialog.Panel
+                className={clsx(
+                  'w-full transform overflow-hidden rounded-2xl bg-white text-left align-middle shadow-xl transition-all',
+                  sizes[size],
+                  footer && 'flex max-h-[calc(100dvh-2rem)] flex-col',
+                )}
+              >
                 {(title || showCloseButton) && (
-                  <div className="flex items-start justify-between p-4 border-b border-gray-200">
+                  <div className="flex shrink-0 items-start justify-between p-4 border-b border-gray-200">
                     <div>
                       {title && (
                         <Dialog.Title className="text-lg font-semibold text-gray-900">
@@ -87,7 +95,10 @@ export function Modal({
                     )}
                   </div>
                 )}
-                <div className="p-4">{children}</div>
+                <div className={clsx('p-4', footer && 'min-h-0 overflow-y-auto')}>{children}</div>
+                {footer && (
+                  <footer className="shrink-0 border-t border-gray-200 p-4">{footer}</footer>
+                )}
               </Dialog.Panel>
             </Transition.Child>
           </div>
