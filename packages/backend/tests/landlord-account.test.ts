@@ -98,7 +98,11 @@ it('saves blank registration numbers as null and returns a conflict for a duplic
 
     for (const registrationNo of [undefined, '', '', '   ']) {
       const identification = randomUUID();
-      const response = await create({ type: 'INDIVIDUAL', identification, registrationNo }).expect(201);
+      const response = await create({
+        type: 'INDIVIDUAL',
+        identification,
+        ...(registrationNo === undefined ? {} : { registrationNo }),
+      }).expect(201);
       expect(response.body.registrationNo).toBeNull();
       const saved = await prisma.landlord.findUniqueOrThrow({ where: { identification } });
       expect(saved.registrationNo).toBeNull();
