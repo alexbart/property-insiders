@@ -62,3 +62,19 @@ it('submits an end-dated share for a selected active landlord and refreshes owne
     endDate: '2026-12-13T00:00:00.000Z',
   });
 });
+
+it.each(['Cancel', 'Close'])('dismisses the ownership dialog using %s', async (action) => {
+  mocks.landlords.mockResolvedValue({ landlords: [] });
+  render(<AddOwnershipShare propertyId="property-fixture" onSaved={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Add Ownership Share' }));
+
+  const dialog = await screen.findByRole('dialog', { name: 'Add Ownership Share' });
+  const saveButton = within(dialog).getByRole('button', { name: 'Save ownership share' }) as HTMLButtonElement;
+  const cancelButton = within(dialog).getByRole('button', { name: 'Cancel' });
+  expect(saveButton.form).toContainElement(within(dialog).getByLabelText('Ownership percentage'));
+  expect(saveButton.closest('footer')).toContainElement(cancelButton);
+  expect(saveButton.form).not.toContainElement(saveButton);
+
+  fireEvent.click(within(dialog).getByRole('button', { name: action, exact: true }));
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
+});
