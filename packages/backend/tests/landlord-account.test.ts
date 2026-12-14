@@ -84,32 +84,40 @@ it.each([undefined, '', '   '])('creates an unlinked landlord and its audit for 
   }
 });
 
-it('saves blank registration numbers as null and returns a conflict for a duplicate number', async () => {
+it('saves blank optional identifiers as null and rejects duplicate registration numbers', async () => {
   vi.stubEnv('SUPABASE_URL', 'https://example.test');
   vi.stubEnv('SUPABASE_ANON_KEY', 'test-anon');
   try {
     const admin = await account('ADMIN');
     provider.getUser.mockResolvedValue({ data: { user: { id: admin.supabaseId, email: admin.email } }, error: null });
     const api = request(createApp());
-    const create = (body: { type: 'INDIVIDUAL' | 'CORPORATE'; identification?: string; registrationNo?: string }) =>
+    const create = (body: { type: 'INDIVIDUAL' | 'CORPORATE'; identification?: string; registrationNo?: string; email?: string }) =>
       api.post('/v1/api/landlords')
         .set('Authorization', 'Bearer ' + admin.supabaseId)
         .send({ name: 'Registration number regression', ...body });
 
-    for (const registrationNo of [undefined, '', '', '   ']) {
+    for (const blank of [undefined, '', '', '   ']) {
       const identification = randomUUID();
       const response = await create({
         type: 'INDIVIDUAL',
         identification,
-        ...(registrationNo === undefined ? {} : { registrationNo }),
+        ...(blank === undefined ? {} : { email: blank, registrationNo: blank }),
       }).expect(201);
-      expect(response.body.registrationNo).toBeNull();
+      expect(response.body).toMatchObject({ email: null, registrationNo: null });
       const saved = await prisma.landlord.findUniqueOrThrow({ where: { identification } });
-      expect(saved.registrationNo).toBeNull();
+      expect(saved).toMatchObject({ email: null, registrationNo: null });
     }
 
     const registrationNo = randomUUID();
-    await create({ type: 'CORPORATE', registrationNo }).expect(201);
+    for (const registration of [randomUUID(), registrationNo]) {
+      const response = await create({
+        type: 'CORPORATE',
+        registrationNo: registration,
+        email: '',
+        identification: '',
+      }).expect(201);
+      expect(response.body).toMatchObject({ email: null, identification: null });
+    }
     const duplicate = await create({ type: 'CORPORATE', registrationNo }).expect(409);
     expect(duplicate.body.error).toMatchObject({
       code: 'CONFLICT',
