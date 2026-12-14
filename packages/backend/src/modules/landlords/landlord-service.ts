@@ -138,18 +138,20 @@ export class LandlordService {
     requestId: string,
     actorId: string
   ): Promise<LandlordWithRelations> {
-    if (data.email) {
+    const email = data.email?.trim() ? data.email : null;
+    const identification = data.identification?.trim() ? data.identification : null;
+    if (email) {
       const existing = await tx.landlord.findUnique({
-        where: { email: data.email },
+        where: { email },
       });
       if (existing) {
         throw new ConflictError('Landlord with this email already exists');
       }
     }
 
-    if (data.identification) {
+    if (identification) {
       const existing = await tx.landlord.findUnique({
-        where: { identification: data.identification },
+        where: { identification },
       });
       if (existing) {
         throw new ConflictError('Landlord with this identification already exists');
@@ -180,9 +182,9 @@ export class LandlordService {
       data: {
         type: data.type,
         name: data.name,
-        email: data.email ?? null,
+        email,
         phone: data.phone ?? null,
-        identification: data.identification ?? null,
+        identification,
         registrationNo,
         addressLine1: data.addressLine1 ?? null,
         addressLine2: data.addressLine2 ?? null,
@@ -198,8 +200,16 @@ export class LandlordService {
     }).catch((cause: unknown) => {
       if (cause instanceof Prisma.PrismaClientKnownRequestError && cause.code === 'P2002') {
         const target = cause.meta?.['target'];
-        if (Array.isArray(target) && target.some((field: unknown) => field === 'registration_no' || field === 'registrationNo')) {
-          throw new ConflictError('Landlord with this registration number already exists');
+        if (Array.isArray(target)) {
+          if (target.includes('email')) {
+            throw new ConflictError('Landlord with this email already exists');
+          }
+          if (target.includes('identification')) {
+            throw new ConflictError('Landlord with this identification already exists');
+          }
+          if (target.includes('registration_no') || target.includes('registrationNo')) {
+            throw new ConflictError('Landlord with this registration number already exists');
+          }
         }
       }
       throw cause;
