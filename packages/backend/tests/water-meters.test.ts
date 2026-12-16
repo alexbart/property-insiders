@@ -192,6 +192,11 @@ it.each(['uat', 'production'] as const)('reviews private photographed handovers 
   await post(queue, caretaker).send({ kind: 'MONTHLY', readingOn: '2025-01-20', reading: '125', photo: 'abcd' }).expect(400);
   const moveIn = (await submit('MOVE_IN', '2025-01-10', '125').expect(201)).body;
   expect(moveIn).not.toHaveProperty('photo');
+  const alerts = scope + '/notifications';
+  const notice = { id: moveIn.id, propertyId: property.id, unitId: unit.id };
+  expect((await get(alerts, manager).expect(200)).body).toEqual({ pending: [notice], approved: [] });
+  expect((await get(alerts, outside).expect(200)).body).toEqual({ pending: [], approved: [] });
+  expect((await get(alerts, caretaker).expect(200)).body).toEqual({ pending: [], approved: [] });
   expect((await get(unitUrl, manager).expect(200)).body.meters[0].readings).toHaveLength(0);
   await review(moveIn.id, caretaker).expect(403);
   await review(moveIn.id, outside).expect(404);
@@ -199,6 +204,8 @@ it.each(['uat', 'production'] as const)('reviews private photographed handovers 
   await get(queue + '/' + moveIn.id + '/photo', manager).expect('Content-Type', /image\/jpeg/).expect(200);
   await submit('MOVE_IN', '2025-01-10', '125').expect(409);
   await review(moveIn.id, manager).expect(200);
+  expect((await get(alerts, manager).expect(200)).body).toEqual({ pending: [], approved: [] });
+  expect((await get(alerts, caretaker).expect(200)).body).toEqual({ pending: [], approved: [notice] });
   await review(moveIn.id, admin).expect(409);
 
   const month = (await submit('MONTHLY', '2025-01-31', '130').expect(201)).body;

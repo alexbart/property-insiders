@@ -430,6 +430,12 @@ it('keeps legacy reasons and all approval and readiness explanations private', a
   await staff('approve')
     .send({ expectedRevision: 1, reason: 'Staff approval' })
     .expect(200);
+  const alerts = tenancy + '/notifications';
+  expect((await app.get(alerts).set('x-test-user', f.account.id).expect(200)).body)
+    .toEqual({ approved: [saved.id], dispatched: [] });
+  const outsider = await fixture();
+  expect((await app.get(alerts).set('x-test-user', outsider.account.id).expect(200)).body)
+    .toEqual({ approved: [], dispatched: [] });
   await staff('ready')
     .send({ expectedRevision: 2, reason: 'Staff work order preparation' })
     .expect(200);

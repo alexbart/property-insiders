@@ -208,23 +208,28 @@ const selection = {
   updatedAt: true,
 } satisfies Prisma.MaintenanceRequestSelect;
 
-async function tenantContractors(tx: Tx, item: { id: string; propertyId: string; category: MaintenanceCategory; status: MaintenanceStatus }) {
-  if (item.status !== 'READY_FOR_WORK_ORDER') return [];
-  const now = new Date();
-  const rows = await tx.workOrderVendorEngagement.findMany({
-    where: {
-      workOrder: { requestId: item.id, propertyId: item.propertyId },
-      status: 'DISPATCHED',
+function activeContractorEngagement(now: Date): Prisma.WorkOrderVendorEngagementWhereInput {
+  return {
+    status: 'DISPATCHED',
+    startsAt: { lte: now },
+    endsAt: { gt: now },
+    approval: {
       startsAt: { lte: now },
       endsAt: { gt: now },
-      approval: {
-        propertyId: item.propertyId,
-        category: item.category,
-        startsAt: { lte: now },
-        endsAt: { gt: now },
-        revokedAt: null,
-        vendor: { type: 'ORGANISATION', status: 'ACTIVE', phone: { not: null } },
-      },
+      revokedAt: null,
+      vendor: { type: 'ORGANISATION', status: 'ACTIVE', phone: { not: null } },
+    },
+  };
+}
+
+async function tenantContractors(tx: Tx, item: { id: string; propertyId: string; category: MaintenanceCategory; status: MaintenanceStatus }, now = new Date()) {
+  if (item.status !== 'READY_FOR_WORK_ORDER') return [];
+  const rows = await tx.workOrderVendorEngagement.findMany({
+    where: {
+      AND: [activeContractorEngagement(now), {
+        workOrder: { requestId: item.id, propertyId: item.propertyId },
+        approval: { propertyId: item.propertyId, category: item.category },
+      }],
     },
     select: {
       verificationVersion: true,
@@ -302,6 +307,41 @@ propertyView.use(asyncHandler(authenticate), (_req, res, next) => {
   next();
 });
 maintenanceRouter.use('/property-maintenance', propertyView);
+
+tenant.get('/notifications', asyncHandler(async (req, res) => {
+  const result = await prisma.$transaction(async tx => {
+    const actor = await access(tx, req, RoleName.TENANT, Permission.MAINTENANCE_OWN);
+    const tenant = await tx.tenant.findUnique({ where: { userId: actor.id } });
+    if (tenant?.status !== 'ACTIVE') return { approved: [], dispatched: [] };
+    const scope = identityScope(tenant, actor);
+    const now = new Date();
+    const cutoff = new Date(now.getTime() - 7 * 86400000);
+    const [approved, candidates] = await Promise.all([
+      tx.maintenanceRequestEvent.findMany({
+        where: {
+          status: 'APPROVED', createdAt: { gte: cutoff },
+          request: { ...scope, status: { in: ['APPROVED', 'READY_FOR_WORK_ORDER'] } },
+        },
+        select: { requestId: true }, distinct: ['requestId'],
+        orderBy: [{ createdAt: 'desc' }, { requestId: 'asc' }], take: 10,
+      }),
+      tx.maintenanceRequest.findMany({
+        where: {
+          ...scope, status: 'READY_FOR_WORK_ORDER',
+          workOrder: { vendorEngagements: { some: activeContractorEngagement(now) } },
+        },
+        select: { id: true, propertyId: true, category: true, status: true },
+        orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }], take: 10,
+      }),
+    ]);
+    const available = await Promise.all(candidates.map(row => tenantContractors(tx, row, now)));
+    return {
+      approved: approved.map(row => row.requestId),
+      dispatched: candidates.filter((_row, index) => available[index]?.length).map(row => row.id),
+    };
+  }, { isolationLevel: 'RepeatableRead' });
+  res.json(result);
+}));
 
 tenant.get(
   '/eligible-tenancies',

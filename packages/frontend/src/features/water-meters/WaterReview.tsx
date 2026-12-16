@@ -108,7 +108,7 @@ export function WaterReadingReviews({ rows, leases, url, busy, canReview, userId
       </tr></thead>
       <tbody className="divide-y">{rows.map(row => {
         const path = url + '/' + encodeURIComponent(row.id);
-        return <tr key={row.id} className="align-top">
+        return <tr key={row.id} id={'water-reading-' + row.id} tabIndex={-1} className="align-top focus:bg-teal-50">
           <th scope="row" className="p-2 font-medium">
             {onDay(row.readingOn)} · {readingKind(row.kind)} · {row.litres / 1000} m³
             {row.leaseId && <span className="block">{references.get(row.leaseId) ?? 'Lease handover'}</span>}
