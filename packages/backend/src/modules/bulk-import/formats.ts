@@ -89,14 +89,15 @@ function bounded(rows: ImportRow[]) {
 export async function parseRows(format: 'csv' | 'xlsx', bytes: Buffer): Promise<ImportRow[]> {
   const rows: ImportRow[] = [];
   if (format === 'csv') {
-    const records = parse(bytes, { bom: true, trim: true, skip_empty_lines: true, info: true, max_record_size: 16000,
+    const records = parse<{ record: Record<string, string>; info: { lines: number } }>(bytes, {
+      bom: true, trim: true, skip_empty_lines: true, info: true, max_record_size: 16000,
       columns: (header: string[]) => {
         if (!header.includes('sheet') || new Set(header).size !== header.length || header.some((name) => !csvColumns.includes(name))) {
           throw new ValidationError('CSV headers must match the download template');
         }
         return header;
       },
-    }) as Array<{ record: Record<string, string>; info: { lines: number } }>;
+    });
     for (const { record, info } of records) {
       const { sheet = '', ...fields } = record;
       if (!isSheet(sheet)) throw new ValidationError(`CSV line ${info.lines} has an unknown sheet value`);
