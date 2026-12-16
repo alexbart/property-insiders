@@ -31,10 +31,17 @@ it('browses and opens a filtered listing without an authentication session', asy
     unitType: null,
     photoIds: [],
   };
+  const property = {
+    ...land,
+    id: '970c6b25-f77b-480a-a3db-df544d83c8c1',
+    kind: 'PROPERTY',
+    title: 'Ravine commercial building',
+    acreage: null,
+  };
   const fetch = vi.fn(async (url: string) => {
     if (url.endsWith('/' + land.id)) return Response.json(land);
     return Response.json({
-      listings: url.includes('kind=LAND') ? [land] : [rental, land],
+      listings: url.includes('kind=PROPERTY') ? [property] : url.includes('kind=LAND') ? [land] : [rental, land, property],
       hasMore: false,
     });
   });
@@ -48,6 +55,11 @@ it('browses and opens a filtered listing without an authentication session', asy
     await screen.findByRole('link', { name: rental.title }),
   ).toBeInTheDocument();
   const category = screen.getByRole('navigation', { name: 'Listing categories' });
+  expect(screen.getByRole('heading', { name: 'About Us' })).toBeInTheDocument();
+  fireEvent.click(within(category).getByRole('link', { name: 'Property' }));
+  expect(await screen.findByRole('heading', { name: 'Property listings' })).toBeInTheDocument();
+  expect(await screen.findByRole('link', { name: property.title })).toBeInTheDocument();
+  expect(fetch.mock.calls.some(([url]) => url.includes('kind=PROPERTY'))).toBe(true);
   fireEvent.click(within(category).getByRole('link', { name: 'Land for sale' }));
   expect(await screen.findByRole('heading', { name: 'Land listings' })).toBeInTheDocument();
   const landLink = await screen.findByRole('link', { name: land.title });

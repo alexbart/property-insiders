@@ -113,6 +113,7 @@ function StaffApplication(): JSX.Element {
           {/* Protected routes - no specific permission required beyond authentication */}
           <Route element={<ProtectedRoute />}>
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/property-maintenance" element={<MaintenancePage key="property-maintenance" staff readOnly />} />
             <Route path="/deposit-deductions" element={<DepositDeductionPage />} />
             <Route element={<ListingEnquiriesRouteGuard />}>
               <Route path="/listing-enquiries" element={<ListingEnquiriesInbox />} />

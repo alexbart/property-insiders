@@ -2,6 +2,7 @@ import { PortfolioPanel } from '@/features/portfolio/PortfolioPanel';
 import { LeaseDirectory } from '@/features/leases/LeasesPage';
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, Link, useLocation, useNavigate } from 'react-router-dom';
+import { showWaterReviewLinks } from '@/features/water-meters/WaterMetersPage';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -214,6 +215,12 @@ export function PropertyDetailPage(): JSX.Element {
           <p className="text-gray-500 mt-1">Reference: <span className="font-mono text-sm">{property.reference}</span></p>
         </div>
       </div>
+
+      {hasRole('LANDLORD') && showWaterReviewLinks && (
+        <Link className="font-semibold underline" to={'/water-meters/' + encodeURIComponent(property.id)}>
+          Water meters and bill estimates
+        </Link>
+      )}
 
       <div className="border-b border-gray-200">
         <nav className="flex gap-1" aria-label="Property tabs">

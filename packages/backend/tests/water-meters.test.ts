@@ -97,6 +97,28 @@ it('enforces scope and one active meter, preserves correction history, and previ
     { litres: 134500, effectiveLitres: 134500, preview: { usageLitres: 8500 } },
     { litres: 145000, effectiveLitres: 145000, preview: { usageLitres: null, status: 'MISSING_PERIOD_READING' } },
   ]);
+  const [owner, formerOwner] = await Promise.all([account('LANDLORD'), account('LANDLORD')]);
+  for (const [actor, endDate] of [[owner, null], [formerOwner, new Date('2025-02-01')]] as const) {
+    const landlord = await prisma.landlord.create({ data: { userId: actor.id, type: 'INDIVIDUAL', name: actor.email } });
+    await prisma.ownershipShare.create({ data: {
+      landlordId: landlord.id, propertyId: property.id, percentage: 25,
+      startDate: new Date('2025-01-01'), endDate,
+    } });
+  }
+  vi.stubEnv('WATER_METER_REVIEW_UAT_ENABLED', 'true');
+  const ownerUrl = unitUrl.replace('/water-meters/', '/water-meters/landlord/');
+  const ownerHistory = (await get(ownerUrl, owner).expect(200)).body;
+  expect(ownerHistory.billing).toBe('PREVIEW_ONLY');
+  expect(ownerHistory.meters[0].readings[1]).toMatchObject({
+    effectiveLitres: 134500, preview: { estimateMinor: 59500 },
+  });
+  expect(ownerHistory.meters[0].readings[0]).not.toHaveProperty('recordedBy');
+  expect(ownerHistory.meters[0].readings[0]).not.toHaveProperty('corrections');
+  await get(ownerUrl, formerOwner).expect(404);
+  await get(ownerUrl.replace(unit.id, randomUUID()), owner).expect(404);
+  await get(ownerUrl, officer).expect(403);
+  vi.stubEnv('WATER_METER_REVIEW_UAT_ENABLED', 'false');
+
   await expect(prisma.waterMeterReading.update({ where: { id: january.id }, data: { litres: 1 } })).rejects.toThrow();
   await post(meterUrl + '/retire').send({ retiredOn: '2025-04-30', closing: '146', reason: 'Meter replacement' }).expect(200);
   await post(unitUrl + '/meters').send({ serial: randomUUID(), assignedOn: '2025-04-29', opening: '0' }).expect(409);

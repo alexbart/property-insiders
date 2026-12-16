@@ -836,6 +836,8 @@ model Unit {
   bathrooms       Int?
   selfContained   Boolean  @default(false) @map("self_contained")
   hasGarden       Boolean  @default(false) @map("has_garden")
+  hasParking      Boolean  @default(false) @map("has_parking")
+  hasOwnCompound  Boolean  @default(false) @map("has_own_compound")
   genderNeutral   Boolean  @default(true) @map("gender_neutral")
   studentsAllowed Boolean  @default(false) @map("students_allowed")
 
@@ -2122,6 +2124,7 @@ model CompanySettings {
 enum PublicListingKind {
   RENTAL
   LAND
+  PROPERTY
 }
 
 enum PublicListingStatus {

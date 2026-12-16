@@ -20,7 +20,7 @@ import { getProperty, listProperties } from '@/features/properties/api';
 import type { PropertyMedia } from '@/features/properties/types';
 import { unitsApi } from '@/features/units/api';
 
-type Kind = 'RENTAL' | 'LAND';
+type Kind = 'RENTAL' | 'LAND' | 'PROPERTY';
 type Listing = {
   id: string;
   kind: Kind;
@@ -96,7 +96,8 @@ function Price({ listing }: { listing: Listing }) {
 }
 
 function listingType(listing: Listing) {
-  return listing.kind === 'LAND' ? 'Land for sale' : 'For rent';
+  if (listing.kind === 'LAND') return 'Land for sale';
+  return listing.kind === 'RENTAL' ? 'For rent' : 'Property';
 }
 
 function listingSize(listing: Listing) {
@@ -237,6 +238,7 @@ export function PublicCatalogue() {
     { name: 'All listings', value: '', icon: null },
     { name: 'Rentals', value: 'RENTAL', icon: Building2 },
     { name: 'Land for sale', value: 'LAND', icon: Trees },
+    { name: 'Property', value: 'PROPERTY', icon: Building2 },
   ];
   const categoryUrl = (value: string) => {
     const next = new URLSearchParams(id ? '' : params);
@@ -246,7 +248,8 @@ export function PublicCatalogue() {
     return '/browse' + (next.size ? '?' + next.toString() : '');
   };
   const resultTitle = currentKind === 'RENTAL' ? 'Rental listings' :
-    currentKind === 'LAND' ? 'Land listings' : 'Available listings';
+    currentKind === 'LAND' ? 'Land listings' :
+    currentKind === 'PROPERTY' ? 'Property listings' : 'Available listings';
 
   return (
     <div className="flex min-h-screen flex-col bg-stone-50 text-slate-900">
@@ -265,8 +268,25 @@ export function PublicCatalogue() {
       {!id && (
         <section className="bg-teal-950 text-white">
           <div className="mx-auto max-w-7xl px-4 pb-8 pt-10 sm:px-7 sm:pt-14">
-            <h1 className="max-w-3xl text-4xl font-bold tracking-tight sm:text-5xl">Find rentals and land for sale</h1>
-            <p className="mt-3 text-base text-teal-100">Explore available properties in Eldama Ravine and beyond.</p>
+            <div className="grid items-center gap-6 lg:grid-cols-[1.3fr_1fr] lg:gap-12">
+              <div>
+                <h1 className="max-w-2xl text-4xl font-bold tracking-tight sm:text-5xl">
+                  Find rentals, land and property
+                </h1>
+                <p className="mt-3 flex items-center gap-2 text-teal-100">
+                  <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  Eldama Ravine, Kenya
+                </p>
+              </div>
+              <section aria-labelledby="storefront-about" className="border-l border-white/30 pl-5 sm:pl-6">
+                <h2 id="storefront-about" className="text-sm font-semibold text-teal-100">About Us</h2>
+                <p className="mt-2 text-xl font-semibold sm:text-2xl">Building Value, Securing Your Future.</p>
+                <p className="mt-2 max-w-prose text-sm leading-relaxed text-teal-100 sm:text-base">
+                  Property Insiders Commercial Agency Ltd. connects you with verified plots,
+                  commercial spaces, and construction solutions across Eldama Ravine.
+                </p>
+              </section>
+            </div>
             <nav aria-label="Listing categories" className="mt-7 flex flex-wrap gap-2">
               {categoryLinks.map(({ name, value, icon: Icon }) => (
                 <Link key={name} to={categoryUrl(value)} aria-current={currentKind === value ? 'page' : undefined}
@@ -498,7 +518,8 @@ export function AdminListings() {
       area: values.get('area'),
       price: values.get('price'),
       photoIds: selectedPhotos,
-      ...(kind === 'RENTAL' ? { unitId } : { acreage: values.get('acreage') }),
+      ...(kind === 'RENTAL' ? { unitId } : {}),
+      ...(kind === 'LAND' ? { acreage: values.get('acreage') } : {}),
     }).then((saved) => {
       if (saved) {
         form.reset();
@@ -527,12 +548,13 @@ export function AdminListings() {
             className={control}
             value={kind}
             onChange={(event) => {
-              setKind(event.target.value === 'LAND' ? 'LAND' : 'RENTAL');
+              setKind(event.target.value as Kind);
               selectProperty('');
             }}
           >
             <option value="RENTAL">Rental unit</option>
             <option value="LAND">Land for sale</option>
+            <option value="PROPERTY">Property</option>
           </select>
         </label>
         <EntitySelector
@@ -589,7 +611,7 @@ export function AdminListings() {
           />
         </label>
         <label className="grid gap-1">
-          {kind === 'RENTAL' ? 'Monthly rent (KES)' : 'Asking price (KES)'}
+          {kind === 'RENTAL' ? 'Monthly rent (KES)' : 'Advertised price (KES)'}
           <input
             className={control}
             name="price"
@@ -709,7 +731,7 @@ export function AdminListings() {
                   <span className="mt-1 block text-xs text-gray-600 dark:text-slate-300">
                     {listing.kind === 'RENTAL'
                       ? 'Per month'
-                      : listing.acreage + ' acres'}
+                      : listing.kind === 'LAND' ? listing.acreage + ' acres' : 'Advertised price'}
                   </span>
                 </TableCell>
                 <TableCell className="py-3">

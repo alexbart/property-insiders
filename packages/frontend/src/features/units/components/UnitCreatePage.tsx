@@ -27,7 +27,8 @@ export function UnitCreatePage() {
     bedrooms: undefined,
     bathrooms: undefined,
     selfContained: true,
-    hasGarden: false,
+    hasOwnCompound: false,
+    hasParking: false,
     genderNeutral: true,
     studentsAllowed: true,
     description: '',
@@ -277,10 +278,17 @@ export function UnitCreatePage() {
             </label>
             <label className="flex items-center gap-2 cursor-pointer">
               <Checkbox
-                checked={formData.hasGarden}
-                onChange={() => handleBooleanChange('hasGarden')}
+                checked={formData.hasOwnCompound}
+                onChange={() => handleBooleanChange('hasOwnCompound')}
               />
-              <span className="text-sm">Has Garden</span>
+              <span className="text-sm">Own compound</span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <Checkbox
+                checked={formData.hasParking}
+                onChange={() => handleBooleanChange('hasParking')}
+              />
+              <span className="text-sm">Parking</span>
             </label>
             <label className="flex items-center gap-2 cursor-pointer">
               <Checkbox

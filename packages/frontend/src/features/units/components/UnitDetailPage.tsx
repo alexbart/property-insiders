@@ -186,8 +186,12 @@ export function UnitDetailPage() {
               <span className="font-medium">{unit.selfContained ? 'Yes' : 'No'}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-gray-500">Has Garden</span>
-              <span className="font-medium">{unit.hasGarden ? 'Yes' : 'No'}</span>
+              <span className="text-gray-500">Own compound</span>
+              <span className="font-medium">{unit.hasOwnCompound ? 'Yes' : 'No'}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-gray-500">Parking</span>
+              <span className="font-medium">{unit.hasParking ? 'Yes' : 'No'}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-gray-500">Gender Neutral</span>

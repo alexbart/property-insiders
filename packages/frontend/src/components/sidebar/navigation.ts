@@ -71,6 +71,7 @@ const navigationSections: NavigationSection[] = [
       { name: 'Maintenance triage', href: '/maintenance', icon: Wrench, permission: 'maintenance:read', role: 'ADMIN' },
       { name: 'Water meters', href: '/water-meters', icon: Droplets, permission: 'property:read', role: 'ADMIN', waterMeterUat: true },
       { name: 'Water meters', href: '/water-meters', icon: Droplets, permission: 'work-order:read', roles: ['CARETAKER', 'PROPERTY_MANAGER'], waterReviewUat: true },
+      { name: 'Property maintenance', href: '/property-maintenance', icon: Wrench, roles: ['LANDLORD', 'CARETAKER', 'PROPERTY_MANAGER', 'OPERATIONS_OFFICER', 'FINANCE_OFFICER', 'AGENT'] },
       { name: 'My Maintenance', href: '/my-maintenance', icon: Wrench, permission: 'maintenance:own', role: 'TENANT' },
       { name: 'Inspections', href: '/inspections', icon: ClipboardList, permission: 'inspection:read', roles: ['ADMIN', 'PROPERTY_MANAGER', 'CARETAKER'] },
       { name: 'Work Orders', href: '/work-orders', icon: Wrench, permission: 'work-order:read', roles: ['ADMIN', 'PROPERTY_MANAGER', 'CARETAKER'] },

@@ -27,7 +27,8 @@ export function UnitEditPage() {
     bedrooms: undefined,
     bathrooms: undefined,
     selfContained: true,
-    hasGarden: false,
+    hasOwnCompound: false,
+    hasParking: false,
     genderNeutral: true,
     studentsAllowed: true,
     description: '',
@@ -58,7 +59,8 @@ export function UnitEditPage() {
         bedrooms: data.bedrooms ?? undefined,
         bathrooms: data.bathrooms ?? undefined,
         selfContained: data.selfContained,
-        hasGarden: data.hasGarden,
+        hasOwnCompound: data.hasOwnCompound,
+        hasParking: data.hasParking,
         genderNeutral: data.genderNeutral,
         studentsAllowed: data.studentsAllowed,
         description: data.description || '',
@@ -296,10 +298,17 @@ export function UnitEditPage() {
             </label>
             <label className="flex items-center gap-2 cursor-pointer">
               <Checkbox
-                checked={formData.hasGarden}
-                onChange={() => handleBooleanChange('hasGarden')}
+                checked={formData.hasOwnCompound}
+                onChange={() => handleBooleanChange('hasOwnCompound')}
               />
-              <span className="text-sm">Has Garden</span>
+              <span className="text-sm">Own compound</span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <Checkbox
+                checked={formData.hasParking}
+                onChange={() => handleBooleanChange('hasParking')}
+              />
+              <span className="text-sm">Parking</span>
             </label>
             <label className="flex items-center gap-2 cursor-pointer">
               <Checkbox

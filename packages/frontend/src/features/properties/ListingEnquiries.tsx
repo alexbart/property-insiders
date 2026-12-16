@@ -18,7 +18,7 @@ type Status = 'NEW' | 'ASSIGNED' | 'IN_PROGRESS' | 'CLOSED';
 type Summary = {
   id: string;
   listingTitle: string;
-  listingKind: 'RENTAL' | 'LAND';
+  listingKind: 'RENTAL' | 'LAND' | 'PROPERTY';
   listingPrice: string;
   currency: string;
   propertyId: string;
@@ -313,7 +313,7 @@ function EnquiryDetail({
         Enquiry reference <strong>{row.id}</strong>
       </p>
       <p>
-        {row.listingKind === 'RENTAL' ? 'Rental' : 'Land'} ·{' '}
+        {listingKindLabel[row.listingKind]} ·{' '}
         {money(row.listingPrice, row.currency)}
       </p>
       <p>
@@ -608,6 +608,7 @@ export function ListingEnquiriesInbox() {
             <option value="">All types</option>
             <option value="RENTAL">Rentals</option>
             <option value="LAND">Land</option>
+            <option value="PROPERTY">Property</option>
           </select>
         </label>
         <label className="grid gap-1">
@@ -678,7 +679,7 @@ export function ListingEnquiriesInbox() {
                   >
                     {item.listingTitle}
                     <span className="mt-1 block text-xs font-normal text-gray-600 dark:text-slate-300">
-                      {item.listingKind === 'RENTAL' ? 'Rental' : 'Land'}
+                      {listingKindLabel[item.listingKind]}
                     </span>
                   </th>
                   <TableCell className="whitespace-nowrap py-3">
@@ -796,3 +797,5 @@ export function ListingEnquiriesRouteGuard() {
     (hasRole('PROPERTY_MANAGER') && hasPermission('property:read'));
   return allowed ? <Outlet /> : <Navigate to="/dashboard" replace />;
 }
+
+const listingKindLabel = { RENTAL: 'Rental', LAND: 'Land', PROPERTY: 'Property' } as const;
