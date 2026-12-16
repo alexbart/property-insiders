@@ -126,7 +126,16 @@ export class PropertyService {
     requestId: string,
     actorId: string
   ): Promise<PropertyWithRelations> {
-    const reference = await this.generatePropertyReference();
+    return this.client.$transaction((tx) => this.createPropertyInTransaction(tx, data, requestId, actorId));
+  }
+
+  async createPropertyInTransaction(
+    tx: Prisma.TransactionClient,
+    data: CreatePropertyRequest,
+    requestId: string,
+    actorId: string
+  ): Promise<PropertyWithRelations> {
+    const reference = await this.generatePropertyReference(tx);
 
     const ownershipShares: OwnershipShareInput[] = (data.ownershipShares ?? []).map(s => ({
       landlordId: s.landlordId,
@@ -136,76 +145,74 @@ export class PropertyService {
       notes: s.notes ?? null,
     }));
 
-    return this.client.$transaction(async (tx) => {
-      const property = await tx.property.create({
-        data: {
-          reference,
-          name: data.name,
-          description: data.description ?? null,
-          classification: data.classification,
-          type: data.type,
-          addressLine1: data.addressLine1 ?? null,
-          addressLine2: data.addressLine2 ?? null,
-          city: data.city ?? null,
-          county: data.county ?? null,
-          subCounty: data.subCounty ?? null,
-          postalCode: data.postalCode ?? null,
-          country: data.country ?? 'Kenya',
-          postalAddressLine1: data.postalAddressLine1 ?? null,
-          postalAddressLine2: data.postalAddressLine2 ?? null,
-          postalCity: data.postalCity ?? null,
-          postalCounty: data.postalCounty ?? null,
-          postalPostalCode: data.postalPostalCode ?? null,
-          postalCountry: data.postalCountry ?? 'Kenya',
-          latitude: data.latitude ?? null,
-          longitude: data.longitude ?? null,
-          notes: data.notes ?? null,
-          createdBy: actorId,
-          updatedBy: actorId,
-        },
-      });
-
-      if (ownershipShares.length > 0) {
-        await this.validateOwnershipPercentages(tx, property.id, ownershipShares);
-        await this.validateNoOverlappingOwnership(tx, property.id, ownershipShares);
-
-        for (const share of ownershipShares) {
-          await tx.ownershipShare.create({
-            data: {
-              propertyId: property.id,
-              landlordId: share.landlordId,
-              percentage: share.percentage,
-              startDate: new Date(share.startDate),
-              endDate: share.endDate ? new Date(share.endDate) : null,
-              notes: share.notes ?? null,
-              createdBy: actorId,
-            },
-          });
-        }
-      }
-
-      await auditService.logInTransaction(tx, {
-        requestId,
-        userId: actorId,
-        actorType: ActorType.USER,
-        action: 'PROPERTY_CREATED',
-        entity: 'Property',
-        entityId: property.id,
-        newValues: {
-          id: property.id,
-          reference: property.reference,
-          name: property.name,
-          classification: property.classification,
-          type: property.type,
-          status: property.status,
-          latitude: property.latitude?.toString(),
-          longitude: property.longitude?.toString(),
-        },
-        metadata: { createdBy: actorId },
-      });
-
-      return this.getPropertyById(property.id, { client: tx });
+    const property = await tx.property.create({
+      data: {
+        reference,
+        name: data.name,
+        description: data.description ?? null,
+        classification: data.classification,
+        type: data.type,
+        addressLine1: data.addressLine1 ?? null,
+        addressLine2: data.addressLine2 ?? null,
+        city: data.city ?? null,
+        county: data.county ?? null,
+        subCounty: data.subCounty ?? null,
+        postalCode: data.postalCode ?? null,
+        country: data.country ?? 'Kenya',
+        postalAddressLine1: data.postalAddressLine1 ?? null,
+        postalAddressLine2: data.postalAddressLine2 ?? null,
+        postalCity: data.postalCity ?? null,
+        postalCounty: data.postalCounty ?? null,
+        postalPostalCode: data.postalPostalCode ?? null,
+        postalCountry: data.postalCountry ?? 'Kenya',
+        latitude: data.latitude ?? null,
+        longitude: data.longitude ?? null,
+        notes: data.notes ?? null,
+        createdBy: actorId,
+        updatedBy: actorId,
+      },
     });
+
+    if (ownershipShares.length > 0) {
+      await this.validateOwnershipPercentages(tx, property.id, ownershipShares);
+      await this.validateNoOverlappingOwnership(tx, property.id, ownershipShares);
+
+      for (const share of ownershipShares) {
+        await tx.ownershipShare.create({
+          data: {
+            propertyId: property.id,
+            landlordId: share.landlordId,
+            percentage: share.percentage,
+            startDate: new Date(share.startDate),
+            endDate: share.endDate ? new Date(share.endDate) : null,
+            notes: share.notes ?? null,
+            createdBy: actorId,
+          },
+        });
+      }
+    }
+
+    await auditService.logInTransaction(tx, {
+      requestId,
+      userId: actorId,
+      actorType: ActorType.USER,
+      action: 'PROPERTY_CREATED',
+      entity: 'Property',
+      entityId: property.id,
+      newValues: {
+        id: property.id,
+        reference: property.reference,
+        name: property.name,
+        classification: property.classification,
+        type: property.type,
+        status: property.status,
+        latitude: property.latitude?.toString(),
+        longitude: property.longitude?.toString(),
+      },
+      metadata: { createdBy: actorId },
+    });
+
+    return this.getPropertyById(property.id, { client: tx });
   }
 
   async updateProperty(
@@ -572,11 +579,11 @@ export class PropertyService {
     });
   }
 
-  private async generatePropertyReference(): Promise<string> {
+  private async generatePropertyReference(tx: Prisma.TransactionClient): Promise<string> {
     const year = new Date().getFullYear();
     const prefix = `PROP-${year}-`;
 
-    const lastProperty = await this.client.property.findFirst({
+    const lastProperty = await tx.property.findFirst({
       where: { reference: { startsWith: prefix } },
       orderBy: { reference: 'desc' },
       select: { reference: true },

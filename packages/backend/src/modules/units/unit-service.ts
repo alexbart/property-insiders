@@ -100,8 +100,18 @@ export class UnitService {
     requestId: string,
     actorId: string
   ): Promise<UnitWithRelations> {
+    return this.client.$transaction((tx) => this.createUnitInTransaction(tx, propertyId, data, requestId, actorId));
+  }
+
+  async createUnitInTransaction(
+    tx: Prisma.TransactionClient,
+    propertyId: string,
+    data: CreateUnitRequest,
+    requestId: string,
+    actorId: string
+  ): Promise<UnitWithRelations> {
     const powerMeterNumber = PowerMeterNumberSchema.parse(data.powerMeterNumber);
-    const property = await this.client.property.findUnique({
+    const property = await tx.property.findUnique({
       where: { id: propertyId },
     });
 
@@ -109,7 +119,7 @@ export class UnitService {
       throw new NotFoundError('Property', propertyId);
     }
 
-    const existingRef = await this.client.unit.findFirst({
+    const existingRef = await tx.unit.findFirst({
       where: { propertyId, reference: data.reference },
     });
 
@@ -118,7 +128,7 @@ export class UnitService {
     }
 
     if (data.buildingId) {
-      const building = await this.client.building.findUnique({
+      const building = await tx.building.findUnique({
         where: { id: data.buildingId },
       });
 
@@ -131,59 +141,57 @@ export class UnitService {
       }
     }
 
-    return this.client.$transaction(async (tx) => {
-      const unit = await tx.unit.create({
-        data: {
-          propertyId,
-          buildingId: data.buildingId ?? null,
-          reference: data.reference,
-          name: data.name ?? null,
-          unitType: data.unitType,
-          floor: data.floor ?? null,
-          roomNumber: data.roomNumber ?? null,
-          powerMeterNumber: powerMeterNumber ?? null,
-          bedrooms: data.bedrooms ?? null,
-          bathrooms: data.bathrooms ?? null,
-          selfContained: data.selfContained ?? false,
-          hasGarden: data.hasGarden ?? false,
-          genderNeutral: data.genderNeutral ?? true,
-          studentsAllowed: data.studentsAllowed ?? false,
-          description: data.description ?? null,
-          monthlyRent: data.monthlyRent,
-          depositAmount: data.depositAmount ?? null,
-          latitude: data.latitude ?? null,
-          longitude: data.longitude ?? null,
-          notes: data.notes ?? null,
-          createdBy: actorId,
-          updatedBy: actorId,
-        },
-      });
-
-      await auditService.logInTransaction(tx, {
-        requestId,
-        userId: actorId,
-        actorType: ActorType.USER,
-        action: 'UNIT_CREATED',
-        entity: 'Unit',
-        entityId: unit.id,
-        newValues: {
-          id: unit.id,
-          propertyId: unit.propertyId,
-          buildingId: unit.buildingId,
-          reference: unit.reference,
-          unitType: unit.unitType,
-          powerMeterNumber: unit.powerMeterNumber,
-          monthlyRent: unit.monthlyRent.toString(),
-          depositAmount: unit.depositAmount?.toString() ?? null,
-          status: unit.status,
-          latitude: unit.latitude?.toString(),
-          longitude: unit.longitude?.toString(),
-        },
-        metadata: { createdBy: actorId },
-      });
-
-      return this.getUnitById(unit.id, tx);
+    const unit = await tx.unit.create({
+      data: {
+        propertyId,
+        buildingId: data.buildingId ?? null,
+        reference: data.reference,
+        name: data.name ?? null,
+        unitType: data.unitType,
+        floor: data.floor ?? null,
+        roomNumber: data.roomNumber ?? null,
+        powerMeterNumber: powerMeterNumber ?? null,
+        bedrooms: data.bedrooms ?? null,
+        bathrooms: data.bathrooms ?? null,
+        selfContained: data.selfContained ?? false,
+        hasGarden: data.hasGarden ?? false,
+        genderNeutral: data.genderNeutral ?? true,
+        studentsAllowed: data.studentsAllowed ?? false,
+        description: data.description ?? null,
+        monthlyRent: data.monthlyRent,
+        depositAmount: data.depositAmount ?? null,
+        latitude: data.latitude ?? null,
+        longitude: data.longitude ?? null,
+        notes: data.notes ?? null,
+        createdBy: actorId,
+        updatedBy: actorId,
+      },
     });
+
+    await auditService.logInTransaction(tx, {
+      requestId,
+      userId: actorId,
+      actorType: ActorType.USER,
+      action: 'UNIT_CREATED',
+      entity: 'Unit',
+      entityId: unit.id,
+      newValues: {
+        id: unit.id,
+        propertyId: unit.propertyId,
+        buildingId: unit.buildingId,
+        reference: unit.reference,
+        unitType: unit.unitType,
+        powerMeterNumber: unit.powerMeterNumber,
+        monthlyRent: unit.monthlyRent.toString(),
+        depositAmount: unit.depositAmount?.toString() ?? null,
+        status: unit.status,
+        latitude: unit.latitude?.toString(),
+        longitude: unit.longitude?.toString(),
+      },
+      metadata: { createdBy: actorId },
+    });
+
+    return this.getUnitById(unit.id, tx);
   }
 
   async updateUnit(

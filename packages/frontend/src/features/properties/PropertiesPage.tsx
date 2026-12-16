@@ -12,7 +12,7 @@ import { Search, Plus, Eye, Home, Building, Loader2, MapPin } from 'lucide-react
 import { listProperties, type Property, type PropertyListParams, type PropertyListResponse, type PropertyClassification, type PropertyType, type PropertyStatus } from './api';
 
 export function PropertiesPage(): JSX.Element {
-  const { hasPermission } = useAuth();
+  const { hasPermission, hasRole } = useAuth();
   const navigate = useNavigate();
   const [properties, setProperties] = useState<Property[]>([]);
   const [loading, setLoading] = useState(true);
@@ -93,12 +93,15 @@ export function PropertiesPage(): JSX.Element {
           <h1 className="text-2xl font-bold text-gray-900">Properties</h1>
           <p className="text-gray-500 dark:text-slate-400">Manage property portfolio and assets</p>
         </div>
+        <div className="flex flex-wrap gap-2">
+        {hasRole('ADMIN') && <Button onClick={() => navigate('/properties/bulk-import')}>Bulk import</Button>}
         {canCreate && (
           <Button onClick={() => navigate('/properties/create')}>
             <Plus className="mr-2 h-4 w-4" />
             Add Property
           </Button>
         )}
+        </div>
       </div>
 
       <Card>

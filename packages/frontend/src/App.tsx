@@ -56,6 +56,7 @@ import { LandlordDetailPage } from '@/features/landlords/LandlordDetailPage';
 import { LandlordCreatePage } from '@/features/landlords/LandlordCreatePage';
 import { LandlordEditPage } from '@/features/landlords/LandlordEditPage';
 import { PropertiesPage } from '@/features/properties/PropertiesPage';
+import { BulkImportPage } from '@/features/properties/BulkImportPage';
 import { PropertyDetailPage } from '@/features/properties/PropertyDetailPage';
 import { PropertyCreatePage } from '@/features/properties/PropertyCreatePage';
 import { PropertyEditPage } from '@/features/properties/PropertyEditPage';
@@ -159,6 +160,7 @@ function StaffApplication(): JSX.Element {
             {/* Properties - requires property:read */}
             <Route element={<PermissionRoute permission="property:read" />}>
               <Route path="/properties" element={<PropertiesPage />} />
+              <Route path="/properties/bulk-import" element={<BulkImportPage />} />
               <Route path="/properties/create" element={<PropertyCreatePage />} />
               <Route path="/properties/:id" element={<PropertyDetailPage />} />
               <Route path="/properties/:id/edit" element={<PropertyEditPage />} />
