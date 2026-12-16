@@ -412,20 +412,22 @@ async function insert(
 }
 
 export async function saveDraft(data: Draft, actor: Actor) {
-  return prisma.$transaction(async (tx) => {
-    await requireEligible(tx, data.tenantId, await lockUnit(tx, data.unitId));
-    const lease = await insert(tx, data, actor);
-    await event(
-      tx,
-      actor,
-      'Lease',
-      lease.id,
-      'LEASE_CREATED',
-      undefined,
-      termsSnapshot(lease)
-    );
-    return present(lease, true);
-  });
+  return prisma.$transaction((tx) => saveDraftInTransaction(tx, data, actor));
+}
+
+export async function saveDraftInTransaction(tx: Tx, data: Draft, actor: Actor) {
+  await requireEligible(tx, data.tenantId, await lockUnit(tx, data.unitId));
+  const lease = await insert(tx, data, actor);
+  await event(
+    tx,
+    actor,
+    'Lease',
+    lease.id,
+    'LEASE_CREATED',
+    undefined,
+    termsSnapshot(lease)
+  );
+  return present(lease, true);
 }
 
 export async function editDraft(

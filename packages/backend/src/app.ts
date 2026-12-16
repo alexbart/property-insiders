@@ -47,6 +47,7 @@ import { waterMeterRouter } from './modules/water-meters/water-meter-routes';
 import { agreements, requireAgreementAcknowledgement } from './modules/agreements/agreement-routes';
 import { approvalRouter } from './modules/approvals/approval-routes';
 import { buildingRouter } from './modules/buildings/building-routes';
+import { bulkImportRouter } from './modules/bulk-import/import-routes';
 import { unitRouter, buildingUnitRouter } from './modules/units/unit-routes';
 
 export function createApp(): express.Application {
@@ -102,6 +103,7 @@ export function createApp(): express.Application {
   api.use('/approvals', approvalRouter);
   api.use('/admin/officer-scope', officerScopeAdminRouter);
   api.use('/properties', propertyRouter);
+  api.use('/bulk-import', bulkImportRouter);
   api.use('/properties/:propertyId/buildings', buildingRouter);
   api.use('/properties/buildings', buildingRouter);
   api.use('/properties/:propertyId/units', unitRouter);
