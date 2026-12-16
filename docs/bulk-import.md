@@ -11,3 +11,19 @@ Imports create new records in one transaction. Existing records are protected by
 Use the rehearsal checkout and its existing Auth configuration. Build the API and frontend, publish the compiled frontend to the existing Caddy directory, and restart the rehearsal API service. No new migration is required.
 
 Use different synthetic plot names in an Excel file and a CSV file. For each, verify that the preview shows the linked records and makes no database changes. Confirm the import and check the ownership, unit, tenant and draft lease. Re-upload the same file and verify that a duplicate is blocked. In a separate file, use a lease that points to a missing unit key and verify the preview prevents confirmation.
+
+## PR #159 staging UAT acceptance
+
+Verified on `staging.property-insiders.co.ke` against the separate VPS rehearsal database using synthetic records and the [PR #159 merge baseline](https://github.com/alexbart/property-insiders/commit/5f2e097bbbb4cfcfe3b1f8158464fb77ea4885f3). The administrator signed in and opened Bulk import. Staging included a frontend-only adjustment so sign-in errors remained visible.
+
+| Format | Synthetic property | Property reference | Draft lease |
+| --- | --- | --- | --- |
+| Excel (.xlsx) | STG-PR159-XLSX | PROP-2026-0003 | LSE-2026-0003 |
+| CSV (.csv) | STG-PR159-CSV | PROP-2026-0004 | LSE-2026-0004 |
+
+- Both previews showed one row in each of the six record categories. Read-only checks confirmed that the tagged property count stayed at zero during the Excel preview and at one during the CSV preview, before their respective confirmations.
+- After confirmation, the rehearsal database contained two tagged properties. Each had one linked landlord with a 100% ownership share, one unit, and one draft lease linking that unit to its tenant at KES 4,000 monthly rent.
+- Re-uploading each file flagged the existing property name and disabled confirmation.
+- A separate CSV with a lease pointing to an unknown unit key showed “Enter a key from the Units sheet” on line 7 and disabled confirmation. The invalid fixture created no records.
+
+The tagged records remain in staging for review. The main domain, live Vercel deployments, and all release gates remain unchanged.
