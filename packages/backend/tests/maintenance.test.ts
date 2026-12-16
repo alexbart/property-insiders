@@ -94,6 +94,34 @@ async function fixture() {
   return { account, manager, staff, property, unit, tenant, lease, body, send };
 }
 
+it('shows property maintenance summaries only to current owners and scoped staff', async () => {
+  const f = await fixture();
+  const requestId = (await f.send().expect(201)).body.id as string;
+  const account = await user('LANDLORD');
+  const outsider = await user('LANDLORD');
+  const landlord = await prisma.landlord.create({ data: {
+    userId: account.id, type: 'INDIVIDUAL', name: 'Maintenance owner fixture',
+  } });
+  await prisma.ownershipShare.create({ data: {
+    landlordId: landlord.id, propertyId: f.property.id, percentage: 100, startDate: day(-2),
+  } });
+  const path = '/v1/api/property-maintenance/requests/' + requestId;
+  const summary = (await app.get(path).set('x-test-user', account.id).expect(200)).body;
+  expect(summary).toMatchObject({ id: requestId, propertyId: f.property.id, status: 'SUBMITTED' });
+  expect(summary).not.toHaveProperty('description');
+  expect(summary).not.toHaveProperty('leaseId');
+  await app.get(path).set('x-test-user', outsider.id).expect(404);
+  await app.get(path).set('x-test-user', f.manager.id).expect(404);
+  for (const role of ['FINANCE_OFFICER', 'AGENT']) {
+    const staffAccount = await user(role);
+    const staffSummary = (await app.get(path).set('x-test-user', staffAccount.id).expect(200)).body;
+    expect(staffSummary).toEqual(summary);
+    await app.post(path + '/approve').set('x-test-user', staffAccount.id).expect(404);
+  }
+  const history = (await app.get(path + '/history').set('x-test-user', account.id).expect(200)).body;
+  expect(history.items[0]).not.toHaveProperty('tenantMessage');
+});
+
 it('isolates tenant history, preserves submission attribution and invalidates a restored account link', async () => {
   const f = await fixture();
   const outsider = await fixture();

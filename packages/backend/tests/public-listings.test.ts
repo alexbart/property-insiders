@@ -94,6 +94,21 @@ it('publishes only explicitly approved listings and hides rentals when availabil
     app.post(adminPath).set('x-test-user', user).send(body);
   const update = (id: string, action: string, user = admin) =>
     app.post(adminPath + '/' + id + '/' + action).set('x-test-user', user);
+  const generalProperty = { ...common, kind: 'PROPERTY', propertyId: property.id };
+  await draft(generalProperty, manager).expect(403);
+  await draft({ ...generalProperty, propertyId: land.id }).expect(409);
+  const generalDraft = (await draft(generalProperty).expect(201)).body;
+  await app.get(catalogue + '/' + generalDraft.id).expect(404);
+  await update(generalDraft.id, 'publish').expect(200);
+  const generalDuplicate = (await draft(generalProperty).expect(201)).body;
+  await update(generalDuplicate.id, 'publish').expect(409);
+  const generalResults = (await app.get(catalogue).query({ kind: 'PROPERTY' }).expect(200)).body;
+  expect(generalResults.listings).toContainEqual(expect.objectContaining({
+    id: generalDraft.id, kind: 'PROPERTY', unitType: null, acreage: null,
+  }));
+  await update(generalDraft.id, 'withdraw').expect(200);
+  await app.get(catalogue + '/' + generalDraft.id).expect(404);
+
   await app.get(adminPath).expect(401);
   await draft(rental, manager).expect(403);
   await draft({ ...rental, propertyId: land.id }).expect(409);

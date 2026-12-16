@@ -15,7 +15,7 @@ import { auditService } from './audit/audit.service';
 import { ActorType } from './audit/audit.types';
 import { sendPropertyPhoto } from './properties/property-photos';
 
-const kind = z.enum(['RENTAL', 'LAND']);
+const kind = z.enum(['RENTAL', 'LAND', 'PROPERTY']);
 const money = z
   .string()
   .regex(/^\d{1,10}(\.\d{1,2})?$/)
@@ -36,6 +36,7 @@ const fields = z.object({
   photoIds: photoIds.default([]),
 });
 const draft = z.discriminatedUnion('kind', [
+  fields.extend({ kind: z.literal('PROPERTY') }).strict(),
   fields
     .extend({ kind: z.literal('RENTAL'), unitId: z.string().cuid() })
     .strict(),
@@ -69,7 +70,7 @@ type PublishedListing = {
   title: string;
   description: string;
   area: string;
-  kind: 'RENTAL' | 'LAND';
+  kind: 'RENTAL' | 'LAND' | 'PROPERTY';
   price: string;
   acreage: string | null;
   unitType: string | null;
@@ -86,6 +87,7 @@ const publicRows = Prisma.sql`
   LEFT JOIN units u ON u.id = l.unit_id
   WHERE l.status = 'PUBLISHED' AND p.status = 'ACTIVE' AND (
     (l.kind = 'LAND' AND p.type = 'LAND_PARCEL') OR
+    (l.kind = 'PROPERTY' AND p.type <> 'LAND_PARCEL') OR
     (l.kind = 'RENTAL' AND p.type <> 'LAND_PARCEL' AND u.property_id = p.id
       AND u.status = 'AVAILABLE'
       AND NOT EXISTS (SELECT 1 FROM leases le WHERE le.unit_id = u.id AND le.status IN ('ACTIVE','SCHEDULED')))
@@ -170,7 +172,7 @@ async function checkAdmin(
 async function validateSource(
   tx: Prisma.TransactionClient,
   source: {
-    kind: 'RENTAL' | 'LAND';
+    kind: 'RENTAL' | 'LAND' | 'PROPERTY';
     propertyId: string;
     unitId: string | null;
     photoIds: string[];

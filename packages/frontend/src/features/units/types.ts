@@ -19,6 +19,8 @@ export interface Unit {
   bathrooms: number | null;
   selfContained: boolean;
   hasGarden: boolean;
+  hasParking: boolean;
+  hasOwnCompound: boolean;
   genderNeutral: boolean;
   studentsAllowed: boolean;
   description: string | null;
@@ -72,6 +74,8 @@ export interface CreateUnitRequest {
   bathrooms?: number | undefined;
   selfContained?: boolean | undefined;
   hasGarden?: boolean | undefined;
+  hasParking?: boolean | undefined;
+  hasOwnCompound?: boolean | undefined;
   genderNeutral?: boolean | undefined;
   studentsAllowed?: boolean | undefined;
   description?: string | undefined;
@@ -93,6 +97,8 @@ export interface UpdateUnitRequest {
   bathrooms?: number | undefined;
   selfContained?: boolean | undefined;
   hasGarden?: boolean | undefined;
+  hasParking?: boolean | undefined;
+  hasOwnCompound?: boolean | undefined;
   genderNeutral?: boolean | undefined;
   studentsAllowed?: boolean | undefined;
   description?: string | undefined;

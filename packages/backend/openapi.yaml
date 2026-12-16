@@ -21,12 +21,69 @@ tags:
   - name: Finance
     description: Permission-scoped rental receivables and ledger entries
 paths:
+  /property-maintenance/requests:
+    get:
+      summary: List maintenance summaries for properties visible to the caller
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: query, name: propertyId, schema: { type: string } }
+        - { in: query, name: cursor, schema: { type: string, format: uuid } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { in: query, name: status, schema: { type: string } }
+      responses:
+        '200': { description: Scoped maintenance summaries and next cursor }
+        '403': { description: A supported maintenance viewer role is required }
+  /property-maintenance/requests/{id}:
+    get:
+      summary: Read a property-scoped maintenance summary
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Maintenance summary }
+        '404': { description: Request unavailable in the caller scope }
+  /property-maintenance/requests/{id}/history:
+    get:
+      summary: List workflow status changes for a property-scoped maintenance request
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+        - { in: query, name: afterRevision, schema: { type: integer, minimum: 0 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200': { description: Workflow status history and next revision }
+        '404': { description: Request unavailable in the caller scope }
+  /water-meters/landlord/properties/{propertyId}/units:
+    get:
+      summary: List selectable units for the current landlord of a property
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: propertyId, required: true, schema: { type: string } }
+        - { in: query, name: after, schema: { type: string } }
+      responses:
+        '200': { description: Units and next cursor }
+        '404': { description: Property or meter review unavailable to the caller }
+  /water-meters/landlord/properties/{propertyId}/units/{unitId}:
+    get:
+      summary: Read approved meter readings and water estimates during current ownership
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: propertyId, required: true, schema: { type: string } }
+        - { in: path, name: unitId, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Read-only meter history and preview amounts }
+        '404': { description: Property or unit unavailable to the caller }
   /public/listings:
     get:
       summary: Browse currently available rental and land listings
       security: []
       parameters:
-        - { in: query, name: kind, schema: { type: string, enum: [RENTAL, LAND] } }
+        - { in: query, name: kind, schema: { type: string, enum: [RENTAL, LAND, PROPERTY] } }
         - { in: query, name: area, schema: { type: string, maxLength: 100 } }
         - { in: query, name: minPrice, schema: { type: string }, description: Minimum advertised price in KES }
         - { in: query, name: maxPrice, schema: { type: string }, description: Maximum advertised price in KES }
@@ -115,7 +172,7 @@ paths:
         - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 } }
         - { in: query, name: propertyId, schema: { type: string } }
         - { in: query, name: assignmentId, schema: { type: string, format: uuid } }
-        - { in: query, name: kind, schema: { type: string, enum: [RENTAL, LAND] } }
+        - { in: query, name: kind, schema: { type: string, enum: [RENTAL, LAND, PROPERTY] } }
         - { in: query, name: status, schema: { type: string, enum: [NEW, ASSIGNED, IN_PROGRESS, CLOSED] } }
         - { in: query, name: due, schema: { type: string, enum: ['true'] } }
       responses:
@@ -192,7 +249,7 @@ paths:
               required: [kind, propertyId, title, description, area, price]
               additionalProperties: false
               properties:
-                kind: { type: string, enum: [RENTAL, LAND] }
+                kind: { type: string, enum: [RENTAL, LAND, PROPERTY] }
                 propertyId: { type: string }
                 unitId: { type: string, description: Required for rentals }
                 acreage: { type: string, description: Required for land in acres }
@@ -9095,7 +9152,7 @@ components:
       additionalProperties: false
       properties:
         id: { type: string, format: uuid }
-        kind: { type: string, enum: [RENTAL, LAND] }
+        kind: { type: string, enum: [RENTAL, LAND, PROPERTY] }
         title: { type: string }
         description: { type: string }
         area: { type: string }

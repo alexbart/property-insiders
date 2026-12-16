@@ -61,7 +61,7 @@ const listingQuery = z
     propertyId: z.string().cuid().optional(),
     assignmentId: uuid.optional(),
     status: status.optional(),
-    kind: z.enum(['RENTAL', 'LAND']).optional(),
+    kind: z.enum(['RENTAL', 'LAND', 'PROPERTY']).optional(),
     due: z.enum(['true']).optional(),
   })
   .strict();

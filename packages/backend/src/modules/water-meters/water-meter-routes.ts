@@ -294,6 +294,59 @@ waterMeterRouter.get(UNIT, asyncHandler(async (req, res) => {
   res.json(result);
 }));
 
+waterMeterRouter.get('/landlord' + ROOT + '/units/:unitId?', asyncHandler(async (req, res) => {
+  requireReviewFeature();
+  const { propertyId, unitId } = z.object({ propertyId: id, unitId: id.optional() }).parse(req.params);
+  const { after } = z.object({ after: id.optional() }).strict().parse(req.query);
+  const result = await prisma.$transaction(async tx => {
+    const actor = await caller(tx, req);
+    if (!actor.roles.includes(RoleName.LANDLORD)) throw new ForbiddenError();
+    const today = day(nairobiDate());
+    const ownership = await tx.ownershipShare.findFirst({
+      where: {
+        propertyId, landlord: { userId: actor.id, status: 'ACTIVE' },
+        startDate: { lte: today },
+        OR: [{ endDate: null }, { endDate: { gte: today } }],
+      },
+      orderBy: { startDate: 'asc' },
+      select: { startDate: true },
+    });
+    if (!ownership) throw new NotFoundError('Property');
+    if (!unitId) {
+      const rows = await tx.unit.findMany({
+        where: { propertyId, ...(after ? { id: { gt: after } } : {}) },
+        orderBy: { id: 'asc' }, take: 51, select: { id: true, name: true, reference: true },
+      });
+      return { items: rows.slice(0, 50), next: rows.length > 50 ? rows[49]!.id : null };
+    }
+    const unit = await tx.unit.findFirst({ where: { id: unitId, propertyId }, select: { id: true } });
+    if (!unit) throw new NotFoundError('Unit');
+    const [meters, leases, rates] = await Promise.all([
+      tx.waterMeter.findMany({ where: { unitId }, orderBy: { assignedOn: 'desc' }, include: meterHistory }),
+      tx.lease.findMany({ where: { unitId, ...eligibleLease }, select: leaseOptions }),
+      tx.waterTariff.findMany({ where: { propertyId }, orderBy: { effectiveFrom: 'asc' } }),
+    ]);
+    const periods = leases.map(lease => ({
+      id: lease.id, start: dayLabel(lease.moveInDate ?? lease.startDate),
+      end: lease.actualEndDate || lease.endDate ? dayLabel((lease.actualEndDate ?? lease.endDate)!) : null,
+    }));
+    const firstOwnedDay = dayLabel(ownership.startDate);
+    return {
+      billing: 'PREVIEW_ONLY',
+      meters: meters.map(meter => ({
+        id: meter.id, serial: meter.serial, retiredOn: meter.retiredOn,
+        readings: history(meter, { leases: periods, rates }).readings
+          .filter(reading => reading.readingOn >= ownership.startDate)
+          .map(({ id, readingOn, effectiveLitres, kind, month, preview }) => ({
+            id, readingOn, effectiveLitres, kind, month,
+            preview: preview.from >= firstOwnedDay ? preview : null,
+          })),
+      })),
+    };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 15000 });
+  res.json(result);
+}));
+
 waterMeterRouter.post(UNIT + '/meters', asyncHandler(async (req, res) => {
   const input = z.object({
     serial: z.string().trim().min(1).max(80).transform(s => s.toUpperCase()),

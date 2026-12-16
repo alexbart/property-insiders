@@ -802,6 +802,7 @@ async function vendorFixture() {
       type: 'ORGANISATION',
       displayName: 'Valve Services',
       contactName: 'Private contact',
+      phone: '+254700000456',
       email: 'private@example.test',
     }).expect(201)
   ).body;
@@ -855,6 +856,24 @@ async function vendorFixture() {
     change,
   };
 }
+
+it('shows the dispatched organisation phone only to the requesting tenant during the engagement', async () => {
+  const f = await vendorFixture();
+  const other = await fixture();
+  const detail = '/v1/api/tenant/maintenance/requests/' + f.source.id;
+  const engagement = (await f.engage().expect(201)).body;
+  expect((await getAs(detail, f.resident.id).expect(200)).body.contractors).toEqual([]);
+  await f.change(engagement.id, { action: 'DISPATCH', expectedRevision: 0 }).expect(200);
+  vi.setSystemTime(new Date(new Date(f.plan.startsAt).getTime() + 1000));
+  try {
+    expect((await getAs(detail, f.resident.id).expect(200)).body.contractors).toEqual([
+      { displayName: 'Valve Services', phone: '+254700000456' },
+    ]);
+    await getAs(detail, other.resident.id).expect(404);
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 it('verifies vendor identity, enforces half-open scoped approvals and isolates operational projections', async () => {
   const f = await vendorFixture();

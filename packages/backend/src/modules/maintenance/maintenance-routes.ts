@@ -21,6 +21,8 @@ import { authorizationService } from '@security/authorization-service';
 import { Permission, RoleName } from '@security/permissions';
 import { ActorType } from '../audit/audit.types';
 import { auditService } from '../audit/audit.service';
+import { visibleProperties } from '../officer-scope/scope-routes';
+import { caller, effective } from '../work-orders/work-order-router';
 
 type Tx = Prisma.TransactionClient;
 const id = z.string().min(1).max(100);
@@ -206,6 +208,81 @@ const selection = {
   updatedAt: true,
 } satisfies Prisma.MaintenanceRequestSelect;
 
+async function tenantContractors(tx: Tx, item: { id: string; propertyId: string; category: MaintenanceCategory; status: MaintenanceStatus }) {
+  if (item.status !== 'READY_FOR_WORK_ORDER') return [];
+  const now = new Date();
+  const rows = await tx.workOrderVendorEngagement.findMany({
+    where: {
+      workOrder: { requestId: item.id, propertyId: item.propertyId },
+      status: 'DISPATCHED',
+      startsAt: { lte: now },
+      endsAt: { gt: now },
+      approval: {
+        propertyId: item.propertyId,
+        category: item.category,
+        startsAt: { lte: now },
+        endsAt: { gt: now },
+        revokedAt: null,
+        vendor: { type: 'ORGANISATION', status: 'ACTIVE', phone: { not: null } },
+      },
+    },
+    select: {
+      verificationVersion: true,
+      approval: { select: { verificationVersion: true, vendor: {
+        select: { displayName: true, phone: true, verificationVersion: true },
+      } } },
+    },
+    orderBy: { createdAt: 'asc' },
+    take: 20,
+  });
+  return rows.flatMap(({ verificationVersion, approval }) => {
+    const { displayName, phone } = approval.vendor;
+    return phone && approval.verificationVersion === verificationVersion
+      && approval.vendor.verificationVersion === verificationVersion
+      ? [{ displayName, phone }]
+      : [];
+  });
+}
+
+async function readScope(tx: Tx, req: Request, view: 'tenant' | 'admin' | 'property') {
+  if (view === 'admin') {
+    await access(tx, req, RoleName.ADMIN, Permission.MAINTENANCE_READ);
+    return {};
+  }
+  if (view === 'tenant') {
+    const actor = await access(tx, req, RoleName.TENANT, Permission.MAINTENANCE_OWN);
+    return identityScope(await tenantBinding(tx, actor.id), actor);
+  }
+  const actor = await caller(tx, req);
+  if (actor.roles.includes(RoleName.FINANCE_OFFICER) || actor.roles.includes(RoleName.AGENT)) return {};
+  const now = new Date();
+  const properties: Prisma.MaintenanceRequestWhereInput[] = [];
+  if (actor.roles.includes(RoleName.LANDLORD)) {
+    const day = today();
+    properties.push({ property: { ownershipShares: { some: {
+      landlord: { userId: actor.id, status: 'ACTIVE' },
+      startDate: { lte: day },
+      OR: [{ endDate: null }, { endDate: { gte: day } }],
+    } } } });
+  }
+  if (actor.roles.includes(RoleName.OPERATIONS_OFFICER) && actor.permissions.includes(Permission.OFFICER_PROPERTY_READ))
+    properties.push({ property: visibleProperties(actor.id, now) });
+  if (actor.roles.some(role => role === RoleName.CARETAKER || role === RoleName.PROPERTY_MANAGER)
+    && actor.permissions.includes(Permission.WORK_ORDER_READ)) {
+    properties.push({ property: { operationsAssignments: { some: {
+      ...effective(actor, now), capabilities: { has: 'READ' },
+    } } } });
+  }
+  if (!properties.length) throw new ForbiddenError();
+  return { OR: properties };
+}
+
+const propertySummary = {
+  id: true, title: true, status: true, category: true, priority: true,
+  propertyId: true, property: { select: { name: true } },
+  unit: { select: { reference: true } }, createdAt: true,
+} satisfies Prisma.MaintenanceRequestSelect;
+
 export const maintenanceRouter = Router();
 const tenant = Router();
 const admin = Router();
@@ -219,6 +296,12 @@ admin.use(asyncHandler(authenticate), (_req, res, next) => {
 });
 maintenanceRouter.use('/tenant/maintenance', tenant);
 maintenanceRouter.use('/admin/maintenance', admin);
+const propertyView = Router();
+propertyView.use(asyncHandler(authenticate), (_req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  next();
+});
+maintenanceRouter.use('/property-maintenance', propertyView);
 
 tenant.get(
   '/eligible-tenancies',
@@ -366,9 +449,10 @@ tenant.post(
   }),
 );
 
-for (const [router, role, permission] of [
-  [tenant, RoleName.TENANT, Permission.MAINTENANCE_OWN],
-  [admin, RoleName.ADMIN, Permission.MAINTENANCE_READ],
+for (const [router, view] of [
+  [tenant, 'tenant'],
+  [admin, 'admin'],
+  [propertyView, 'property'],
 ] as const) {
   router.get(
     '/requests',
@@ -376,11 +460,7 @@ for (const [router, role, permission] of [
       const query = listQuery.parse(req.query);
       const result = await prisma.$transaction(
         async (tx) => {
-          const actor = await access(tx, req, role, permission);
-          const scope =
-            role === RoleName.TENANT
-              ? identityScope(await tenantBinding(tx, actor.id), actor)
-              : {};
+          const scope = await readScope(tx, req, view);
           const filters: Prisma.MaintenanceRequestWhereInput = { ...scope };
           if (query.propertyId) filters.propertyId = query.propertyId;
           if (query.status) filters.status = query.status;
@@ -407,7 +487,7 @@ for (const [router, role, permission] of [
           }
           const items = await tx.maintenanceRequest.findMany({
             where: filters,
-            select: selection,
+            select: view === 'property' ? propertySummary : selection,
             take: query.limit + 1,
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
             ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
@@ -428,17 +508,15 @@ for (const [router, role, permission] of [
       asyncHandler(async (req, res) => {
         const result = await prisma.$transaction(
           async (tx) => {
-            const actor = await access(tx, req, role, permission);
-            const scope =
-              role === RoleName.TENANT
-                ? identityScope(await tenantBinding(tx, actor.id), actor)
-                : {};
+            const scope = await readScope(tx, req, view);
             const item = await tx.maintenanceRequest.findFirst({
               where: { ...scope, id: id.parse(req.params['id']) },
-              select: selection,
+              select: view === 'property' ? propertySummary : selection,
             });
             if (!item) throw new NotFoundError('Maintenance request');
-            if (!history) return item;
+            if (!history) return view === 'tenant'
+              ? { ...item, contractors: await tenantContractors(tx, item) }
+              : item;
             const query = historyQuery.parse(req.query);
             const items = await tx.maintenanceRequestEvent.findMany({
               where: {
@@ -449,8 +527,8 @@ for (const [router, role, permission] of [
                 revision: true,
                 previousStatus: true,
                 status: true,
-                tenantMessage: true,
-                ...(role === RoleName.ADMIN
+                tenantMessage: view !== 'property',
+                ...(view === 'admin'
                   ? { reason: true, actorId: true, requestCorrelationId: true }
                   : {}),
                 createdAt: true,

@@ -27,7 +27,8 @@ type Item = {
   leaseId: string | null;
   origin?: 'TENANT' | 'INSPECTION';
   title: string;
-  description: string;
+  description?: string;
+  property?: { name: string };
   status: string;
   revision: number;
   category: string;
@@ -36,6 +37,7 @@ type Item = {
   unitId: string | null;
   unit?: { reference: string } | null;
   createdAt?: string;
+  contractors?: Array<{ displayName: string; phone: string }>;
 };
 type Event = {
   revision: number;
@@ -57,10 +59,10 @@ function NairobiTime({ value }: { value: string }) {
   return <time dateTime={value} className="whitespace-nowrap">{nairobiTime.format(new Date(value))}</time>;
 }
 
-export function MaintenancePage({ staff = false, initialRecordId }: { staff?: boolean; initialRecordId?: string | null }) {
+export function MaintenancePage({ staff = false, readOnly = false, initialRecordId }: { staff?: boolean; readOnly?: boolean; initialRecordId?: string | null }) {
   const { hasPermission } = useAuth();
-  const root = staff ? '/admin/maintenance' : '/tenant/maintenance';
-  const canTriage = staff && hasPermission('maintenance:triage');
+  const root = readOnly ? '/property-maintenance' : staff ? '/admin/maintenance' : '/tenant/maintenance';
+  const canTriage = staff && !readOnly && hasPermission('maintenance:triage');
   const [items, setItems] = useState<Item[]>([]);
   const [tenancies, setTenancies] = useState<Tenancy[]>([]);
   const [item, setItem] = useState<Item | null>(null);
@@ -69,7 +71,7 @@ export function MaintenancePage({ staff = false, initialRecordId }: { staff?: bo
   const [cursor, setCursor] = useState<string | null>(null);
   const [status, setStatus] = useState('');
   const [property, setProperty] = useState('');
-  const properties = usePropertyOptions(staff);
+  const properties = usePropertyOptions(staff && !readOnly);
   const propertyNames = new Map(properties.options.map(({ id, name, reference }) => [id, `${name} (${reference})`]));
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -240,7 +242,7 @@ export function MaintenancePage({ staff = false, initialRecordId }: { staff?: bo
   return (
     <main className="mx-auto max-w-5xl space-y-6">
       <h1 className="text-2xl font-semibold">
-        {staff ? 'Maintenance triage' : 'My maintenance requests'}
+        {readOnly ? 'Property maintenance' : staff ? 'Maintenance triage' : 'My maintenance requests'}
       </h1>
       {error && (
         <p role="alert">
@@ -324,7 +326,7 @@ export function MaintenancePage({ staff = false, initialRecordId }: { staff?: bo
                 ))}
               </select>
             </label>
-            <div>
+            {!readOnly && <div>
               <label>
                 Property
                 <select
@@ -343,7 +345,7 @@ export function MaintenancePage({ staff = false, initialRecordId }: { staff?: bo
                 Property options could not be loaded.{' '}
                 <button type="button" className="underline" onClick={properties.retry}>Retry property lookup</button>
               </p>}
-            </div>
+            </div>}
           </div>
         )}
         {loading ? (
@@ -372,7 +374,7 @@ export function MaintenancePage({ staff = false, initialRecordId }: { staff?: bo
                       {row.title}
                     </Button>
                   </th>
-                  {staff && <td className={cell}>{propertyNames.get(row.propertyId) ?? '—'}</td>}
+                  {staff && <td className={cell}>{row.property?.name ?? propertyNames.get(row.propertyId) ?? '—'}</td>}
                   <td className={cell + ' capitalize'}>{label(row.category)}</td>
                   <td className={cell + ' capitalize'}>{label(row.priority)}</td>
                   <td className={cell + ' capitalize'}>{label(row.status)}</td>
@@ -407,18 +409,30 @@ export function MaintenancePage({ staff = false, initialRecordId }: { staff?: bo
         >
           <h2 className="text-lg font-semibold">{item.title}</h2>
           <p className="whitespace-pre-wrap">{item.description}</p>
+          {!!item.contractors?.length && (
+            <section className="space-y-2" aria-label="Assigned contractor contacts">
+              <h3 className="font-semibold">Call the assigned contractor</h3>
+              <ul className="space-y-1">
+                {item.contractors.map(({ displayName, phone }) => (
+                  <li key={displayName + phone}>
+                    {displayName} · <a className="underline" href={'tel:' + phone.replace(/[^+0-9]/g, '')}>{phone}</a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <p>
             {label(item.status)} · {label(item.category)} ·{' '}
             {label(item.priority)} priority
           </p>
           {staff && (
             <p>
-              {propertyNames.get(item.propertyId) ?? 'Property details unavailable'}
+              {item.property?.name ?? propertyNames.get(item.propertyId) ?? 'Property details unavailable'}
               {item.unit && ' · Unit ' + item.unit.reference}
               {item.origin === 'INSPECTION' && ' · Inspection referral'}
             </p>
           )}
-          {staff && hasPermission('work-order:convert') && item.status === 'READY_FOR_WORK_ORDER' && item.unitId && (
+          {staff && !readOnly && hasPermission('work-order:convert') && item.status === 'READY_FOR_WORK_ORDER' && item.unitId && (
             <Link className="text-blue-700 underline" to={'/work-orders?requestId='+item.id+'&revision='+item.revision}>Create work order</Link>
           )}
           <h3 className="font-semibold">Status history</h3>
@@ -429,16 +443,16 @@ export function MaintenancePage({ staff = false, initialRecordId }: { staff?: bo
                   <tr>
                     <th scope="col" className={column}>Changed (EAT)</th>
                     <th scope="col" className={column}>Status</th>
-                    <th scope="col" className={column}>Tenant message</th>
-                    {staff && <th scope="col" className={column}>Internal reason</th>}
+                    {!readOnly && <th scope="col" className={column}>Tenant message</th>}
+                    {staff && !readOnly && <th scope="col" className={column}>Internal reason</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y">
                   {events.map(entry => <tr key={entry.revision} className="align-top">
                     <td className={cell}><NairobiTime value={entry.createdAt} /></td>
                     <td className={cell + ' capitalize'}>{label(entry.status)}</td>
-                    <td className={cell + ' whitespace-pre-wrap break-words'}>{entry.tenantMessage || '—'}</td>
-                    {staff && <td className={cell + ' whitespace-pre-wrap break-words'}>{entry.reason || '—'}</td>}
+                    {!readOnly && <td className={cell + ' whitespace-pre-wrap break-words'}>{entry.tenantMessage || '—'}</td>}
+                    {staff && !readOnly && <td className={cell + ' whitespace-pre-wrap break-words'}>{entry.reason || '—'}</td>}
                   </tr>)}
                 </tbody>
               </table>

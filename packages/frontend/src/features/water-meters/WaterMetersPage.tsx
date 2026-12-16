@@ -260,7 +260,104 @@ function BillingPreview({ meters, review }: { meters: Meter[]; review: boolean }
   </section>;
 }
 
+function LandlordWaterMetersPage() {
+  const { propertyId } = useParams();
+  const [unitId, setUnitId] = useState('');
+  const [units, setUnits] = useState<{ items: Unit[]; next: string | null }>();
+  const [meters, setMeters] = useState<Array<Pick<Meter, 'id' | 'serial' | 'retiredOn'> & {
+    readings: Array<Pick<Reading, 'id' | 'readingOn' | 'effectiveLitres' | 'kind' | 'month'> & {
+      preview: Reading['preview'] | null;
+    }>;
+  }>>();
+  const [error, setError] = useState('');
+  const base = '/water-meters/landlord/properties/' + encodeURIComponent(propertyId ?? '');
+
+  useEffect(() => {
+    if (!showWaterReviewLinks) return;
+    const abort = new AbortController();
+    void apiClient.get<NonNullable<typeof units>>(base + '/units', { signal: abort.signal })
+      .then(({ data }) => { if (!abort.signal.aborted) setUnits(data); })
+      .catch((cause: unknown) => { if (!abort.signal.aborted) setError(errorMessage(cause)); });
+    return () => abort.abort();
+  }, [base]);
+
+  useEffect(() => {
+    if (!unitId || !showWaterReviewLinks) return;
+    const abort = new AbortController();
+    void apiClient.get<{ meters: NonNullable<typeof meters> }>(base + '/units/' + encodeURIComponent(unitId), { signal: abort.signal })
+      .then(({ data }) => { if (!abort.signal.aborted) setMeters(data.meters); })
+      .catch((cause: unknown) => { if (!abort.signal.aborted) setError(errorMessage(cause)); });
+    return () => abort.abort();
+  }, [base, unitId]);
+
+  async function moreUnits() {
+    if (!units?.next) return;
+    try {
+      const { data } = await apiClient.get<NonNullable<typeof units>>(base + '/units', { params: { after: units.next } });
+      setUnits({ ...data, items: [...units.items, ...data.items] });
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+  }
+
+  return <main className="space-y-4">
+    <Link className="underline" to={'/properties/' + encodeURIComponent(propertyId ?? '')}>Back to property</Link>
+    <h1 className="text-2xl font-bold">Water meters and bill estimates</h1>
+    <p>Read-only estimates based on approved meter readings. Amounts are estimates only.</p>
+    {!showWaterReviewLinks && <p>Water meter estimates are unavailable on this deployment.</p>}
+    {error && <p role="alert">{error}</p>}
+    {units && <>
+      <Entry label="Unit">
+        <select className={field} value={unitId} onChange={event => {
+          setMeters(undefined);
+          setError('');
+          setUnitId(event.target.value);
+        }}>
+          <option value="">Choose a unit</option>
+          {units.items.map(unit => <option key={unit.id} value={unit.id}>{unit.name ?? unit.reference}</option>)}
+        </select>
+      </Entry>
+      {units.next && <Button onClick={() => void moreUnits()}>More units</Button>}
+      {units.items.length === 0 && <p>No units are available.</p>}
+    </>}
+    {unitId && !meters && !error && <p>Loading readings…</p>}
+    {meters?.length === 0 && <p>No meters are registered for this unit.</p>}
+    {meters?.map(meter => <section className={panel} key={meter.id}>
+      <h2 className="font-semibold">{meter.serial}{meter.retiredOn ? ' · Retired' : ''}</h2>
+      {!meter.readings.length ? <p>No approved readings during this ownership period.</p> : (
+        <table className="w-full text-left text-sm">
+          <thead><tr><th scope="col">Date</th><th scope="col">Approved reading</th><th scope="col">Bill estimate</th></tr></thead>
+          <tbody>{meter.readings.map(reading => <tr className="border-t" key={reading.id}>
+            <th className="py-2 font-medium" scope="row">{displayDay(reading.readingOn)}</th>
+            <td>{volume(reading.effectiveLitres)}</td>
+            <td>{reading.preview?.estimateMinor != null ? waterMoney(reading.preview.estimateMinor) : 'Unavailable'}</td>
+          </tr>)}</tbody>
+        </table>
+      )}
+    </section>)}
+    {(hostedUat || import.meta.env.DEV) && meters && (
+      <ChewascoTariffPreview key={unitId} periods={meters.flatMap(meter => meter.readings.flatMap((reading, index) => {
+        const preview = reading.preview;
+        const previous = meter.readings[index - 1];
+        if (!preview || previous?.kind !== 'MONTHLY' || reading.kind !== 'MONTHLY' || previous.month === reading.month
+          || preview.usageLitres == null || preview.usageLitres < 0 || preview.rateChanges
+          || (preview.occupancy !== 'OCCUPIED' && preview.occupancy !== 'VACANT')) return [];
+        return [{ id: reading.id, serial: meter.serial, from: preview.from, to: preview.to,
+          litres: preview.usageLitres, vacant: preview.occupancy === 'VACANT' }];
+      }))} />
+    )}
+  </main>;
+}
+
 export function WaterMetersPage() {
+  const { hasRole } = useAuth();
+  const { propertyId } = useParams();
+  return hasRole('LANDLORD') && !hasRole('ADMIN')
+    ? <LandlordWaterMetersPage key={propertyId} />
+    : <StaffWaterMetersPage />;
+}
+
+function StaffWaterMetersPage() {
   const { propertyId } = useParams();
   const [params, setParams] = useSearchParams();
   const unitId = params.get('unit') ?? '';
