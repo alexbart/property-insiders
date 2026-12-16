@@ -863,6 +863,8 @@ it('shows the dispatched organisation phone only to the requesting tenant during
   const detail = '/v1/api/tenant/maintenance/requests/' + f.source.id;
   const engagement = (await f.engage().expect(201)).body;
   expect((await getAs(detail, f.resident.id).expect(200)).body.contractors).toEqual([]);
+  const alerts = '/v1/api/tenant/maintenance/notifications';
+  expect((await getAs(alerts, f.resident.id).expect(200)).body.dispatched).toEqual([]);
   await f.change(engagement.id, { action: 'DISPATCH', expectedRevision: 0 }).expect(200);
   vi.setSystemTime(new Date(new Date(f.plan.startsAt).getTime() + 1000));
   try {
@@ -870,6 +872,10 @@ it('shows the dispatched organisation phone only to the requesting tenant during
       { displayName: 'Valve Services', phone: '+254700000456' },
     ]);
     await getAs(detail, other.resident.id).expect(404);
+    expect((await getAs(alerts, f.resident.id).expect(200)).body.dispatched).toEqual([f.source.id]);
+    expect((await getAs(alerts, other.resident.id).expect(200)).body.dispatched).toEqual([]);
+    vi.setSystemTime(new Date(f.plan.endsAt));
+    expect((await getAs(alerts, f.resident.id).expect(200)).body.dispatched).toEqual([]);
   } finally {
     vi.useRealTimers();
   }

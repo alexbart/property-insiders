@@ -1,12 +1,14 @@
+import { isAxiosError } from 'axios';
 import { Bell } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '@/features/auth/AuthContext';
 import { apiClient } from '@/lib/api';
+import { showWaterReviewLinks } from '@/features/water-meters/WaterMetersPage';
 
 type AlertItem = { href: string; label: string; count: number };
-type Source = { name: string; load: () => Promise<AlertItem | null> };
-type Result = { source: string; alert: AlertItem | null; failed: boolean };
+type Source = { name: string; load: () => Promise<AlertItem | AlertItem[] | null> };
+type Result = { source: string; alert: AlertItem | AlertItem[] | null; failed: boolean };
 type NoticeCounts = Partial<
   Record<'SUBMITTED' | 'ACCEPTED' | 'REJECTED', number>
 >;
@@ -75,6 +77,40 @@ async function agreementAlert(): Promise<AlertItem | null> {
     : null;
 }
 
+async function maintenanceAlerts(): Promise<AlertItem[]> {
+  const { data } = await apiClient.get<{ approved: string[]; dispatched: string[] }>(
+    '/tenant/maintenance/notifications',
+  );
+  const alert = (id: string, label: string) => ({
+    href: '/my-maintenance?open=' + encodeURIComponent(id), label, count: 1,
+  });
+  return [
+    ...data.dispatched.map(id => alert(id, 'Maintenance contractor dispatched')),
+    ...data.approved.map(id => alert(id, 'Maintenance request approved')),
+  ];
+}
+
+async function waterAlerts(): Promise<AlertItem[]> {
+  type ReadingLink = { id: string; propertyId: string; unitId: string };
+  const { data } = await apiClient.get<{ pending: ReadingLink[]; approved: ReadingLink[] }>(
+    '/water-meters/notifications',
+  ).catch((error: unknown) => {
+    if (isAxiosError(error) && error.response?.status === 404) {
+      return { data: { pending: [], approved: [] } };
+    }
+    throw error;
+  });
+  const alert = ({ id, propertyId, unitId }: ReadingLink, label: string) => ({
+    href: '/water-meters/' + encodeURIComponent(propertyId) + '?' +
+      new URLSearchParams({ unit: unitId, reading: id }).toString(),
+    label, count: 1,
+  });
+  return [
+    ...data.pending.map(reading => alert(reading, 'Water reading awaiting review')),
+    ...data.approved.map(reading => alert(reading, 'Water reading approved')),
+  ];
+}
+
 export function WorkflowNotifications({
   open,
   setOpen,
@@ -100,6 +136,10 @@ export function WorkflowNotifications({
   const handovers = tenant && import.meta.env['VITE_HANDOVER_UAT_ENABLED'] === 'true' &&
     (import.meta.env.DEV || import.meta.env.VITE_HOSTED_UAT === 'true');
   const agreements = !admin && (tenant || hasRole('LANDLORD'));
+  const water = showWaterReviewLinks && (
+    approvals || (hasRole('OPERATIONS_OFFICER') && hasPermission('officer-property:read')) ||
+    ((hasRole('PROPERTY_MANAGER') || hasRole('CARETAKER')) && hasPermission('work-order:read'))
+  );
   const key = JSON.stringify([
     user?.id,
     page,
@@ -110,12 +150,13 @@ export function WorkflowNotifications({
     deposits,
     agreements,
     handovers,
+    water,
   ]);
   const expected =
     Number(approvals) +
     Number(staffNotices || tenantNotices) +
     Number(deposits) +
-    Number(agreements) + Number(handovers);
+    Number(agreements) + Number(handovers) + Number(tenantNotices) + Number(water);
 
   useEffect(() => {
     const refresh = () => setRevision((value) => value + 1);
@@ -132,6 +173,8 @@ export function WorkflowNotifications({
   useEffect(() => {
     if (!user?.id) return;
     const sources: Source[] = [
+      ...(tenantNotices ? [{ name: 'Maintenance alerts', load: maintenanceAlerts }] : []),
+      ...(water ? [{ name: 'Water reading alerts', load: waterAlerts }] : []),
       ...(approvals
         ? [
             {
@@ -197,11 +240,12 @@ export function WorkflowNotifications({
     deposits,
     agreements,
     handovers,
+    water,
   ]);
 
   const results = snapshot?.key === key ? snapshot.results : [];
   const alerts = results.flatMap((result) =>
-    result.alert ? [result.alert] : [],
+    result.alert ?? [],
   );
   const failed = results.filter((result) => result.failed);
   const loading = Boolean(user?.id) && results.length < expected;
@@ -237,7 +281,7 @@ export function WorkflowNotifications({
           <div className="space-y-2 py-2 text-sm">
             {alerts.map((alert) => (
               <NavLink
-                key={alert.href}
+                key={alert.href + alert.label}
                 to={alert.href}
                 onClick={() => setOpen(false)}
                 className="block px-4 py-2 font-medium text-primary-700 hover:bg-slate-100"

@@ -236,6 +236,40 @@ waterMeterRouter.use((_req, res, next) => {
 });
 waterMeterRouter.use(asyncHandler(authenticate));
 
+waterMeterRouter.get('/notifications', asyncHandler(async (req, res) => {
+  requireReviewFeature();
+  const result = await prisma.$transaction(async tx => {
+    const { scope, admin, manager, assignment, userId } = await propertyScope(tx, req);
+    const select = {
+      id: true, meter: { select: { unitId: true, unit: { select: { propertyId: true } } } },
+    } satisfies Prisma.WaterReadingSubmissionSelect;
+    const [pending, approved] = await Promise.all([
+      admin || manager ? tx.waterReadingSubmission.findMany({
+        where: {
+          decision: null,
+          submittedById: { not: userId },
+          meter: { unit: { property: admin ? {} : {
+            operationsAssignments: { some: { ...assignment, staffRole: 'PROPERTY_MANAGER' } },
+          } } },
+        },
+        orderBy: [{ submittedAt: 'desc' }, { id: 'asc' }], take: 10, select,
+      }) : [],
+      tx.waterReadingSubmission.findMany({
+        where: {
+          submittedById: userId, decision: 'APPROVED',
+          reviewedAt: { gte: new Date(Date.now() - 7 * 86400000) },
+          meter: { unit: { property: scope } },
+        },
+        orderBy: [{ reviewedAt: 'desc' }, { id: 'asc' }], take: 10, select,
+      }),
+    ]);
+    const link = ({ id, meter }: typeof approved[number]) =>
+      ({ id, propertyId: meter.unit.propertyId, unitId: meter.unitId });
+    return { pending: pending.map(link), approved: approved.map(link) };
+  }, { isolationLevel: 'RepeatableRead' });
+  res.json(result);
+}));
+
 waterMeterRouter.get('/', asyncHandler(async (req, res) => {
   requireReviewFeature();
   const { after } = z.object({ after: id.optional() }).strict().parse(req.query);

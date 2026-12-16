@@ -361,6 +361,7 @@ function StaffWaterMetersPage() {
   const { propertyId } = useParams();
   const [params, setParams] = useSearchParams();
   const unitId = params.get('unit') ?? '';
+  const readingId = params.get('reading');
   const base = '/water-meters/properties/' + encodeURIComponent(propertyId ?? '');
   const unitUrl = base + '/units/' + encodeURIComponent(unitId);
   const [model, setModel] = useState<PropertyPage>();
@@ -419,6 +420,9 @@ function StaffWaterMetersPage() {
   };
 
   const selected = history?.unitId === unitId ? history : undefined;
+  useEffect(() => {
+    if (readingId && selected) document.getElementById('water-reading-' + readingId)?.focus();
+  }, [readingId, selected]);
   if (!showWaterMeterLinks) return <p role="status">Water meters are unavailable.</p>;
 
   const meters = selected?.meters;

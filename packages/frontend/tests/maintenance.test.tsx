@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { MaintenancePage } from '@/features/maintenance/MaintenancePage';
@@ -62,14 +63,13 @@ beforeEach(() => {
   );
 });
 
-it('allows former tenants to read the timeline and hides submission and cancellation', async () => {
-  render(<MaintenancePage />);
+it('opens a tenant notification link and hides submission and cancellation for former tenants', async () => {
+  render(<MemoryRouter initialEntries={['/my-maintenance?open=case-1']}><MaintenancePage /></MemoryRouter>);
   expect(
     await screen.findByText(
       'No verified tenancy is available for a new request.',
     ),
   ).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Water leak' }));
   expect(
     await screen.findByRole('heading', { name: 'Status history' }),
   ).toBeInTheDocument();
@@ -81,7 +81,7 @@ it('allows former tenants to read the timeline and hides submission and cancella
 it('exposes the revision-controlled triage action only with permission', async () => {
   mocks.allowed = true;
   mocks.post.mockResolvedValue({ data: item });
-  render(<MaintenancePage staff />);
+  render(<MemoryRouter><MaintenancePage staff /></MemoryRouter>);
   fireEvent.click(await screen.findByRole('button', { name: 'Water leak' }));
   fireEvent.change(await screen.findByLabelText('Priority'), {
     target: { value: 'URGENT' },
@@ -108,7 +108,7 @@ it('sends a separate public rejection message and internal staff reason', async 
     }),
   );
   mocks.post.mockResolvedValue({ data: underReview });
-  render(<MaintenancePage staff />);
+  render(<MemoryRouter><MaintenancePage staff /></MemoryRouter>);
   fireEvent.click(await screen.findByRole('button', { name: 'Water leak' }));
   fireEvent.change(await screen.findByLabelText('Action'), {
     target: { value: 'reject' },
@@ -150,7 +150,7 @@ it('lists property names from every lookup page and filters requests by the sele
     }
     return defaultGet(path, config);
   });
-  render(<MaintenancePage staff />);
+  render(<MemoryRouter><MaintenancePage staff /></MemoryRouter>);
   await screen.findByRole('option', { name: 'Second Court (PROP-101)' });
   expect(screen.getByRole('option', { name: 'Test Court (PROP-001)' })).toBeInTheDocument();
   expect(screen.getByRole('table')).toBeInTheDocument();

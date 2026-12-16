@@ -21,6 +21,49 @@ tags:
   - name: Finance
     description: Permission-scoped rental receivables and ledger entries
 paths:
+  /tenant/maintenance/notifications:
+    get:
+      summary: Read recent approval and active dispatch alerts for the requesting tenant
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Up to ten request identifiers per alert type
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [approved, dispatched]
+                additionalProperties: false
+                properties:
+                  approved: { type: array, maxItems: 10, items: { type: string, format: uuid } }
+                  dispatched: { type: array, maxItems: 10, items: { type: string, format: uuid } }
+        '403': { description: Tenant maintenance access required }
+  /water-meters/notifications:
+    get:
+      summary: Read scoped pending-review alerts and the submitter's recent approvals
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Up to ten readings per alert type, with links scoped to accessible units
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pending, approved]
+                additionalProperties: false
+                properties:
+                  pending:
+                    type: array
+                    maxItems: 10
+                    items: { $ref: '#/components/schemas/WaterReadingAlertTarget' }
+                  approved:
+                    type: array
+                    maxItems: 10
+                    items: { $ref: '#/components/schemas/WaterReadingAlertTarget' }
+        '403': { description: Water meter staff access required }
+        '404': { description: Water reading review is unavailable }
   /property-maintenance/requests:
     get:
       summary: List maintenance summaries for properties visible to the caller
@@ -9140,6 +9183,15 @@ components:
       type: http
       scheme: bearer
   schemas:
+    WaterReadingAlertTarget:
+      type: object
+      required: [id, propertyId, unitId]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        propertyId: { type: string }
+        unitId: { type: string }
+
     ListingEnquiryReceipt:
       type: object
       required: [reference]

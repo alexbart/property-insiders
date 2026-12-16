@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useEffect, useState, type FormEvent } from 'react';
 import { isAxiosError } from 'axios';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -61,6 +61,8 @@ function NairobiTime({ value }: { value: string }) {
 
 export function MaintenancePage({ staff = false, readOnly = false, initialRecordId }: { staff?: boolean; readOnly?: boolean; initialRecordId?: string | null }) {
   const { hasPermission } = useAuth();
+  const [params] = useSearchParams();
+  const requestedRecord = initialRecordId ?? params.get('open');
   const root = readOnly ? '/property-maintenance' : staff ? '/admin/maintenance' : '/tenant/maintenance';
   const canTriage = staff && !readOnly && hasPermission('maintenance:triage');
   const [items, setItems] = useState<Item[]>([]);
@@ -219,8 +221,8 @@ export function MaintenancePage({ staff = false, readOnly = false, initialRecord
   }
 
   useEffect(() => {
-    if (staff && initialRecordId) void execute(() => open(initialRecordId));
-  }, [staff, initialRecordId]);
+    if (requestedRecord) void execute(() => open(requestedRecord));
+  }, [requestedRecord]);
 
   const actions = !item
     ? []
