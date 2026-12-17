@@ -13,7 +13,8 @@ async function start(): Promise<void> {
     logger.info('Starting Property Insiders API server...');
     logger.info({ env: env.NODE_ENV, port: env.PORT }, 'Configuration loaded');
 
-    server = app.listen({ port: env.PORT, ...(uatPasswordMode() ? { host: '127.0.0.1' } : {}) }, () => {
+    const loopbackOnly = uatPasswordMode() || process.env['AUDIT_TRUST_LOCAL_CADDY'] === '1';
+    server = app.listen({ port: env.PORT, ...(loopbackOnly ? { host: '127.0.0.1' } : {}) }, () => {
       logger.info({ port: env.PORT, env: env.NODE_ENV }, `Server listening on port ${env.PORT}`);
     });
 
