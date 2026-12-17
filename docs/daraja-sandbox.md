@@ -36,3 +36,9 @@ The script checks the deployed validation URL, registers the C2B v2 test URLs, r
 In the sandbox inbox, open the printed transaction code. Check the amount and account reference. To exercise supporting evidence when the simulator supplies no SMS, use an explicitly synthetic message beginning with the printed transaction code, such as `<CODE> Confirmed. Ksh17.00 received in the Daraja sandbox.` The first KES amount in the text must match the callback. Reattaching the same message keeps one evidence entry. A conflicting callback keeps the first receipt and flags it for review.
 
 The automated suite submits documented C2B callback payloads and checks durable acknowledgement, duplicate delivery, conflicting callbacks, access control, and SMS matching. **DARAJA SANDBOX CALLBACK RECEIVED** confirms a real simulator delivery to staging.
+
+## Accepted VPS staging UAT
+
+On 17 December 2026, Safaricom's C2B simulator for the personal sandbox app used shortcode `600987`. The staging Daraja sandbox inbox displayed **Callback received** with receipt `ULH030GVQW`, account reference `PIE5B1B3FE36412D89` and amount **KES 17.00**. The smoke check found exactly one matching sandbox receipt. The previous staging service settings were restored after the run.
+
+Daraja returned HTTP 200 with registration success code `00000000`. The smoke script accepts this zero-padded success code as well as `0` and still rejects unsuccessful HTTP responses and missing or nonzero codes. No organisation app, live payments or release gates were changed.

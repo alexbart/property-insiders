@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { setTimeout as delay } from 'node:timers/promises';
+import { isDarajaSandboxSuccess } from './daraja-sandbox-response.mjs';
 
 const require = createRequire(import.meta.url);
 const stage = 'https://staging.property-insiders.co.ke';
@@ -39,7 +40,7 @@ async function providerPost(label, path, accessToken, data) {
     provider + path,
     json(data, { Authorization: 'Bearer ' + accessToken }),
   );
-  if (!response.ok || String(body?.ResponseCode) !== '0') {
+  if (!isDarajaSandboxSuccess(response, body)) {
     const providerCode = String(body?.errorCode ?? body?.ResponseCode ?? '');
     const code = /^[\w.-]{1,40}$/.test(providerCode)
       ? ', code ' + providerCode
