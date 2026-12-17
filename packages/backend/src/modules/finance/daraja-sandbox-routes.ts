@@ -108,7 +108,7 @@ function normalisePhone(value: string | null | undefined) {
   return local ? '254' + local : null;
 }
 
-function normaliseName(parts: (string | null | undefined)[]) {
+function normaliseName(parts: Array<string | null | undefined>) {
   const text = parts.filter(Boolean).join(' ').normalize('NFC').toLowerCase();
   if (text.includes('*')) return null;
   const tokens = text.match(/[\p{L}\p{M}]+/gu) ?? [];

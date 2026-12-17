@@ -46,3 +46,5 @@ Daraja returned HTTP 200 with registration success code `00000000`. The smoke sc
 ## Sandbox receipt matching
 
 The sandbox inbox uses the exact lease reference, unit reference, or property name followed by the numbered unit suffix. Case and whitespace are ignored. The suggestion must identify one activated lease covering the Nairobi transaction date. Phone and name are compared only against that tenant and are shown as match signals without exposing payer values in the inbox. Masked phone numbers are unavailable for comparison. Existing captures with the same M-Pesa code are flagged for review. Conflicting callbacks retain the first receipt and suppress lease suggestions. Captures, confirmation and allocations remain separate from this inbox.
+
+The staged browser showed synthetic receipt `UAT170C46CFE7B` for KES 17.00, suggested lease `L170-C46CFE7B`, and both payer comparisons matched. The staging database held one receipt after two concurrent deliveries, and its payment count was unchanged. Four API tests passed on a separate disposable PostgreSQL database on the staging VPS.
