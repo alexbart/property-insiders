@@ -44,6 +44,8 @@ export function UsersPage(): JSX.Element {
   const canAssignRoles = hasPermission('user:assign_roles');
   const canRead = hasPermission('user:read');
   const hostedUatAdmin = import.meta.env.VITE_HOSTED_UAT === 'true' && hasRole('ADMIN');
+  const canLinkIdentity = canActivate && (hostedUatAdmin ||
+    (import.meta.env['VITE_VPS_REHEARSAL_UID_LINK'] === 'true' && hasRole('ADMIN')));
 
   const fetchUsers = useCallback(async () => {
     if (!canRead) return;
@@ -391,7 +393,7 @@ export function UsersPage(): JSX.Element {
                               <Shield className="w-4 h-4" />
                             </button>
                           )}
-                          {hostedUatAdmin && canActivate && user.status === 'PENDING' && (
+                          {canLinkIdentity && user.status === 'PENDING' && (
                             <Button type="button" onClick={() => { setHostedNotice(''); setHostedAction({ user, kind: 'link' }); }}>
                               Link and activate
                             </Button>

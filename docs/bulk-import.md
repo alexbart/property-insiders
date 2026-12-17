@@ -12,6 +12,12 @@ Use the rehearsal checkout and its existing Auth configuration. Build the API an
 
 Use different synthetic plot names in an Excel file and a CSV file. For each, verify that the preview shows the linked records and makes no database changes. Confirm the import and check the ownership, unit, tenant and draft lease. Re-upload the same file and verify that a duplicate is blocked. In a separate file, use a lease that points to a missing unit key and verify the preview prevents confirmation.
 
+## Link existing Supabase users on VPS staging
+
+Enable `VPS_REHEARSAL_UID_LINK=true` in the rehearsal API environment. Keep `CORS_ORIGIN=https://staging.property-insiders.co.ke`. The API also needs the staging Auth project's `SUPABASE_URL` and its server-only `SUPABASE_SERVICE_ROLE_KEY`. Use the same Auth project as the staging sign-in screen.
+
+Build the rehearsal frontend with `VITE_VPS_REHEARSAL_UID_LINK=true`, publish it to the rehearsal web root and restart the rehearsal API. In **Users**, an administrator can select **Link and activate** on a pending user and enter the existing Supabase Auth UID. The confirmed Auth email must match the application email. Verify that the row becomes **Active** and shows the intended role. Continue password setup through Supabase.
+
 ## PR #159 staging UAT acceptance
 
 Verified on `staging.property-insiders.co.ke` against the separate VPS rehearsal database using synthetic records and the [PR #159 merge baseline](https://github.com/alexbart/property-insiders/commit/5f2e097bbbb4cfcfe3b1f8158464fb77ea4885f3). The administrator signed in and opened Bulk import. Staging included a frontend-only adjustment so sign-in errors remained visible.
