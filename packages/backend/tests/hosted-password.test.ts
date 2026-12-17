@@ -67,7 +67,7 @@ it('changes only a verified linked active user password and audits the actor wit
   }
 });
 
-it('links a confirmed matching identity only to a pending hosted UAT profile', async () => {
+it.each(['hosted UAT', 'VPS rehearsal'])('links a confirmed identity to a pending %s profile', async (environment) => {
   await authorizationService.seedRolesAndPermissions();
   const createAccount = async (roleName: string, status: 'ACTIVE' | 'PENDING') => {
     const role = await prisma.role.findUniqueOrThrow({ where: { name: roleName } });
@@ -87,13 +87,26 @@ it('links a confirmed matching identity only to a pending hosted UAT profile', a
   provider.getUserById.mockReset().mockResolvedValue({ data: { user: verified }, error: null });
   const api = request(createApp());
   const post = () => api.post('/v1/api/users/' + pending.id + '/hosted-uat-activation');
-  vi.stubEnv('SUPABASE_URL', 'https://zewpacxxgskuwcmrhmfh.supabase.co');
+  const rehearsal = environment === 'VPS rehearsal';
+  vi.stubEnv('SUPABASE_URL', rehearsal ? 'https://rehearsal-fixture.supabase.co' : 'https://zewpacxxgskuwcmrhmfh.supabase.co');
   vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'fixture-only');
   vi.stubEnv('VITE_HOSTED_UAT', 'false');
+  vi.stubEnv('VPS_REHEARSAL_UID_LINK', 'false');
+  vi.stubEnv('VERCEL', '');
 
   try {
     await post().set('x-test-user', admin.id).send({ authUid }).expect(404);
-    vi.stubEnv('VITE_HOSTED_UAT', 'true');
+    if (rehearsal) {
+      vi.stubEnv('VPS_REHEARSAL_UID_LINK', 'true');
+      vi.stubEnv('CORS_ORIGIN', 'https://property-insiders.co.ke');
+      await post().set('x-test-user', admin.id).send({ authUid }).expect(404);
+      vi.stubEnv('CORS_ORIGIN', 'https://staging.property-insiders.co.ke');
+      vi.stubEnv('VERCEL', '1');
+      await post().set('x-test-user', admin.id).send({ authUid }).expect(404);
+      vi.stubEnv('VERCEL', '');
+    } else {
+      vi.stubEnv('VITE_HOSTED_UAT', 'true');
+    }
     await post().send({ authUid }).expect(401);
     await post().set('x-test-user', financeOfficer.id).send({ authUid }).expect(403);
     expect(provider.getUserById).not.toHaveBeenCalled();
@@ -115,7 +128,9 @@ it('links a confirmed matching identity only to a pending hosted UAT profile', a
     expect(account?.userRoles.map(({ role }) => role.name)).toEqual(['FINANCE_OFFICER']);
     expect(await prisma.auditLog.findFirst({ where: { requestId: auditId } })).toMatchObject({
       action: 'USER_ACTIVATED', userId: admin.id, entityId: pending.id,
+      metadata: { method: rehearsal ? 'VPS rehearsal identity link' : 'hosted UAT identity link' },
     });
+    expect(provider.updateUserById).not.toHaveBeenCalled();
     await post().set('x-test-user', admin.id).send({ authUid }).expect(409);
   } finally {
     vi.unstubAllEnvs();
