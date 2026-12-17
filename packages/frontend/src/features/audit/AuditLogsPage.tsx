@@ -31,7 +31,7 @@ export function AuditLogsPage(): JSX.Element {
   const [next, setNext] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const cursor = cursors.at(-1);
+  const cursor = cursors[cursors.length - 1];
 
   useEffect(() => {
     if (!authorized) return;

@@ -34,6 +34,7 @@ import { formerOwnerRouter } from './modules/finance/former-owner-disclosure';
 import { landlordReportingRouter } from './modules/finance/landlord-reporting';
 import { reportingRouter } from './modules/finance/reporting-routes';
 import { arrearsRouter } from './modules/finance/arrears-routes';
+import { rentCollectionsRouter } from './modules/finance/rent-collections-routes';
 import { mpesaRouter } from './modules/finance/mpesa-routes';
 import { allocationRouter } from './modules/finance/allocation-routes';
 import { garbageFeeRouter } from './modules/finance/garbage-fee-routes';
@@ -121,6 +122,7 @@ export function createApp(): express.Application {
   api.use(workOrderRouter);
   api.use(portfolioRouter);
   api.use(arrearsRouter);
+  api.use(rentCollectionsRouter);
   api.use(reportingRouter);
   api.use(landlordReportingRouter);
   api.use(formerOwnerRouter);
