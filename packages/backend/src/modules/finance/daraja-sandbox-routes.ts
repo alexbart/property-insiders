@@ -9,6 +9,7 @@ import { prisma } from '@lib/prisma';
 import { asyncHandler } from '@middleware/async-handler';
 import { authenticate } from '@middleware/authenticate';
 import {
+  AppError,
   ForbiddenError,
   NotFoundError,
   ValidationError,
@@ -184,7 +185,7 @@ const callbackError: ErrorRequestHandler = (
   _next,
 ) => {
   if (
-    error instanceof ValidationError ||
+    (error instanceof AppError && error.code === 'VALIDATION_ERROR') ||
     (error instanceof SyntaxError && 'status' in error && error.status === 400)
   ) {
     res.status(400).json(declined);

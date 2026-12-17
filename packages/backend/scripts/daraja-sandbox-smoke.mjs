@@ -110,7 +110,6 @@ async function smoke() {
     );
     const accountReference =
       'PI' + randomBytes(8).toString('hex').toUpperCase();
-    const initiated = new Date();
     await providerPost(
       'Simulation',
       '/mpesa/c2b/v2/simulate',
@@ -126,7 +125,7 @@ async function smoke() {
     console.log('Daraja sandbox accepted simulation for ' + accountReference);
     for (let attempt = 0; attempt < 30; attempt += 1) {
       const receipts = await prisma.darajaSandboxReceipt.findMany({
-        where: { shortcode, accountReference, receivedAt: { gte: initiated } },
+        where: { shortcode, accountReference },
         select: { transactionCode: true, amountMinor: true, conflictAt: true },
         take: 2,
       });
