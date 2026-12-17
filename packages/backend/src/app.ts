@@ -36,6 +36,7 @@ import { reportingRouter } from './modules/finance/reporting-routes';
 import { arrearsRouter } from './modules/finance/arrears-routes';
 import { rentCollectionsRouter } from './modules/finance/rent-collections-routes';
 import { mpesaRouter } from './modules/finance/mpesa-routes';
+import { darajaCallbackRouter, darajaEvidenceRouter } from './modules/finance/daraja-sandbox-routes';
 import { allocationRouter } from './modules/finance/allocation-routes';
 import { garbageFeeRouter } from './modules/finance/garbage-fee-routes';
 import { billingRouter } from './modules/finance/billing-routes';
@@ -70,9 +71,6 @@ export function createApp(): express.Application {
 
   app.use(compression());
 
-  app.use(express.json({ limit: '1mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '1mb' }));
-
   app.use(requestIdMiddleware);
 
   app.use((req, _res, next) => {
@@ -84,6 +82,11 @@ export function createApp(): express.Application {
   app.use((_req, _res, next) => {
     next();
   });
+
+  const prefixes = new Set(['/v1/api', '/api', env.API_PREFIX]);
+  for (const prefix of prefixes) app.use(prefix, darajaCallbackRouter);
+  app.use(express.json({ limit: '1mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
   const api = express.Router();
   api.use('/health', healthRouter);
@@ -131,6 +134,7 @@ export function createApp(): express.Application {
   api.use(financeRouter);
   api.use(garbageFeeRouter);
   api.use(mpesaRouter);
+  api.use(darajaEvidenceRouter);
   api.use(allocationRouter);
   api.use(billingRouter);
   api.use(penaltyRouter);
@@ -138,7 +142,7 @@ export function createApp(): express.Application {
   api.use('/tenants', tenantRouter);
   api.use('/leases', leaseRouter);
 
-  for (const prefix of new Set(['/v1/api', '/api', env.API_PREFIX])) {
+  for (const prefix of prefixes) {
     app.use(prefix, api);
   }
 

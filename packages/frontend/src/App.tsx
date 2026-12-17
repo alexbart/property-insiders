@@ -50,6 +50,7 @@ import { ArrearsPage } from '@/features/finance/ArrearsPage';
 import { RentCollectionsPage } from '@/features/finance/RentCollectionsPage';
 import { myFollowUpsPath, rentCollectionsPath } from '@/features/finance/rent-collections-config';
 import { MpesaCapturePage, MpesaPaymentDetailPage, MpesaPaymentsPage } from '@/features/finance/MpesaPaymentsPage';
+import { DarajaSandboxPage, darajaSandboxPath } from '@/features/finance/DarajaSandboxPage';
 import { GarbageFeePreviewPage } from '@/features/finance/GarbageFeePreviewPage';
 import { BillingRunDetailPage, BillingRunsPage, RentBillingPage } from '@/features/finance/RentBillingPage';
 import { LandlordGrantsPage } from '@/features/landlords/LandlordGrantsPage';
@@ -255,6 +256,8 @@ function StaffApplication(): JSX.Element {
             </Route>
             <Route element={<PermissionRoute permission="finance:payment_read" role="ADMIN" />}>
               <Route path="/finance/mpesa" element={<MpesaPaymentsPage />} />
+              <Route path={darajaSandboxPath} element={<DarajaSandboxPage />} />
+              <Route path={darajaSandboxPath + '/:id'} element={<DarajaSandboxPage />} />
               <Route path="/finance/mpesa/:id" element={<MpesaPaymentDetailPage />} />
             </Route>
             <Route element={<PermissionRoute permission="finance:payment_capture" role="ADMIN" />}>
