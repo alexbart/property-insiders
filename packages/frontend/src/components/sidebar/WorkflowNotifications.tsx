@@ -5,6 +5,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '@/features/auth/AuthContext';
 import { apiClient } from '@/lib/api';
 import { showWaterReviewLinks } from '@/features/water-meters/WaterMetersPage';
+import { myFollowUpsPath, rentCollectionsEnabled, rentCollectionsPath } from '@/features/finance/rent-collections-config';
 
 type AlertItem = { href: string; label: string; count: number };
 type Source = { name: string; load: () => Promise<AlertItem | AlertItem[] | null> };
@@ -90,6 +91,30 @@ async function maintenanceAlerts(): Promise<AlertItem[]> {
   ];
 }
 
+async function rentAlerts(): Promise<AlertItem[]> {
+  const { data } = await apiClient.get<{
+    month: string; outstanding: number; overdue: number; recent: number; assigned: number;
+  }>(rentCollectionsPath + '/notifications');
+  const month = '?month=' + encodeURIComponent(data.month);
+  return [
+    {
+      href: rentCollectionsPath + month + '&status=OUTSTANDING',
+      label: 'Rent charges outstanding (' + data.outstanding + ', ' + data.overdue + ' overdue)',
+      count: data.outstanding,
+    },
+    {
+      href: rentCollectionsPath + month + '&status=RECENT',
+      label: 'Rent charges with payments allocated today (' + data.recent + ')',
+      count: data.recent,
+    },
+    {
+      href: myFollowUpsPath,
+      label: 'Assigned rent follow-ups (' + data.assigned + ')',
+      count: data.assigned,
+    },
+  ].filter(alert => alert.count > 0);
+}
+
 async function waterAlerts(): Promise<AlertItem[]> {
   type ReadingLink = { id: string; propertyId: string; unitId: string };
   const { data } = await apiClient.get<{ pending: ReadingLink[]; approved: ReadingLink[] }>(
@@ -136,6 +161,10 @@ export function WorkflowNotifications({
   const handovers = tenant && import.meta.env['VITE_HANDOVER_UAT_ENABLED'] === 'true' &&
     (import.meta.env.DEV || import.meta.env.VITE_HOSTED_UAT === 'true');
   const agreements = !admin && (tenant || hasRole('LANDLORD'));
+  const rent = rentCollectionsEnabled && (
+    ((admin || hasRole('FINANCE_OFFICER')) && hasPermission('rent-collections:read')) ||
+    hasPermission('rent-follow-up:own')
+  );
   const water = showWaterReviewLinks && (
     approvals || (hasRole('OPERATIONS_OFFICER') && hasPermission('officer-property:read')) ||
     ((hasRole('PROPERTY_MANAGER') || hasRole('CARETAKER')) && hasPermission('work-order:read'))
@@ -151,12 +180,13 @@ export function WorkflowNotifications({
     agreements,
     handovers,
     water,
+    rent,
   ]);
   const expected =
     Number(approvals) +
     Number(staffNotices || tenantNotices) +
     Number(deposits) +
-    Number(agreements) + Number(handovers) + Number(tenantNotices) + Number(water);
+    Number(agreements) + Number(handovers) + Number(tenantNotices) + Number(water) + Number(rent);
 
   useEffect(() => {
     const refresh = () => setRevision((value) => value + 1);
@@ -175,6 +205,7 @@ export function WorkflowNotifications({
     const sources: Source[] = [
       ...(tenantNotices ? [{ name: 'Maintenance alerts', load: maintenanceAlerts }] : []),
       ...(water ? [{ name: 'Water reading alerts', load: waterAlerts }] : []),
+      ...(rent ? [{ name: 'Rent collections alerts', load: rentAlerts }] : []),
       ...(approvals
         ? [
             {
@@ -241,6 +272,7 @@ export function WorkflowNotifications({
     agreements,
     handovers,
     water,
+    rent,
   ]);
 
   const results = snapshot?.key === key ? snapshot.results : [];

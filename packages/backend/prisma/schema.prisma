@@ -365,6 +365,8 @@ model PortalAgreementAgencyAsset {
 }
 
 model User {
+  rentFollowUps RentFollowUp[]
+  rentFollowUpEvents RentFollowUpEvent[]
   depositPositions DepositPosition[]
   depositMovements DepositMovement[]
   waterReadings WaterMeterReading[] @relation("WaterReadingRecorder")
@@ -1108,6 +1110,7 @@ model FinancialReferenceSequence {
 }
 
 model RentCharge {
+  followUp RentFollowUp?
   attributionSnapshot RentAttributionSnapshot?
   attributionReviews RentAttributionReview[]
   performanceReviews PaymentPerformanceReview[]
@@ -1136,6 +1139,43 @@ model RentCharge {
   @@unique([leaseId, periodStart, periodEnd])
   @@index([leaseId, dueDate])
   @@map("rent_charges")
+}
+
+enum RentFollowUpOutcome {
+  OPEN
+  CONTACTED
+  PROMISED
+  DISPUTED
+}
+
+model RentFollowUp {
+  chargeId String @id @map("charge_id")
+  assigneeId String @map("assignee_id")
+  deadline DateTime @db.Date
+  assignedAt DateTime @map("assigned_at") @db.Timestamptz(3)
+  outcome RentFollowUpOutcome @default(OPEN)
+  promisedOn DateTime? @map("promised_on") @db.Date
+  revision Int @default(0)
+  charge RentCharge @relation(fields: [chargeId], references: [id], onDelete: Restrict)
+  assignee User @relation(fields: [assigneeId], references: [id], onDelete: Restrict)
+  events RentFollowUpEvent[]
+
+  @@index([assigneeId, deadline])
+  @@map("rent_follow_ups")
+}
+
+model RentFollowUpEvent {
+  id String @id @default(cuid())
+  chargeId String @map("charge_id")
+  actorId String @map("actor_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  kind String
+  details Json
+  followUp RentFollowUp @relation(fields: [chargeId], references: [chargeId], onDelete: Restrict)
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([chargeId, createdAt])
+  @@map("rent_follow_up_events")
 }
 
 model RentBillingRun {

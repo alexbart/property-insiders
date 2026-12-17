@@ -123,6 +123,9 @@ export enum Permission {
   FINANCIAL_STATEMENT_READ = 'finance:statement_read',
   FINANCIAL_STATEMENT_EXPORT = 'finance:statement_export',
   ARREARS_READ = 'finance:arrears_read',
+  RENT_COLLECTIONS_READ = 'rent-collections:read',
+  RENT_FOLLOW_UP_ASSIGN = 'rent-follow-up:assign',
+  RENT_FOLLOW_UP_OWN = 'rent-follow-up:own',
   PENALTY_PREVIEW = 'finance:penalty_preview',
   PENALTY_READ = 'finance:penalty_read',
   PENALTY_POST = 'finance:penalty_post',
@@ -227,6 +230,8 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     Permission.FINANCIAL_STATEMENT_READ,
     Permission.FINANCIAL_STATEMENT_EXPORT,
     Permission.ARREARS_READ,
+    Permission.RENT_COLLECTIONS_READ,
+    Permission.RENT_FOLLOW_UP_ASSIGN,
     Permission.PENALTY_PREVIEW,
     Permission.PENALTY_READ,
     Permission.PENALTY_POST,
@@ -338,6 +343,7 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     Permission.SYSTEM_ADMIN,
   ],
   [RoleName.PROPERTY_MANAGER]: [
+    Permission.RENT_FOLLOW_UP_OWN,
     Permission.OPERATIONS_DASHBOARD,
     Permission.INSPECTION_READ,
     Permission.INSPECTION_SCHEDULE,
@@ -420,6 +426,7 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     Permission.AUTH_ME,
   ],
   [RoleName.CARETAKER]: [
+    Permission.RENT_FOLLOW_UP_OWN,
     Permission.OPERATIONS_DASHBOARD,
     Permission.INSPECTION_READ,
     Permission.INSPECTION_EXECUTE,
@@ -432,6 +439,7 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     Permission.AUTH_ME,
   ],
   [RoleName.OPERATIONS_OFFICER]: [
+    Permission.RENT_FOLLOW_UP_OWN,
     Permission.OFFICER_PROPERTY_READ,
     Permission.OFFICER_APPROVAL_REQUEST,
     Permission.AUTH_LOGIN,
@@ -439,12 +447,15 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     Permission.AUTH_ME,
   ],
   [RoleName.AGENT]: [
+    Permission.RENT_FOLLOW_UP_OWN,
     Permission.USER_READ,
     Permission.AUTH_LOGIN,
     Permission.AUTH_LOGOUT,
     Permission.AUTH_ME,
   ],
   [RoleName.FINANCE_OFFICER]: [
+    Permission.RENT_COLLECTIONS_READ,
+    Permission.RENT_FOLLOW_UP_OWN,
     Permission.USER_READ,
     Permission.USER_LIST,
     Permission.AUTH_LOGIN,

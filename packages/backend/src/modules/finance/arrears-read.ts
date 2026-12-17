@@ -51,7 +51,7 @@ export function fullPortfolio(scope: FinancialScope, q: Filters) {
   return organisationWide(scope) && !Object.values(q).some(Boolean);
 }
 
-function projection(
+export function projection(
   scope: FinancialScope,
   cutoff: Cutoff & { attributionMode?: AttributionMode | undefined },
   q: Filters,

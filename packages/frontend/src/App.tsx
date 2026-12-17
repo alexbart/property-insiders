@@ -47,6 +47,8 @@ import { LandlordActivityPage } from '@/features/finance/LandlordActivityPage';
 import { FormerOwnerDisclosurePage } from '@/features/finance/FormerOwnerDisclosurePage';
 import { FinancialReportingPage } from '@/features/finance/FinancialReportingPage';
 import { ArrearsPage } from '@/features/finance/ArrearsPage';
+import { RentCollectionsPage } from '@/features/finance/RentCollectionsPage';
+import { myFollowUpsPath, rentCollectionsPath } from '@/features/finance/rent-collections-config';
 import { MpesaCapturePage, MpesaPaymentDetailPage, MpesaPaymentsPage } from '@/features/finance/MpesaPaymentsPage';
 import { GarbageFeePreviewPage } from '@/features/finance/GarbageFeePreviewPage';
 import { BillingRunDetailPage, BillingRunsPage, RentBillingPage } from '@/features/finance/RentBillingPage';
@@ -113,6 +115,8 @@ function StaffApplication(): JSX.Element {
           {/* Protected routes - no specific permission required beyond authentication */}
           <Route element={<ProtectedRoute />}>
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path={rentCollectionsPath} element={<RentCollectionsPage />} />
+            <Route path={myFollowUpsPath} element={<RentCollectionsPage mine />} />
             <Route path="/property-maintenance" element={<MaintenancePage key="property-maintenance" staff readOnly />} />
             <Route path="/deposit-deductions" element={<DepositDeductionPage />} />
             <Route element={<ListingEnquiriesRouteGuard />}>

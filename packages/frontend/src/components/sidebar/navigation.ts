@@ -1,5 +1,6 @@
 import { useAuth } from '@/features/auth/AuthContext';
 import { KenyaShillingIcon } from './KenyaShillingIcon';
+import { myFollowUpsPath, rentCollectionsEnabled, rentCollectionsPath } from '@/features/finance/rent-collections-config';
 import { showWaterMeterLinks, showWaterReviewLinks } from '@/features/water-meters/WaterMetersPage';
 import type { LucideIcon } from 'lucide-react';
 import {
@@ -34,6 +35,7 @@ interface NavigationItem {
   roles?: string[];
   waterMeterUat?: boolean;
   waterReviewUat?: boolean;
+  rentCollections?: boolean;
 }
 
 const navigationSections: NavigationSection[] = [
@@ -52,6 +54,7 @@ const navigationSections: NavigationSection[] = [
       { name: 'Landlords', href: '/landlords', icon: Users, permission: 'landlord:read' },
       { name: 'Vacancies & Viewings', href: '/vacancies', icon: Eye, permission: 'vacancy:read' },
       { name: 'Finance', href: '/finance', icon: KenyaShillingIcon, permission: 'finance:read' },
+      { name: 'Rent Collections', href: rentCollectionsPath, icon: KenyaShillingIcon, permission: 'rent-collections:read', roles: ['ADMIN', 'FINANCE_OFFICER'], rentCollections: true },
     ],
   },
   {
@@ -86,6 +89,7 @@ const navigationSections: NavigationSection[] = [
       { name: 'Operations Assignments', href: '/operations-assignments', icon: ClipboardList, permission: 'work-assignment:admin', role: 'ADMIN' },
       { name: 'Approval requests', href: '/approvals', icon: ClipboardList, permission: 'officer-approval:request', role: 'OPERATIONS_OFFICER' },
       { name: 'Assigned properties', href: '/assigned-properties', icon: Building2, permission: 'officer-property:read', role: 'OPERATIONS_OFFICER' },
+      { name: 'My Rent Follow-ups', href: myFollowUpsPath, icon: ClipboardList, permission: 'rent-follow-up:own', rentCollections: true },
     ],
   },
   {
@@ -119,6 +123,7 @@ export function useNavigationSections(): NavigationSection[] {
     ...section,
     items: section.items.filter((item) =>
       (!item.waterMeterUat || showWaterMeterLinks) &&
+      (!item.rentCollections || rentCollectionsEnabled) &&
       (!item.waterReviewUat || (showWaterReviewLinks && !(hasRole('ADMIN') && hasPermission('property:read')))) &&
       (!item.permission || hasPermission(item.permission)) &&
       (!item.role || hasRole(item.role)) &&
