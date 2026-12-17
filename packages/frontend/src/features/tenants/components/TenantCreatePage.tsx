@@ -79,6 +79,9 @@ export function TenantCreatePage() {
       setSubmitting(true);
       await tenantsApi.create({
         ...formData,
+        identificationCountry: formData.identificationNumber?.trim()
+          ? formData.identificationCountry || 'KE'
+          : null,
         email: formData.email || null,
         alternativePhone: formData.alternativePhone || null,
         emergencyContactPhone: formData.emergencyContactPhone || null,
@@ -260,7 +263,7 @@ export function TenantCreatePage() {
               <Input
                 label="Issuing country (two-letter code)"
                 maxLength={2}
-                value={formData.identificationCountry ?? ''}
+                value={formData.identificationCountry ?? (formData.identificationNumber?.trim() ? 'KE' : '')}
                 onChange={(event) =>
                   handleChange(
                     'identificationCountry',

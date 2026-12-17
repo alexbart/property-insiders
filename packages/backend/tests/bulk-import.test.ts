@@ -25,10 +25,11 @@ it.each(['csv', 'xlsx'] as const)('imports %s atomically and blocks a duplicate,
     data: { email: token + '@example.test', supabaseId: token, userRoles: { create: { roleId: role.id } } },
   });
   const plot = 'Synthetic Plot ' + token;
+  const owner = 'Synthetic Owner ' + token;
   const row = (sheet: Sheet, fields: Record<string, string>): ImportRow => ({ sheet, fields, location: 'fixture' });
   const rows = [
     row('Properties', { key: 'plot', name: plot, type: 'APARTMENT', classification: 'RESIDENTIAL' }),
-    row('Landlords', { key: 'owner', name: 'Synthetic Owner', type: 'INDIVIDUAL', identification: token }),
+    row('Landlords', { key: 'owner', name: owner, type: 'INDIVIDUAL', identification: format === 'csv' ? '' : token }),
     row('Ownership', { propertyKey: 'plot', landlordKey: 'owner', percentage: '100', startDate: '2026-01-01' }),
     row('Units', { key: 'unit', propertyKey: 'plot', reference: 'SYNTHETIC/1', unitType: 'BEDSITTER', monthlyRent: '4000' }),
     row('Tenants', { key: 'tenant', firstName: 'Synthetic', lastName: 'Tenant', phoneNumber: '+2547' + String(parseInt(token.slice(0, 8), 16) % 100000000).padStart(8, '0') }),
@@ -54,5 +55,7 @@ it.each(['csv', 'xlsx'] as const)('imports %s atomically and blocks a duplicate,
   expect(await prisma.property.count({ where: { name: plot } })).toBe(1);
   const leases = await prisma.lease.findMany({ where: { unit: { property: { name: plot } } }, include: { unit: true, tenant: true } });
   expect(leases).toHaveLength(1);
+  expect(await prisma.landlord.findFirstOrThrow({ where: { name: owner } }))
+    .toMatchObject({ identification: format === 'csv' ? null : token });
   expect(leases[0]).toMatchObject({ status: 'DRAFT', unit: { reference: 'SYNTHETIC/1' }, tenant: { firstName: 'Synthetic' } });
 }, 30000);

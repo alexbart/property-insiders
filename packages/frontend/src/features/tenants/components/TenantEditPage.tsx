@@ -126,6 +126,9 @@ export function TenantEditPage() {
       setSubmitting(true);
       await tenantsApi.update(id, {
         ...formData,
+        identificationCountry: formData.identificationNumber?.trim()
+          ? formData.identificationCountry || 'KE'
+          : null,
         email: formData.email || null,
         alternativePhone: formData.alternativePhone || null,
         emergencyContactPhone: formData.emergencyContactPhone || null,
@@ -309,7 +312,7 @@ export function TenantEditPage() {
               <Input
                 label="Issuing country (two-letter code)"
                 maxLength={2}
-                value={formData.identificationCountry ?? ''}
+                value={formData.identificationCountry ?? (formData.identificationNumber?.trim() ? 'KE' : '')}
                 onChange={(event) =>
                   handleChange(
                     'identificationCountry',

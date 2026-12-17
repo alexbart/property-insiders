@@ -27,3 +27,11 @@ Verified on `staging.property-insiders.co.ke` against the separate VPS rehearsal
 - A separate CSV with a lease pointing to an unknown unit key showed “Enter a key from the Units sheet” on line 7 and disabled confirmation. The invalid fixture created no records.
 
 The tagged records remain in staging for review. The main domain, live Vercel deployments, and all release gates remain unchanged.
+
+## NGENDA staging import acceptance
+
+The approved NGENDA import ran on the VPS rehearsal environment. The preview accepted an individual landlord with an ID deferred and 16 tenants with ID details deferred. Existing identifiers remain in the source workbook. The upload copy had the tenant ID number, type and issuing country blank, and dates were formatted as YYYY-MM-DD without changing their values.
+
+A read-only database check verified property `PROP-2026-0005`, 21 linked units, one linked landlord with a 100% ownership share, and 16 draft leases linking 16 distinct units to 16 tenants. The landlord ID and all 16 tenants' ID numbers, document types and issuing countries were blank after import.
+
+On staging, entering a tenant ID number in the form displayed `KE` as the issuing-country default. Entering `UG` replaced that default without saving a test tenant. Corporate landlord registration validation and the standard landlord creation requirements remain in place. The original workbook and all release gates remain in place.

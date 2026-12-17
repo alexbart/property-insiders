@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '@lib/prisma';
 import { AppError, ConflictError, ValidationError } from '@middleware/error-handler';
-import { CreateLandlordRequestSchema } from '../landlords/landlord-schemas';
+import { BulkImportLandlordSchema } from '../landlords/landlord-schemas';
 import { landlordService } from '../landlords/landlord-service';
 import { contract } from '../leases/lease-schemas';
 import { saveDraftInTransaction, type Actor } from '../leases/lease-service';
@@ -28,7 +28,7 @@ function prepare(row: ImportRow) {
     case 'Properties': return { ...common, sheet: row.sheet, key: key.parse(f['key']), data: CreatePropertyRequestSchema.parse({
       name: f['name'], classification: f['classification'] || null, type: f['type'] || null,
     }) };
-    case 'Landlords': return { ...common, sheet: row.sheet, key: key.parse(f['key']), data: CreateLandlordRequestSchema.parse({
+    case 'Landlords': return { ...common, sheet: row.sheet, key: key.parse(f['key']), data: BulkImportLandlordSchema.parse({
       name: f['name'], type: f['type'], phone: f['phone'] || undefined, identification: f['identification'] || undefined, registrationNo: f['registrationNo'] || undefined,
     }) };
     case 'Ownership': return { ...common, sheet: row.sheet, data: ownership.parse(f) };

@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const LandlordTypeEnum = z.enum(['INDIVIDUAL', 'CORPORATE']);
 export const LandlordStatusEnum = z.enum(['ACTIVE', 'INACTIVE']);
 
-export const CreateLandlordRequestSchema = z.object({
+const LandlordFieldsSchema = z.object({
   type: LandlordTypeEnum,
   name: z.string().min(1).max(255),
   email: z.string().email().optional(),
@@ -18,7 +18,14 @@ export const CreateLandlordRequestSchema = z.object({
   country: z.string().max(100).optional(),
   notes: z.string().optional(),
   userId: z.string().cuid().or(z.string().uuid()).optional(),
-}).refine((data) => {
+});
+
+export const BulkImportLandlordSchema = LandlordFieldsSchema.refine(
+  (data) => data.type !== 'CORPORATE' || Boolean(data.registrationNo?.trim()),
+  { message: 'Corporate landlords require a registration number', path: ['registrationNo'] },
+);
+
+export const CreateLandlordRequestSchema = LandlordFieldsSchema.refine((data) => {
   if (data.type === 'CORPORATE' && !data.registrationNo) {
     return false;
   }
