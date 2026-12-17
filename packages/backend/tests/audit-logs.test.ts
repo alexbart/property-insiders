@@ -80,15 +80,26 @@ it.each([
       res.sendStatus(204);
     })().catch(next);
   });
+  // Match the IPv4 loopback listener used by the backend behind Caddy.
+  const server = api.listen(0, '127.0.0.1');
   vi.stubEnv('VERCEL', vercel);
   vi.stubEnv('AUDIT_TRUST_LOCAL_CADDY', localCaddy);
   try {
-    const event = request(api).post('/audit').set('x-request-id', correlation)
+    await new Promise<void>((resolve, reject) => {
+      server.once('listening', resolve);
+      server.once('error', reject);
+    });
+    const event = request(server).post('/audit').set('x-request-id', correlation)
       .set('x-forwarded-for', forwarded).set('user-agent', userAgent);
     if (caddyIp) event.set('x-pi-caddy-client-ip', caddyIp);
     await event.expect(204);
   } finally {
     vi.unstubAllEnvs();
+    if (server.listening) {
+      await new Promise<void>((resolve, reject) => {
+        server.close(error => error ? reject(error) : resolve());
+      });
+    }
   }
   const rows = await auditService.findByRequestId(correlation);
   expect(rows).toHaveLength(2);
