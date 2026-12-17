@@ -35,6 +35,10 @@ const confirmationFields = callbackFields.extend({
     .transform((value) => value.toUpperCase()),
   TransTime: numericText.pipe(z.string().regex(/^20\d{12}$/)),
   TransAmount: numericText.pipe(z.string().max(18)),
+  MSISDN: numericText.pipe(z.string().max(40)).nullish(),
+  FirstName: z.string().max(80).nullish(),
+  MiddleName: z.string().max(80).nullish(),
+  LastName: z.string().max(80).nullish(),
   BillRefNumber: z
     .string()
     .trim()
@@ -98,6 +102,19 @@ function digest(value: string) {
   return createHash('sha256').update(value).digest('hex');
 }
 
+function normalisePhone(value: string | null | undefined) {
+  const digits = value?.replace(/[\s().+-]/g, '') ?? '';
+  const local = /^(?:00254|254|0)?([17]\d{8})$/.exec(digits)?.[1];
+  return local ? '254' + local : null;
+}
+
+function normaliseName(parts: (string | null | undefined)[]) {
+  const text = parts.filter(Boolean).join(' ').normalize('NFC').toLowerCase();
+  if (text.includes('*')) return null;
+  const tokens = text.match(/[\p{L}\p{M}]+/gu) ?? [];
+  return tokens.length >= 2 ? tokens.sort().join(' ') : null;
+}
+
 export const darajaCallbackRouter = Router();
 const jsonBody = express.json({ limit: '8kb' });
 darajaCallbackRouter.post(
@@ -139,6 +156,8 @@ darajaCallbackRouter.post(
     const transactionAt = nairobiTransactionTime(TransTime);
     const amountMinor = parseMoney(TransAmount);
     const accountReference = BillRefNumber || null;
+    const payerPhone = normalisePhone(payload.data.MSISDN);
+    const payerName = normaliseName([payload.data.FirstName, payload.data.MiddleName, payload.data.LastName]);
     const fingerprint = digest(
       JSON.stringify([
         transactionAt.toISOString(),
@@ -158,6 +177,8 @@ darajaCallbackRouter.post(
           transactionAt,
           amountMinor,
           accountReference,
+          payerPhone,
+          payerName,
           fingerprint,
         },
         skipDuplicates: true,
@@ -166,7 +187,11 @@ darajaCallbackRouter.post(
         await tx.darajaSandboxReceipt.updateMany({
           where: {
             ...identity,
-            fingerprint: { not: fingerprint },
+            OR: [
+              { fingerprint: { not: fingerprint } },
+              ...(payerPhone ? [{ AND: [{ payerPhone: { not: null } }, { payerPhone: { not: payerPhone } }] }] : []),
+              ...(payerName ? [{ AND: [{ payerName: { not: null } }, { payerName: { not: payerName } }] }] : []),
+            ],
             conflictAt: null,
           },
           data: { conflictAt: new Date() },
@@ -271,6 +296,8 @@ darajaEvidenceRouter.get(
       where: { id: receiptId.parse(req.params['id']) },
       select: {
         ...receiptFields,
+        payerPhone: true,
+        payerName: true,
         sms: {
           orderBy: [{ recordedAt: 'desc' }, { id: 'desc' }],
           take: 20,
@@ -279,21 +306,55 @@ darajaEvidenceRouter.get(
       },
     });
     if (!receipt) throw new NotFoundError('Daraja sandbox receipt');
-    const matches = receipt.accountReference
-      ? await prisma.lease.findMany({
-          where: {
-            reference: {
-              equals: receipt.accountReference,
-              mode: 'insensitive',
-            },
-          },
-          select: { id: true, reference: true },
-          take: 2,
-        })
-      : [];
+    const { payerPhone, payerName, ...visible } = receipt;
+    const account = receipt.accountReference?.toLowerCase().replace(/\s/g, '');
+    const [matches, existingCapture] = await Promise.all([
+      account && !receipt.conflictAt
+        ? prisma.$queryRaw<Array<{
+            id: string; reference: string; phone: string; alternativePhone: string | null;
+            firstName: string; middleName: string | null; lastName: string;
+          }>>`
+            SELECT l.id, l.reference, t.phone_number AS phone,
+                   t.alternative_phone AS "alternativePhone",
+                   t.first_name AS "firstName", t.middle_name AS "middleName", t.last_name AS "lastName"
+            FROM leases l
+            JOIN units u ON u.id = l.unit_id
+            JOIN properties p ON p.id = u.property_id
+            JOIN tenants t ON t.id = l.tenant_id
+            WHERE l.activated_at <= ${receipt.transactionAt}
+              AND l.status IN ('ACTIVE', 'EXPIRED', 'TERMINATED')
+              AND l.start_date <= (${receipt.transactionAt} AT TIME ZONE 'Africa/Nairobi')::date
+              AND (COALESCE(l.actual_end_date, l.end_date) IS NULL
+                OR COALESCE(l.actual_end_date, l.end_date) >= (${receipt.transactionAt} AT TIME ZONE 'Africa/Nairobi')::date)
+              AND (
+                regexp_replace(lower(l.reference), '[[:space:]]', '', 'g') = ${account}
+                OR regexp_replace(lower(u.reference), '[[:space:]]', '', 'g') = ${account}
+                OR regexp_replace(lower(p.name || substring(u.reference from '/[0-9]+$')), '[[:space:]]', '', 'g') = ${account}
+              )
+            LIMIT 2
+          `
+        : [],
+      prisma.payment.findFirst({
+        where: {
+          method: 'MPESA',
+          externalTransaction: { normalizedCode: receipt.transactionCode },
+        },
+        select: { id: true, reference: true },
+        orderBy: [{ recordedAt: 'desc' }, { id: 'desc' }],
+      }),
+    ]);
+    const match = matches.length === 1 ? matches[0] : undefined;
     res.json({
-      ...serialiseReceipt(receipt),
-      suggestedLease: matches.length === 1 ? matches[0] : null,
+      ...serialiseReceipt(visible),
+      suggestedLease: match ? { id: match.id, reference: match.reference } : null,
+      matchStatus: receipt.conflictAt ? 'CONFLICT' : matches.length > 1 ? 'AMBIGUOUS' : match ? 'MATCHED' : 'UNMATCHED',
+      phoneMatches: match && payerPhone
+        ? [normalisePhone(match.phone), normalisePhone(match.alternativePhone)].includes(payerPhone)
+        : null,
+      nameMatches: match && payerName
+        ? normaliseName([match.firstName, match.middleName, match.lastName]) === payerName
+        : null,
+      existingCapture,
     });
   }),
 );

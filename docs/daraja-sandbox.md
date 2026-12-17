@@ -42,3 +42,7 @@ The automated suite submits documented C2B callback payloads and checks durable 
 On 17 December 2026, Safaricom's C2B simulator for the personal sandbox app used shortcode `600987`. The staging Daraja sandbox inbox displayed **Callback received** with receipt `ULH030GVQW`, account reference `PIE5B1B3FE36412D89` and amount **KES 17.00**. The smoke check found exactly one matching sandbox receipt. The previous staging service settings were restored after the run.
 
 Daraja returned HTTP 200 with registration success code `00000000`. The smoke script accepts this zero-padded success code as well as `0` and still rejects unsuccessful HTTP responses and missing or nonzero codes. No organisation app, live payments or release gates were changed.
+
+## Sandbox receipt matching
+
+The sandbox inbox uses the exact lease reference, unit reference, or property name followed by the numbered unit suffix. Case and whitespace are ignored. The suggestion must identify one activated lease covering the Nairobi transaction date. Phone and name are compared only against that tenant and are shown as match signals without exposing payer values in the inbox. Masked phone numbers are unavailable for comparison. Existing captures with the same M-Pesa code are flagged for review. Conflicting callbacks retain the first receipt and suppress lease suggestions. Captures, confirmation and allocations remain separate from this inbox.

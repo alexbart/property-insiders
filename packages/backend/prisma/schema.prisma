@@ -1096,6 +1096,8 @@ model DarajaSandboxReceipt {
   amountMinor      BigInt             @map("amount_minor")
   transactionAt    DateTime           @map("transaction_at") @db.Timestamptz(3)
   accountReference String?            @map("account_reference") @db.VarChar(80)
+  payerPhone       String?            @map("payer_phone") @db.VarChar(12)
+  payerName        String?            @map("payer_name") @db.VarChar(243)
   fingerprint      String             @db.VarChar(64)
   receivedAt       DateTime           @default(now()) @map("received_at") @db.Timestamptz(3)
   conflictAt       DateTime?          @map("conflict_at") @db.Timestamptz(3)

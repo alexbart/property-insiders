@@ -208,3 +208,45 @@ it('keeps SMS support admin-only, validates the code and amount, and records it 
     }),
   ).toBe(0);
 });
+
+it('matches the unit account on the Nairobi transaction date and compares payer details without posting a payment', async () => {
+  const admin = await account();
+  const tag = randomBytes(4).toString('hex');
+  const property = await prisma.property.create({
+    data: { name: 'PL.NO. 4 CBD TEST ' + tag, reference: 'P-' + tag, type: 'APARTMENT' },
+  });
+  const unit = await prisma.unit.create({
+    data: { propertyId: property.id, reference: 'PL.NO.4 TEST ' + tag + '/1', unitType: 'BEDSITTER', monthlyRent: '4000' },
+  });
+  const tenant = await prisma.tenant.create({
+    data: { reference: 'T-' + tag, firstName: 'Synthetic', lastName: 'Tenant', phoneNumber: '0700015901' },
+  });
+  const lease = await prisma.lease.create({
+    data: {
+      reference: 'L-' + tag, tenantId: tenant.id, unitId: unit.id, leaseType: 'PERIODIC',
+      status: 'ACTIVE', startDate: new Date('2026-12-17'), activatedAt: new Date('2026-12-16T20:00:00Z'),
+      monthlyRent: '4000', depositAmount: '0', rentDueDay: 1,
+    },
+  });
+  const input = { ...message(), BillRefNumber: property.name + '/1', MSISDN: '254700015901', FirstName: 'Tenant', LastName: 'Synthetic' };
+  const confirm = (data: typeof input) => request(app).post(callback + '/confirmation').send(data).expect(200);
+  await Promise.all([confirm(input), confirm(input)]);
+  const receipts = await prisma.darajaSandboxReceipt.findMany({ where: { transactionCode: input.TransID } });
+  expect(receipts).toHaveLength(1);
+  const detail = (id: string) => request(app).get(inbox + '/' + id).set('x-test-user', admin.id).expect(200);
+  const matched = await detail(receipts[0]!.id);
+  expect(matched.body).toMatchObject({
+    matchStatus: 'MATCHED', suggestedLease: { id: lease.id }, phoneMatches: true, nameMatches: true, existingCapture: null,
+  });
+  expect(matched.body).not.toHaveProperty('payerPhone');
+  expect(matched.body).not.toHaveProperty('payerName');
+  const thirdParty = { ...input, TransID: message().TransID, MSISDN: '254700015902', FirstName: 'Other', LastName: 'Payer' };
+  await confirm(thirdParty);
+  const other = await prisma.darajaSandboxReceipt.findFirstOrThrow({ where: { transactionCode: thirdParty.TransID } });
+  expect((await detail(other.id)).body).toMatchObject({ phoneMatches: false, nameMatches: false });
+  await confirm({ ...input, MSISDN: '254700015902' });
+  expect((await detail(receipts[0]!.id)).body).toMatchObject({ matchStatus: 'CONFLICT', suggestedLease: null });
+  expect(await prisma.externalPaymentTransaction.count({
+    where: { normalizedCode: { in: [input.TransID, thirdParty.TransID] } },
+  })).toBe(0);
+});
