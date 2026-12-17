@@ -6,6 +6,7 @@
   "main": "dist/server.js",
   "types": "dist/server.d.ts",
   "scripts": {
+    "daraja:sandbox:smoke": "node scripts/daraja-sandbox-smoke.mjs",
     "roles:migrate:operations-officers": "tsx src/scripts/migrate-operations-officers.ts",
     "dev": "tsx watch src/server.ts",
     "build": "tsc && tsc-alias",

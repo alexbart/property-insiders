@@ -1,0 +1,38 @@
+# Daraja C2B on VPS staging
+
+The Daraja sandbox inbox under **Finance → M-Pesa payments → Daraja sandbox** contains confirmation callbacks and supporting SMS evidence for test transactions. Administrators with payment read permission can review receipts. Attaching an SMS also requires payment capture permission. An exact Paybill account reference can suggest a lease for review. Sandbox evidence is stored separately from payments and rent allocations.
+
+## Deploy and configure
+
+1. Apply the Daraja evidence migration to the existing **VPS staging** database and generate Prisma Client before building the API.
+2. Create a sandbox app with **Customer to Business (C2B)** access in the [Safaricom Daraja portal](https://developer.safaricom.co.ke/apis/CustomerToBusiness). Use the shortcode and simulator MSISDN assigned to that app.
+3. Set these values in the staging backend environment. Keep the consumer credentials and callback token server-side.
+
+   ```dotenv
+   CORS_ORIGIN=https://staging.property-insiders.co.ke
+   DARAJA_SANDBOX_ENABLED=true
+   DARAJA_SANDBOX_SHORTCODE=
+   DARAJA_SANDBOX_CALLBACK_TOKEN=
+   DARAJA_SANDBOX_CONSUMER_KEY=
+   DARAJA_SANDBOX_CONSUMER_SECRET=
+   DARAJA_SANDBOX_TEST_MSISDN=
+   ```
+
+   Generate a callback token with `openssl rand -hex 32`. The sandbox routes are disabled on Vercel. A production-mode API process exposes them only with the staging CORS origin.
+
+4. Preserve the existing staging Auth/build settings and add `VITE_DARAJA_SANDBOX_ENABLED=true` to the frontend build. Publish the frontend and restart the staging API.
+5. Ensure Caddy and any upstream access logger omit or redact `/v1/api/webhooks/c2b/` URLs. The route path contains the callback token. The application returns generic callback errors and omits the URL and body from its callback logs. Rotate the token and re-register the callback URLs together if a token is disclosed.
+
+## Verify a Safaricom delivery
+
+From the deployed repository, using the staging service account and its Node installation, run:
+
+```bash
+pnpm --filter backend daraja:sandbox:smoke
+```
+
+The script checks the deployed validation URL, registers the C2B v2 test URLs, requests a sandbox Paybill payment of KES 17, and waits for the confirmation in the staging database. It uses an isolated account reference for the run and prints the receipt code when the callback is stored. Registration updates the sandbox app's current URLs. Use a dedicated sandbox shortcode for this verification.
+
+In the sandbox inbox, open the printed transaction code. Check the amount and account reference. To exercise supporting evidence when the simulator supplies no SMS, use an explicitly synthetic message beginning with the printed transaction code, such as `<CODE> Confirmed. Ksh17.00 received in the Daraja sandbox.` The first KES amount in the text must match the callback. Reattaching the same message keeps one evidence entry. A conflicting callback keeps the first receipt and flags it for review.
+
+The automated suite submits documented C2B callback payloads and checks durable acknowledgement, duplicate delivery, conflicting callbacks, access control, and SMS matching. **DARAJA SANDBOX CALLBACK RECEIVED** confirms a real simulator delivery to staging.

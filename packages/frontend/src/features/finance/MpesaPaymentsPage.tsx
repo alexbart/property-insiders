@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/features/auth/AuthContext';
 import { leaseApi } from '@/features/leases/api';
 import { PaymentAllocationHistory, PaymentAllocationPanel } from './PaymentAllocationPanel';
+import { darajaSandboxEnabled, darajaSandboxPath } from './DarajaSandboxPage';
 
 const endpoint = '/finance/payment-captures';
 const location = '/finance/mpesa';
@@ -154,6 +155,9 @@ export function MpesaPaymentsPage() {
   return (
     <section className="space-y-4">
       <h1 className="text-2xl font-semibold">M-Pesa payments</h1>
+      {darajaSandboxEnabled && (
+        <Link className="mr-4 underline" to={darajaSandboxPath}>Daraja sandbox</Link>
+      )}
       {hasPermission('finance:payment_capture') && (
         <Link className="underline" to={location + '/new'}>
           Capture payment

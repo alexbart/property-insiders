@@ -365,6 +365,7 @@ model PortalAgreementAgencyAsset {
 }
 
 model User {
+  darajaSandboxSms DarajaSandboxSms[]
   rentFollowUps RentFollowUp[]
   rentFollowUpEvents RentFollowUpEvent[]
   depositPositions DepositPosition[]
@@ -1086,6 +1087,38 @@ enum PaymentStatus {
 enum AdjustmentDirection {
   DEBIT
   CREDIT
+}
+
+model DarajaSandboxReceipt {
+  id               String             @id @default(cuid())
+  shortcode        String             @db.VarChar(10)
+  transactionCode  String             @map("transaction_code") @db.VarChar(32)
+  amountMinor      BigInt             @map("amount_minor")
+  transactionAt    DateTime           @map("transaction_at") @db.Timestamptz(3)
+  accountReference String?            @map("account_reference") @db.VarChar(80)
+  fingerprint      String             @db.VarChar(64)
+  receivedAt       DateTime           @default(now()) @map("received_at") @db.Timestamptz(3)
+  conflictAt       DateTime?          @map("conflict_at") @db.Timestamptz(3)
+  sms              DarajaSandboxSms[]
+
+  @@unique([shortcode, transactionCode])
+  @@index([receivedAt, id])
+  @@map("daraja_sandbox_receipts")
+}
+
+model DarajaSandboxSms {
+  id          String               @id @default(cuid())
+  receiptId   String               @map("receipt_id")
+  recordedBy  String               @map("recorded_by")
+  recordedAt  DateTime             @default(now()) @map("recorded_at") @db.Timestamptz(3)
+  text        String               @db.VarChar(1000)
+  fingerprint String               @db.VarChar(64)
+  receipt     DarajaSandboxReceipt @relation(fields: [receiptId], references: [id], onDelete: Restrict)
+  recorder    User                 @relation(fields: [recordedBy], references: [id], onDelete: Restrict)
+
+  @@unique([receiptId, fingerprint])
+  @@index([receiptId, recordedAt])
+  @@map("daraja_sandbox_sms")
 }
 
 model ExternalPaymentTransaction {
