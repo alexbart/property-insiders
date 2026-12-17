@@ -44,10 +44,15 @@ export function requestIdMiddleware(
   const requestId = supplied && isUuid(supplied) ? supplied : uuidv4();
   req.id = requestId;
   res.setHeader('X-Request-ID', requestId);
-  // Vercel overwrites this header at its ingress. Direct connections use the socket.
-  const address = (process.env['VERCEL'] === '1'
-    ? req.get('x-forwarded-for')
-    : req.socket.remoteAddress)?.trim();
+  const peer = req.socket.remoteAddress;
+  let clientAddress = peer;
+  if (process.env['VERCEL'] === '1') {
+    clientAddress = req.get('x-forwarded-for');
+  } else if (process.env['AUDIT_TRUST_LOCAL_CADDY'] === '1' && peer === '127.0.0.1') {
+    // Caddy overwrites this header with its direct peer's address.
+    clientAddress = req.get('x-pi-caddy-client-ip') ?? peer;
+  }
+  const address = clientAddress?.trim();
   const ipAddress = address && isIP(address) ? address.replace(/^::ffff:(?=\d)/i, '') : null;
   const details = { ipAddress, ...browserDetails(req.get('user-agent')) };
   requestContext.run({ requestId, details }, next);
