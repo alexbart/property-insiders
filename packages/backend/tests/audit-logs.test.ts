@@ -55,11 +55,11 @@ it('allows only administrators to page filtered audit metadata and excludes stor
   await get(admin.id).query({ requestId: randomUUID(), cursor: first.body.nextCursor }).expect(404);
 });
 it.each([
-  ['', '198.51.100.42', '127.0.0.1', 'Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0', 'Edge'$1, '', ''],
-  ['1', '2001:db8::42', '2001:db8::42', 'Version/18.1 Mobile/15E148 Safari/604.1', 'Safari'$1, '', ''],
-  ['1', 'invalid address', null, 'curl/8.0', null$1, '', ''],
-  ['', '198.51.100.42', '127.0.0.1', 'FxiOS/130.0 Mobile/15E148 Safari/605.1.15', 'Firefox'$1, '', ''],
-  ['', '198.51.100.42', '127.0.0.1', 'HeadlessChrome/143.0.0.0 Safari/537.36', 'Chrome'$1, '', ''],
+  ['', '198.51.100.42', '127.0.0.1', 'Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0', 'Edge', 131, '', ''],
+  ['1', '2001:db8::42', '2001:db8::42', 'Version/18.1 Mobile/15E148 Safari/604.1', 'Safari', 18, '', ''],
+  ['1', 'invalid address', null, 'curl/8.0', null, null, '', ''],
+  ['', '198.51.100.42', '127.0.0.1', 'FxiOS/130.0 Mobile/15E148 Safari/605.1.15', 'Firefox', 130, '', ''],
+  ['', '198.51.100.42', '127.0.0.1', 'HeadlessChrome/143.0.0.0 Safari/537.36', 'Chrome', 143, '', ''],
   ['', '198.51.100.42', '198.51.100.64', 'curl/8.0', null, null, '1', '198.51.100.64'],
   ['', '198.51.100.42', '127.0.0.1', 'curl/8.0', null, null, '1', ''],
   ['', '198.51.100.42', null, 'curl/8.0', null, null, '1', '198.51.100.64, 198.51.100.42'],
@@ -83,8 +83,10 @@ it.each([
   vi.stubEnv('VERCEL', vercel);
   vi.stubEnv('AUDIT_TRUST_LOCAL_CADDY', localCaddy);
   try {
-    await request(api).post('/audit').set('x-request-id', correlation)
-      .set('x-forwarded-for', forwarded).set('user-agent', userAgent).expect(204);
+    const event = request(api).post('/audit').set('x-request-id', correlation)
+      .set('x-forwarded-for', forwarded).set('user-agent', userAgent);
+    if (caddyIp) event.set('x-pi-caddy-client-ip', caddyIp);
+    await event.expect(204);
   } finally {
     vi.unstubAllEnvs();
   }
