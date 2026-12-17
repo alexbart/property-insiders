@@ -48,3 +48,11 @@ Daraja returned HTTP 200 with registration success code `00000000`. The smoke sc
 The sandbox inbox uses the exact lease reference, unit reference, or property name followed by the numbered unit suffix. Case and whitespace are ignored. The suggestion must identify one activated lease covering the Nairobi transaction date. Phone and name are compared only against that tenant and are shown as match signals without exposing payer values in the inbox. Masked phone numbers are unavailable for comparison. Existing captures with the same M-Pesa code are flagged for review. Conflicting callbacks retain the first receipt and suppress lease suggestions. Captures, confirmation and allocations remain separate from this inbox.
 
 The staged browser showed synthetic receipt `UAT170C46CFE7B` for KES 17.00, suggested lease `L170-C46CFE7B`, and both payer comparisons matched. The staging database held one receipt after two concurrent deliveries, and its payment count was unchanged. Four API tests passed on a separate disposable PostgreSQL database on the staging VPS.
+
+## PR #170 staging UAT acceptance
+
+On 17 December 2026, VPS staging was rebuilt from merge commit `29699d7655a986e3b968a1b76a846d73e61cda02` with the existing staging storefront styling. Readiness returned HTTP 200. The sandbox payer-matching migration was already applied.
+
+Two identical synthetic callbacks using account reference `UAT-PR170 CBD C46CFE7B/1` produced exactly one sandbox receipt, `UAT1700ED3616F`, for **KES 17.00**. The staging inbox suggested lease `L170-C46CFE7B` and showed **Matches tenant** for both the payer phone and name. The inbox found no existing payment capture for the transaction code, and the staging payment count was unchanged.
+
+The organisation's Daraja app, live payments and all release gates remained unchanged.
