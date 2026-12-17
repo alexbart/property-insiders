@@ -29,6 +29,10 @@ type Evidence = Receipt & {
   phoneMatches: boolean | null;
   nameMatches: boolean | null;
   existingCapture: { id: string; reference: string } | null;
+  payment?: { id: string; reference: string; status: string } | null;
+  captureEnabled?: boolean;
+  verifiedAt?: string | null;
+  verificationRef?: string | null;
   sms: Array<{ id: string; text: string; recordedAt: string }>;
 };
 
@@ -203,11 +207,30 @@ function ReceiptEvidence({ id }: { id: string }) {
   const path = endpoint + '/' + encodeURIComponent(id);
   const [revision, setRevision] = useState(0);
   const [text, setText] = useState('');
+  const [verificationRef, setVerificationRef] = useState('');
+  const [statementVerified, setStatementVerified] = useState(false);
+  const [capturing, setCapturing] = useState(false);
+  const [captureError, setCaptureError] = useState('');
   const [saved, setSaved] = useState('');
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
   const result = useEvidence<Evidence>(path, revision);
   const receipt = result?.data;
+
+  async function linkCapture(event: FormEvent) {
+    event.preventDefault();
+    if (capturing || !verificationRef.trim() || !statementVerified) return;
+    setCapturing(true);
+    setCaptureError('');
+    try {
+      await apiClient.post(path + '/capture', { verificationRef, statementVerified });
+      setRevision((value) => value + 1);
+    } catch (error) {
+      setCaptureError(errorMessage(error));
+    } finally {
+      setCapturing(false);
+    }
+  }
 
   async function attach(event: FormEvent) {
     event.preventDefault();
@@ -299,6 +322,37 @@ function ReceiptEvidence({ id }: { id: string }) {
               ))}
             </dl>
           </section>
+          {(receipt.payment || receipt.captureEnabled) && (
+            <section className="space-y-3 rounded-lg border bg-white p-4">
+              <h2 className="font-semibold">Verified payment capture</h2>
+              {receipt.payment ? (
+                <p className="text-sm">
+                  <Link className="text-primary-700 underline" to={'/finance/mpesa/' + encodeURIComponent(receipt.payment.id)}>
+                    {receipt.payment.reference}
+                  </Link>
+                  {' · '}{receipt.payment.status.replace(/_/g, ' ').toLowerCase()}
+                  {receipt.verificationRef && (' · Statement reference ' + receipt.verificationRef)}
+                </p>
+              ) : !receipt.conflictAt && hasPermission('finance:payment_capture') && (
+                <form className="space-y-3" onSubmit={(event) => void linkCapture(event)}>
+                  <label className="block text-sm font-medium">
+                    Statement evidence reference
+                    <input className="mt-1 block w-full max-w-md rounded-md border p-2" required maxLength={120}
+                      value={verificationRef} onChange={(event) => setVerificationRef(event.target.value)} />
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={statementVerified}
+                      onChange={(event) => setStatementVerified(event.target.checked)} />
+                    I verified the code, amount, time, Paybill and account reference against the sandbox statement.
+                  </label>
+                  {captureError && <p role="alert" className="text-red-700">{captureError}</p>}
+                  <Button type="submit" disabled={capturing || !statementVerified || !verificationRef.trim()}>
+                    Link or create pending capture
+                  </Button>
+                </form>
+              )}
+            </section>
+          )}
           <section className="space-y-3 rounded-lg border bg-white p-4">
             <h2 className="font-semibold">Supporting SMS</h2>
             {receipt.sms.length === 0 && (

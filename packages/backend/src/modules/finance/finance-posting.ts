@@ -11,6 +11,7 @@ import {
   ValidationError,
 } from '@middleware/error-handler';
 import { entryAmount, moneyString } from './money';
+import { findDarajaLeaseMatches } from './daraja-lease-match';
 
 export type Tx = Prisma.TransactionClient;
 export type Actor = {
@@ -545,10 +546,89 @@ export async function capturePayment(
   });
 }
 
+function sandboxStagingOrigin() {
+  return process.env['CORS_ORIGIN'] === 'https://staging.property-insiders.co.ke' && !process.env['VERCEL'];
+}
+
+export function sandboxCaptureEnabled() {
+  return sandboxStagingOrigin() &&
+    process.env['DARAJA_SANDBOX_CAPTURE_ENABLED'] === 'true' &&
+    process.env['DARAJA_SANDBOX_ENABLED'] === 'true';
+}
+
+export async function linkVerifiedSandboxReceipt(id: string, verificationRef: string, actor: Actor) {
+  if (!sandboxCaptureEnabled()) throw new NotFoundError('Sandbox receipt capture');
+  return transact(async (tx, clock) => {
+    const snapshot = await tx.darajaSandboxReceipt.findUnique({
+      where: { id }, select: { transactionCode: true },
+    });
+    if (!snapshot) throw new NotFoundError('Daraja sandbox receipt');
+    const external = await identity(tx, clock, snapshot.transactionCode);
+    await lockIdentity(tx, external.id);
+    await tx.$queryRaw`SELECT id FROM daraja_sandbox_receipts WHERE id = ${id} FOR UPDATE`;
+    const receipt = await tx.darajaSandboxReceipt.findUniqueOrThrow({ where: { id } });
+    if (receipt.conflictAt) conflict('Resolve the conflicting sandbox receipt before linking it');
+    if (receipt.paymentId) {
+      if (receipt.verificationRef !== verificationRef) conflict('This receipt already has a different verification reference');
+      return { payment: await findPayment(tx, receipt.paymentId), created: false };
+    }
+    if (external.quarantinedAt || await tx.reversal.findUnique({ where: { externalEvidenceId: external.id } }))
+      conflict('This M-Pesa transaction identity is unavailable');
+    const captures = await tx.payment.findMany({
+      where: { externalTransactionId: external.id }, take: 2,
+    });
+    if (captures.length > 1) conflict('Multiple captures exist for this transaction. Reconcile them before linking');
+    let payment = captures[0];
+    const created = !payment;
+    if (payment) {
+      payment = await lockPayment(tx, payment.id);
+      if (payment.method !== 'MPESA' || !['PENDING_CONFIRMATION', 'CONFIRMED'].includes(payment.status) ||
+          payment.amountMinor !== receipt.amountMinor || payment.paybillNumber !== receipt.shortcode ||
+          payment.transactionAt.getTime() !== receipt.transactionAt.getTime() ||
+          payment.accountReference !== receipt.accountReference) {
+        conflict('The existing capture differs from the verified receipt. Reconcile it before linking');
+      }
+      if (await tx.darajaSandboxReceipt.findUnique({ where: { paymentId: payment.id } }))
+        conflict('This capture is already linked to another sandbox receipt');
+    } else {
+      const matches = await findDarajaLeaseMatches(tx, receipt.accountReference, receipt.transactionAt);
+      const lease = matches.length === 1 ? matches[0] : undefined;
+      const input: Capture = {
+        ...(lease ? { suggestedTenantId: lease.tenantId, suggestedLeaseId: lease.id } : {}),
+        method: 'MPESA', code: receipt.transactionCode, amountMinor: receipt.amountMinor,
+        transactionAt: receipt.transactionAt, paybillNumber: receipt.shortcode,
+        ...(receipt.accountReference ? { accountReference: receipt.accountReference } : {}),
+      };
+      validateCapture(input, clock);
+      payment = await insertCapture(tx, clock, actor, input, external.id);
+    }
+    await tx.darajaSandboxReceipt.update({
+      where: { id },
+      data: { paymentId: payment.id, verifiedById: actor.id, verifiedAt: clock.recordedAt, verificationRef },
+    });
+    await audited(tx, actor, 'Payment', payment, 'DARAJA_SANDBOX_RECEIPT_LINKED', {
+      receiptId: id, verificationRef, created,
+    });
+    return { payment, created };
+  });
+}
+
 async function recognize(tx: Tx, clock: Clock, actor: Actor, payment: Payment) {
   if (payment.status === 'CONFIRMED') return payment;
   if (payment.status !== 'PENDING_CONFIRMATION')
     conflict('Only a pending payment can be confirmed');
+  if (sandboxStagingOrigin()) {
+    await tx.$queryRaw`SELECT id FROM daraja_sandbox_receipts WHERE payment_id = ${payment.id} FOR UPDATE`;
+    const sandboxEvidence = await tx.darajaSandboxReceipt.findUnique({
+      where: { paymentId: payment.id }, select: { verifiedById: true, conflictAt: true },
+    });
+    if (sandboxEvidence) {
+      if (!sandboxCaptureEnabled()) throw new ForbiddenError('Sandbox payment confirmation is disabled');
+      if (sandboxEvidence.conflictAt) conflict('Resolve the conflicting sandbox receipt before confirmation');
+      if (sandboxEvidence.verifiedById === actor.id)
+        throw new ForbiddenError('A different administrator must confirm this receipt-linked payment');
+    }
+  }
   if (payment.externalTransactionId) {
     const external = await tx.externalPaymentTransaction.findUniqueOrThrow({
       where: { id: payment.externalTransactionId },

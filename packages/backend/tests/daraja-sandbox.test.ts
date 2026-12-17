@@ -250,3 +250,50 @@ it('matches the unit account on the Nairobi transaction date and compares payer 
     where: { normalizedCode: { in: [input.TransID, thirdParty.TransID] } },
   })).toBe(0);
 });
+
+it('links verified evidence or creates one pending capture and requires independent confirmation', async () => {
+  const [preparer, reviewer] = await Promise.all([account(), account()]);
+  vi.stubEnv('CORS_ORIGIN', 'https://staging.property-insiders.co.ke');
+  vi.stubEnv('MPESA_PAYBILL_NUMBER', shortcode);
+  const input = message();
+  const deliver = (data: ReturnType<typeof message>) => request(app).post(callback + '/confirmation').send(data).expect(200);
+  const api = '/v1/api/finance/payment-captures';
+  async function receiptFor(data: ReturnType<typeof message>) {
+    await deliver(data);
+    return prisma.darajaSandboxReceipt.findFirstOrThrow({ where: { transactionCode: data.TransID } });
+  }
+  const receipt = await receiptFor(input);
+  const link = (id: string) => request(app).post(inbox + '/' + id + '/capture')
+    .set('x-test-user', preparer.id).send({ statementVerified: true, verificationRef: 'SYNTHETIC-STATEMENT' });
+  vi.stubEnv('DARAJA_SANDBOX_CAPTURE_ENABLED', 'false');
+  await link(receipt.id).expect(404);
+  vi.stubEnv('DARAJA_SANDBOX_CAPTURE_ENABLED', 'true');
+  const results = await Promise.all([link(receipt.id), link(receipt.id)]);
+  expect(results.map((r) => r.status).sort()).toEqual([200, 201]);
+  expect(results[0]!.body.id).toBe(results[1]!.body.id);
+  const paymentId = String(results[0]!.body.id);
+  expect(results[0]!.body.status).toBe('PENDING_CONFIRMATION');
+  const confirm = (id: string, actor: string) => request(app).post(api + '/' + id + '/confirm')
+    .set('x-test-user', actor).send({ verified: true });
+  await confirm(paymentId, preparer.id).expect(403);
+  await confirm(paymentId, reviewer.id).expect(200);
+  expect(await prisma.payment.findUnique({ where: { id: paymentId } }))
+    .toMatchObject({ status: 'CONFIRMED', confirmedBy: reviewer.id });
+  expect(await prisma.paymentAllocation.count({ where: { paymentId } })).toBe(0);
+  const existingInput = message();
+  const existing = await receiptFor(existingInput);
+  const manual = await request(app).post(api).set('x-test-user', reviewer.id)
+    .set('idempotency-key', randomUUID()).send({
+      code: existingInput.TransID, amount: '17.00',
+      transactionAt: existing.transactionAt.toISOString(), accountReference: existingInput.BillRefNumber,
+    }).expect(201);
+  const linked = await link(existing.id).expect(200);
+  expect(linked.body.id).toBe(manual.body.id);
+  await confirm(String(manual.body.id), preparer.id).expect(403);
+  await deliver({ ...existingInput, TransAmount: '18.00' });
+  const selected = await prisma.darajaSandboxReceipt.findUniqueOrThrow({ where: { id: existing.id } });
+  expect(selected.conflictAt).not.toBeNull();
+  const independent = await account();
+  await confirm(String(manual.body.id), independent.id).expect(409);
+  expect(await prisma.auditLog.count({ where: { action: 'DARAJA_SANDBOX_RECEIPT_LINKED', entityId: paymentId } })).toBe(1);
+});

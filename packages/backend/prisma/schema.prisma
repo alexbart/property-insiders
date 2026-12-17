@@ -365,6 +365,7 @@ model PortalAgreementAgencyAsset {
 }
 
 model User {
+  verifiedDarajaSandboxReceipts DarajaSandboxReceipt[] @relation("DarajaSandboxVerifier")
   darajaSandboxSms DarajaSandboxSms[]
   rentFollowUps RentFollowUp[]
   rentFollowUpEvents RentFollowUpEvent[]
@@ -1102,6 +1103,12 @@ model DarajaSandboxReceipt {
   receivedAt       DateTime           @default(now()) @map("received_at") @db.Timestamptz(3)
   conflictAt       DateTime?          @map("conflict_at") @db.Timestamptz(3)
   sms              DarajaSandboxSms[]
+  paymentId        String?            @unique @map("payment_id")
+  verifiedById     String?            @map("verified_by_id")
+  verifiedAt       DateTime?          @map("verified_at") @db.Timestamptz(3)
+  verificationRef  String?            @map("verification_ref") @db.VarChar(120)
+  payment          Payment?           @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  verifiedBy       User?              @relation("DarajaSandboxVerifier", fields: [verifiedById], references: [id], onDelete: Restrict)
 
   @@unique([shortcode, transactionCode])
   @@index([receivedAt, id])
@@ -1247,6 +1254,7 @@ model RentBillingRunItem {
 }
 
 model Payment {
+  darajaSandboxReceipt DarajaSandboxReceipt?
   financialEvidenceReviews FinancialEvidenceReview[]
   receipt Receipt?
   allocationRequests PaymentAllocationRequest[]
