@@ -83,6 +83,7 @@ it.each(['hosted UAT', 'VPS rehearsal'])('links a confirmed identity to a pendin
   ]);
   const authUid = randomUUID();
   const auditId = randomUUID();
+  provider.updateUserById.mockClear();
   const verified = { id: authUid, email: pending.email, email_confirmed_at: '2026-12-01T00:00:00Z' };
   provider.getUserById.mockReset().mockResolvedValue({ data: { user: verified }, error: null });
   const api = request(createApp());
