@@ -37,7 +37,7 @@ type StaffListing = Listing & { propertyId: string; status: 'DRAFT' | 'PUBLISHED
 const control =
   'rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900';
 const action =
-  'rounded-lg bg-teal-800 px-4 py-2 font-medium text-white disabled:opacity-50';
+  'rounded-lg bg-blue-800 px-4 py-2 font-medium text-white disabled:opacity-50';
 const base = env.VITE_API_URL.replace(/\/$/, '');
 const publicPath = '/public/listings';
 const adminPath = '/admin/listings';
@@ -88,7 +88,7 @@ function Photo({
 
 function Price({ listing }: { listing: Listing }) {
   return (
-    <p className="text-2xl font-bold tracking-tight text-teal-950">
+    <p className="text-2xl font-bold tracking-tight text-blue-950">
       {currency.format(Number(listing.price))}
       {listing.kind === 'RENTAL' && <span className="ml-1 text-sm font-normal text-slate-600">/ month</span>}
     </p>
@@ -155,7 +155,7 @@ function ListingCard({ listing }: { listing: Listing }) {
             </span>
           </span>
         )}
-        <span className="absolute left-4 top-4 rounded-full bg-white px-3 py-1 text-xs font-semibold text-teal-950 shadow-sm">
+        <span className="absolute left-4 top-4 rounded-full bg-white px-3 py-1 text-xs font-semibold text-blue-950 shadow-sm">
           {listingType(listing)}
         </span>
       </Link>
@@ -165,12 +165,12 @@ function ListingCard({ listing }: { listing: Listing }) {
           <Link to={'/browse/' + listing.id} className="hover:underline">{listing.title}</Link>
         </h3>
         <p className="flex items-start gap-1.5 break-words text-sm text-slate-600">
-          <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-teal-800" aria-hidden="true" />
+          <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-blue-800" aria-hidden="true" />
           {listing.area}
         </p>
         <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-4">
           {size && <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-medium capitalize text-slate-700">{size}</span>}
-          <Link to={'/browse/' + listing.id} aria-label={'View details for ' + listing.title} className="ml-auto inline-flex items-center gap-2 text-sm font-semibold text-teal-800 hover:underline">
+          <Link to={'/browse/' + listing.id} aria-label={'View details for ' + listing.title} className="ml-auto inline-flex items-center gap-2 text-sm font-semibold text-blue-800 hover:underline">
             View details <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
@@ -255,42 +255,44 @@ export function PublicCatalogue() {
     <div className="flex min-h-screen flex-col bg-stone-50 text-slate-900">
       <header className="border-b border-stone-200 bg-white">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 sm:px-7">
-          <Link to="/browse" className="flex items-center gap-3 text-teal-950">
+          <Link to="/browse" className="flex items-center gap-3 text-blue-950">
             <CompanyLogo className="h-12 w-12" decorative />
             <span className="text-lg font-bold tracking-tight">Property Insiders</span>
           </Link>
-          <Link to="/login" className="rounded-lg border border-stone-200 px-3 py-2 text-sm font-semibold text-teal-950 hover:bg-stone-50">
+          <Link to="/login" className="rounded-lg border border-stone-200 px-3 py-2 text-sm font-semibold text-blue-950 hover:bg-stone-50">
             Staff and client sign-in
           </Link>
         </div>
       </header>
 
       {!id && (
-        <section className="bg-teal-950 text-white">
-          <div className="mx-auto max-w-7xl px-4 pb-8 pt-10 sm:px-7 sm:pt-14">
-            <div className="grid items-center gap-6 lg:grid-cols-[1.3fr_1fr] lg:gap-12">
-              <div>
-                <h1 className="max-w-2xl text-4xl font-bold tracking-tight sm:text-5xl">
-                  Find rentals, land and property
-                </h1>
-                <p className="mt-3 flex items-center gap-2 text-teal-100">
-                  <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  Eldama Ravine, Kenya
-                </p>
-              </div>
-              <section aria-labelledby="storefront-about" className="border-l border-white/30 pl-5 sm:pl-6">
-                <h2 id="storefront-about" className="text-sm font-semibold text-teal-100">About Us</h2>
-                <p className="mt-2 text-xl font-semibold sm:text-2xl">Building Value, Securing Your Future.</p>
-                <p className="mt-2 max-w-prose text-sm leading-relaxed text-teal-100 sm:text-base">
-                  Property Insiders Commercial Agency Ltd. connects you with verified plots,
-                  commercial spaces, and construction solutions across Eldama Ravine.
-                </p>
-              </section>
+        <div className="bg-blue-950 text-white">
+          <section aria-labelledby="storefront-heading">
+            <div className="mx-auto max-w-7xl px-4 pb-8 pt-10 sm:px-7 sm:pt-14">
+              <h1 id="storefront-heading" className="max-w-3xl text-4xl font-bold tracking-tight sm:text-5xl">
+                Find rentals, land and property
+              </h1>
+              <p className="mt-3 flex items-center gap-2 text-blue-100">
+                <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
+                Eldama Ravine, Kenya
+              </p>
             </div>
-            <nav aria-label="Listing categories" className="mt-7 flex flex-wrap gap-2">
+          </section>
+          <section aria-labelledby="storefront-about" className="border-t-4 border-red-600 bg-blue-50 text-blue-950">
+            <div className="mx-auto max-w-7xl px-4 py-7 sm:px-7 sm:py-9">
+              <h2 id="storefront-about" className="text-sm font-semibold text-red-700">About Us</h2>
+              <p className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Building Value, Securing Your Future.</p>
+              <p className="mt-2 max-w-prose text-sm leading-relaxed text-slate-700 sm:text-base">
+                Property Insiders Commercial Agency Ltd. connects you with verified plots,
+                commercial spaces, and construction solutions across Eldama Ravine.
+              </p>
+            </div>
+          </section>
+          <div className="mx-auto max-w-7xl px-4 py-6 sm:px-7">
+            <nav aria-label="Listing categories" className="flex flex-wrap gap-2">
               {categoryLinks.map(({ name, value, icon: Icon }) => (
                 <Link key={name} to={categoryUrl(value)} aria-current={currentKind === value ? 'page' : undefined}
-                  className="inline-flex items-center gap-2 rounded-full border border-white/30 px-4 py-2 text-sm font-semibold hover:bg-white/10 aria-[current=page]:border-white aria-[current=page]:bg-white aria-[current=page]:text-teal-950">
+                  className="inline-flex items-center gap-2 rounded-full border border-white/30 px-4 py-2 text-sm font-semibold hover:bg-white/10 aria-[current=page]:border-red-700 aria-[current=page]:bg-red-700 aria-[current=page]:text-white">
                   {Icon && <Icon className="h-4 w-4" aria-hidden="true" />}
                   {name}
                 </Link>
@@ -318,12 +320,12 @@ export function PublicCatalogue() {
               </button>
             </form>
           </div>
-        </section>
+        </div>
       )}
 
       <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-8 sm:px-7">
         {id && (
-          <Link to="/browse" className="inline-flex items-center gap-2 text-sm font-semibold text-teal-800 hover:underline">
+          <Link to="/browse" className="inline-flex items-center gap-2 text-sm font-semibold text-blue-800 hover:underline">
             <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Browse all listings
           </Link>
         )}
@@ -336,7 +338,7 @@ export function PublicCatalogue() {
               </p>}
             </div>
             {activeFilters && (
-              <Link to={currentKind ? '/browse?kind=' + currentKind : '/browse'} className="text-sm font-semibold text-teal-800 underline">
+              <Link to={currentKind ? '/browse?kind=' + currentKind : '/browse'} className="text-sm font-semibold text-blue-800 underline">
                 Clear search filters
               </Link>
             )}
@@ -348,10 +350,10 @@ export function PublicCatalogue() {
           <article className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <div className="min-w-0 space-y-5">
               <header className="space-y-2">
-                <span className="inline-block rounded-full bg-teal-100 px-3 py-1 text-sm font-semibold text-teal-950">{listingType(detail)}</span>
+                <span className="inline-block rounded-full bg-blue-100 px-3 py-1 text-sm font-semibold text-blue-950">{listingType(detail)}</span>
                 <h1 className="break-words text-3xl font-bold tracking-tight sm:text-4xl">{detail.title}</h1>
                 <p className="flex items-center gap-2 text-slate-600">
-                  <MapPin className="h-4 w-4 shrink-0 text-teal-800" aria-hidden="true" /> {detail.area}
+                  <MapPin className="h-4 w-4 shrink-0 text-blue-800" aria-hidden="true" /> {detail.area}
                 </p>
               </header>
               <ListingGallery key={detail.id} listing={detail} />
@@ -389,7 +391,7 @@ export function PublicCatalogue() {
       <footer className="border-t border-stone-200 bg-white">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-sm text-slate-600 sm:px-7">
           <p>Property Insiders Commercial Agency Ltd. · Eldama Ravine, Kenya</p>
-          <a href="tel:+254723030033" className="font-semibold text-teal-800 hover:underline">+254 723 030 033</a>
+          <a href="tel:+254723030033" className="font-semibold text-blue-800 hover:underline">+254 723 030 033</a>
         </div>
       </footer>
     </div>
