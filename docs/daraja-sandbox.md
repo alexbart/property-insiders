@@ -62,3 +62,11 @@ The organisation's Daraja app, live payments and all release gates remained unch
 After applying the receipt linkage migration, enable `DARAJA_SANDBOX_CAPTURE_ENABLED=true` only on the VPS rehearsal service. The feature also requires the sandbox flag and the exact staging origin, and is disabled on Vercel. Use tagged synthetic evidence and captures.
 
 On a receipt, enter the sandbox statement reference and attest that the code, amount, timestamp, shortcode and account reference were verified. The app links an exact existing capture or creates a pending capture under the existing M-Pesa transaction lock. A unique eligible lease is carried forward as a suggestion. A mismatch or conflicting callback holds the case for review. Open the linked capture for independent confirmation. Both the capture author and evidence verifier are excluded from confirming the linked payment. An evidence conflict blocks pending confirmation, and confirmation creates no rent allocation.
+
+## PR #172 staging UAT acceptance
+
+VPS staging was rebuilt from merge commit `94a02d3d8ae917c368b85837fef6b02c462f1d9e` and readiness returned HTTP 200. The sandbox receipt linkage migration was already applied.
+
+Synthetic receipt `UAT1700ED3616F` for **KES 17.00** was linked to payment `PAY-2026-000001` with statement evidence reference `SYNTHETIC-STAGING-PR172`. A post-deploy, read-only database check verified that the payment was **Confirmed** by an administrator other than both the capture author and the receipt verifier. Exactly one `PAYMENT_CONFIRMED` audit event matched that payment and confirmer. The payment had **zero rent allocations**.
+
+The organisation's Daraja app, live payments and all release gates remained unchanged.
