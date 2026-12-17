@@ -25,6 +25,10 @@ type Receipt = {
 type Page = { rows: Receipt[]; total: number; page: number };
 type Evidence = Receipt & {
   suggestedLease: { id: string; reference: string } | null;
+  matchStatus: 'CONFLICT' | 'AMBIGUOUS' | 'MATCHED' | 'UNMATCHED';
+  phoneMatches: boolean | null;
+  nameMatches: boolean | null;
+  existingCapture: { id: string; reference: string } | null;
   sms: Array<{ id: string; text: string; recordedAt: string }>;
 };
 
@@ -275,9 +279,18 @@ function ReceiptEvidence({ id }: { id: string }) {
                       {receipt.suggestedLease.reference}
                     </Link>
                   ) : (
-                    'No exact reference match'
+                    receipt.matchStatus === 'AMBIGUOUS'
+                      ? 'Multiple leases match. Review the account reference.'
+                      : receipt.matchStatus === 'CONFLICT'
+                        ? 'Conflicting receipt. Review before matching.'
+                        : 'No eligible lease matched the account reference'
                   ),
                 ],
+                ['Payer phone', receipt.phoneMatches == null ? 'Unavailable for comparison' : receipt.phoneMatches ? 'Matches tenant' : 'Differs from tenant — review'],
+                ['Payer name', receipt.nameMatches == null ? 'Unavailable for comparison' : receipt.nameMatches ? 'Matches tenant' : 'Differs from tenant — review'],
+                ['Existing payment capture', receipt.existingCapture
+                  ? <Link className="text-primary-700 underline" to={'/finance/mpesa/' + encodeURIComponent(receipt.existingCapture.id)}>{receipt.existingCapture.reference}</Link>
+                  : 'None found'],
               ].map(([label, value], index) => (
                 <div key={index}>
                   <dt className="text-slate-600">{label}</dt>
