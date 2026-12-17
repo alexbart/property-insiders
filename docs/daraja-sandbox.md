@@ -56,3 +56,9 @@ On 17 December 2026, VPS staging was rebuilt from merge commit `29699d7655a986e3
 Two identical synthetic callbacks using account reference `UAT-PR170 CBD C46CFE7B/1` produced exactly one sandbox receipt, `UAT1700ED3616F`, for **KES 17.00**. The staging inbox suggested lease `L170-C46CFE7B` and showed **Matches tenant** for both the payer phone and name. The inbox found no existing payment capture for the transaction code, and the staging payment count was unchanged.
 
 The organisation's Daraja app, live payments and all release gates remained unchanged.
+
+## Verified receipt capture rehearsal
+
+After applying the receipt linkage migration, enable `DARAJA_SANDBOX_CAPTURE_ENABLED=true` only on the VPS rehearsal service. The feature also requires the sandbox flag and the exact staging origin, and is disabled on Vercel. Use tagged synthetic evidence and captures.
+
+On a receipt, enter the sandbox statement reference and attest that the code, amount, timestamp, shortcode and account reference were verified. The app links an exact existing capture or creates a pending capture under the existing M-Pesa transaction lock. A unique eligible lease is carried forward as a suggestion. A mismatch or conflicting callback holds the case for review. Open the linked capture for independent confirmation. Both the capture author and evidence verifier are excluded from confirming the linked payment. An evidence conflict blocks pending confirmation, and confirmation creates no rent allocation.

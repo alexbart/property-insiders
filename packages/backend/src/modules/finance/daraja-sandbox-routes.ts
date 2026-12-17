@@ -19,6 +19,8 @@ import { ActorType } from '@modules/audit/audit.types';
 import { authorizationService } from '@security/authorization-service';
 import { Permission, RoleName } from '@security/permissions';
 import { moneyString, parseMoney } from './money';
+import { linkVerifiedSandboxReceipt, sandboxCaptureEnabled } from './finance-posting';
+import { findDarajaLeaseMatches } from './daraja-lease-match';
 
 const callbackBase = '/webhooks/c2b';
 const evidenceBase = '/finance/daraja-sandbox';
@@ -296,6 +298,9 @@ darajaEvidenceRouter.get(
       where: { id: receiptId.parse(req.params['id']) },
       select: {
         ...receiptFields,
+        payment: { select: { id: true, reference: true, status: true } },
+        verifiedAt: true,
+        verificationRef: true,
         payerPhone: true,
         payerName: true,
         sms: {
@@ -307,32 +312,9 @@ darajaEvidenceRouter.get(
     });
     if (!receipt) throw new NotFoundError('Daraja sandbox receipt');
     const { payerPhone, payerName, ...visible } = receipt;
-    const account = receipt.accountReference?.toLowerCase().replace(/\s/g, '');
     const [matches, existingCapture] = await Promise.all([
-      account && !receipt.conflictAt
-        ? prisma.$queryRaw<Array<{
-            id: string; reference: string; phone: string; alternativePhone: string | null;
-            firstName: string; middleName: string | null; lastName: string;
-          }>>`
-            SELECT l.id, l.reference, t.phone_number AS phone,
-                   t.alternative_phone AS "alternativePhone",
-                   t.first_name AS "firstName", t.middle_name AS "middleName", t.last_name AS "lastName"
-            FROM leases l
-            JOIN units u ON u.id = l.unit_id
-            JOIN properties p ON p.id = u.property_id
-            JOIN tenants t ON t.id = l.tenant_id
-            WHERE l.activated_at <= ${receipt.transactionAt}
-              AND l.status IN ('ACTIVE', 'EXPIRED', 'TERMINATED')
-              AND l.start_date <= (${receipt.transactionAt} AT TIME ZONE 'Africa/Nairobi')::date
-              AND (COALESCE(l.actual_end_date, l.end_date) IS NULL
-                OR COALESCE(l.actual_end_date, l.end_date) >= (${receipt.transactionAt} AT TIME ZONE 'Africa/Nairobi')::date)
-              AND (
-                regexp_replace(lower(l.reference), '[[:space:]]', '', 'g') = ${account}
-                OR regexp_replace(lower(u.reference), '[[:space:]]', '', 'g') = ${account}
-                OR regexp_replace(lower(p.name || substring(u.reference from '/[0-9]+$')), '[[:space:]]', '', 'g') = ${account}
-              )
-            LIMIT 2
-          `
+      !receipt.conflictAt
+        ? findDarajaLeaseMatches(prisma, receipt.accountReference, receipt.transactionAt)
         : [],
       prisma.payment.findFirst({
         where: {
@@ -355,7 +337,24 @@ darajaEvidenceRouter.get(
         ? normaliseName([match.firstName, match.middleName, match.lastName]) === payerName
         : null,
       existingCapture,
+      captureEnabled: sandboxCaptureEnabled(),
     });
+  }),
+);
+
+darajaEvidenceRouter.post(
+  evidenceBase + '/:id/capture',
+  asyncHandler(async (req, res) => {
+    const userId = req.user!.id;
+    await requireEvidenceAccess(userId, Permission.PAYMENT_CAPTURE);
+    const { verificationRef } = z.object({
+      verificationRef: z.string().trim().min(1).max(120),
+      statementVerified: z.literal(true),
+    }).strict().parse(req.body);
+    const { payment, created } = await linkVerifiedSandboxReceipt(
+      receiptId.parse(req.params['id']), verificationRef, { id: userId, requestId: req.id },
+    );
+    res.status(created ? 201 : 200).json({ id: payment.id, reference: payment.reference, status: payment.status });
   }),
 );
 
