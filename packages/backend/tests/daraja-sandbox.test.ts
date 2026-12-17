@@ -295,5 +295,19 @@ it('links verified evidence or creates one pending capture and requires independ
   expect(selected.conflictAt).not.toBeNull();
   const independent = await account();
   await confirm(String(manual.body.id), independent.id).expect(409);
+  const raceInput = message();
+  const raceReceipt = await receiptFor(raceInput);
+  const [manualRace, evidenceRace] = await Promise.all([
+    request(app).post(api).set('x-test-user', reviewer.id)
+      .set('idempotency-key', randomUUID()).send({
+        code: raceInput.TransID, amount: '17.00',
+        transactionAt: raceReceipt.transactionAt.toISOString(), accountReference: raceInput.BillRefNumber,
+      }),
+    link(raceReceipt.id),
+  ]);
+  expect([[201, 200], [409, 201]]).toContainEqual([manualRace.status, evidenceRace.status]);
+  expect(await prisma.payment.count({
+    where: { externalTransaction: { normalizedCode: raceInput.TransID } },
+  })).toBe(1);
   expect(await prisma.auditLog.count({ where: { action: 'DARAJA_SANDBOX_RECEIPT_LINKED', entityId: paymentId } })).toBe(1);
 });
