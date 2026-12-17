@@ -44,7 +44,7 @@ it('allows only administrators to page filtered audit metadata and excludes stor
   await get(admin.id).query({ limit: 101 }).expect(400);
   const first = await get(admin.id).query({ requestId: correlation, limit: 2 }).expect(200).expect('Cache-Control', 'private, no-store');
   expect(first.body.rows).toHaveLength(2);
-  expect(first.body.rows[0]).toMatchObject({ requestId: correlation, action: 'FIXTURE_EVENT', userId: admin.id, ipAddress: null, browserFamily: null, browserMajorVersion: null });
+  expect(first.body.rows[0]).toMatchObject({ requestId: correlation, action: 'FIXTURE_EVENT', userId: admin.id, actorRoles: ['ADMIN'], actorDetailsSource: 'CURRENT_PROFILE', ipAddress: null, browserFamily: null, browserMajorVersion: null });
   expect(first.text).not.toMatch(/SENSITIVE|oldValues|newValues|metadata/);
   const second = await get(admin.id).query({ requestId: correlation, cursor: first.body.nextCursor, limit: 2 }).expect(200);
   expect(second.body.rows).toHaveLength(1);
@@ -54,6 +54,34 @@ it('allows only administrators to page filtered audit metadata and excludes stor
   expect(ids).toEqual([...ids].sort().reverse());
   await get(admin.id).query({ requestId: randomUUID(), cursor: first.body.nextCursor }).expect(404);
 });
+it('preserves the actor name and roles after the profile changes', async () => {
+  await authorizationService.seedRolesAndPermissions();
+  const role = await prisma.role.findUniqueOrThrow({ where: { name: 'ADMIN' } });
+  const id = randomUUID();
+  const actor = await prisma.user.create({ data: {
+    email: id + '@example.test', supabaseId: id, status: 'ACTIVE', fullName: 'Audit Before',
+    userRoles: { create: { roleId: role.id } },
+  } });
+  const requestId = randomUUID();
+  await auditService.log({
+    requestId, actorType: ActorType.USER, userId: actor.id, action: 'ACTOR_SNAPSHOT',
+    entity: 'AuditFixture', metadata: { privateValue: 'SENSITIVE' },
+  });
+  await prisma.user.update({ where: { id: actor.id }, data: { fullName: 'Audit After' } });
+  const readerId = randomUUID();
+  const reader = await prisma.user.create({ data: {
+    email: readerId + '@example.test', supabaseId: readerId, status: 'ACTIVE',
+    userRoles: { create: { roleId: role.id } },
+  } });
+  await prisma.userRole.deleteMany({ where: { userId: actor.id } });
+  const rows = await request(createApp()).get('/v1/api/audit-logs').set('x-test-user', reader.id)
+    .query({ requestId }).expect(200);
+  expect(rows.body.rows[0]).toMatchObject({
+    actorName: 'Audit Before', actorRoles: ['ADMIN'], actorDetailsSource: 'EVENT', userId: actor.id,
+  });
+  expect(rows.text).not.toMatch(/SENSITIVE|auditActorSnapshot|Audit After/);
+});
+
 it.each([
   ['', '198.51.100.42', '127.0.0.1', 'Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0', 'Edge', 131, '', ''],
   ['1', '2001:db8::42', '2001:db8::42', 'Version/18.1 Mobile/15E148 Safari/604.1', 'Safari', 18, '', ''],

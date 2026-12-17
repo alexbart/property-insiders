@@ -6960,7 +6960,7 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [id, createdAt, action, entity, entityId, actorType, userId, requestId, ipAddress, browserFamily, browserMajorVersion]
+                      required: [id, createdAt, action, entity, entityId, actorType, userId, actorName, actorRoles, actorDetailsSource, requestId, ipAddress, browserFamily, browserMajorVersion]
                       properties:
                         id: { type: string }
                         createdAt: { type: string, format: date-time }
@@ -6973,6 +6973,14 @@ paths:
                         ipAddress: { type: string, nullable: true, maxLength: 45, description: Client network address observed for the audited request when available }
                         browserFamily: { type: string, nullable: true, maxLength: 32, description: Browser family reported by the request when recognised }
                         browserMajorVersion: { type: integer, nullable: true, description: Browser major version reported by the request when recognised }
+                        actorName: { type: string, nullable: true }
+                        actorRoles:
+                          type: array
+                          items: { type: string }
+                        actorDetailsSource:
+                          type: string
+                          nullable: true
+                          enum: [EVENT, CURRENT_PROFILE, null]
         '400': { description: Invalid query }
         '401': { description: Authentication required }
         '403': { description: Administrator audit access required }

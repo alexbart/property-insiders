@@ -5,6 +5,7 @@ import { asyncHandler } from '@middleware/async-handler';
 import { authenticate } from '@middleware/authenticate';
 import { authorizeAdmin, authorizePermission } from '@middleware/authorize';
 import { NotFoundError } from '@middleware/error-handler';
+import { auditActorDetails, auditActorSelect, readAuditActorSnapshot } from './audit.service';
 import { Permission } from '@security/permissions';
 
 const query = z.object({
@@ -41,13 +42,31 @@ router.get('/', asyncHandler(authenticate), asyncHandler(authorizeAdmin()),
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit + 1,
       select: { id: true, createdAt: true, action: true, entity: true, entityId: true, actorType: true, userId: true, requestId: true,
-        ipAddress: true, browserFamily: true, browserMajorVersion: true,
+        ipAddress: true, browserFamily: true, browserMajorVersion: true, metadata: true,
       },
     });
-    const page = rows.slice(0, limit);
+    const page = rows.slice(0, limit).map(({ metadata, ...event }) => ({
+      event,
+      snapshot: event.actorType === 'USER' ? readAuditActorSnapshot(metadata) : null,
+    }));
+    const legacyIds = [...new Set(page.flatMap(({ event, snapshot }) =>
+      event.actorType === 'USER' && event.userId && !snapshot ? [event.userId] : []))];
+    const profiles = legacyIds.length ? await prisma.user.findMany({
+      where: { id: { in: legacyIds } }, select: auditActorSelect,
+    }) : [];
+    const legacyActors = new Map(profiles.map(profile => [profile.id, auditActorDetails(profile)]));
     res.set('Cache-Control', 'private, no-store').json({
-      rows: page,
-      nextCursor: rows.length > limit ? page.at(-1)?.id ?? null : null,
+      rows: page.map(({ event, snapshot }) => {
+        const profile = event.actorType === 'USER' && event.userId ? legacyActors.get(event.userId) : undefined;
+        const actor = snapshot ?? profile;
+        return {
+          ...event,
+          actorName: actor?.name ?? null,
+          actorRoles: actor?.roles ?? [],
+          actorDetailsSource: snapshot ? 'EVENT' : profile ? 'CURRENT_PROFILE' : null,
+        };
+      }),
+      nextCursor: rows.length > limit ? page.at(-1)?.event.id ?? null : null,
     });
   }),
 );
