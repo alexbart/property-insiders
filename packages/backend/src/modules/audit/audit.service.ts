@@ -24,7 +24,7 @@ const snapshotSchema = z.object({ name: z.string().nullable(), roles: z.array(z.
 
 export function readAuditActorSnapshot(metadata: Prisma.JsonValue) {
   if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return null;
-  const snapshot = snapshotSchema.safeParse(metadata.auditActorSnapshot);
+  const snapshot = snapshotSchema.safeParse(metadata['auditActorSnapshot']);
   return snapshot.success ? snapshot.data : null;
 }
 
@@ -41,9 +41,9 @@ export class AuditService {
       ? await tx.user.findUnique({ where: { id: sanitized.userId }, select: auditActorSelect })
       : null;
     const metadata = { ...sanitized.metadata };
-    delete metadata.auditActorSnapshot;
+    delete metadata['auditActorSnapshot'];
     if (sanitized.actorType === ActorType.USER && sanitized.userId) {
-      metadata.auditActorSnapshot = profile ? auditActorDetails(profile) : { name: null, roles: [] };
+      metadata['auditActorSnapshot'] = profile ? auditActorDetails(profile) : { name: null, roles: [] };
     }
     await tx.auditLog.create({
       data: {
