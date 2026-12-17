@@ -12,11 +12,18 @@ type Event = {
   entityId: string | null;
   actorType: string;
   userId: string | null;
+  actorName: string | null;
+  actorRoles: string[];
+  actorDetailsSource: 'EVENT' | 'CURRENT_PROFILE' | null;
   requestId: string;
   ipAddress: string | null;
   browserFamily: string | null;
   browserMajorVersion: number | null;
 };
+
+function formatRole(role: string): string {
+  return role.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()).join(' ');
+}
 
 const empty = { action: '', entity: '', requestId: '' };
 const time = new Intl.DateTimeFormat('en-KE', { timeZone: 'Africa/Nairobi', dateStyle: 'medium', timeStyle: 'medium' });
@@ -91,7 +98,12 @@ export function AuditLogsPage(): JSX.Element {
                   <td className="whitespace-nowrap p-3">{time.format(new Date(event.createdAt))}</td>
                   <td className="p-3">{event.action}</td>
                   <td className="p-3">{event.entity}{event.entityId && <div>{event.entityId}</div>}</td>
-                  <td className="p-3">{event.actorType}{event.userId && <div>{event.userId}</div>}</td>
+                  <td className="p-3">
+                    <div className="font-medium">{event.actorName ?? formatRole(event.actorType)}</div>
+                    {!!event.actorRoles?.length && <div>{event.actorRoles.map(formatRole).join(', ')}</div>}
+                    {event.actorDetailsSource === 'CURRENT_PROFILE' && <div className="text-xs">Current profile</div>}
+                    {event.userId && <div className="break-all text-xs">ID {event.userId}</div>}
+                  </td>
                   <td className="whitespace-nowrap p-3">{event.ipAddress ?? 'Unavailable'}</td>
                   <td className="whitespace-nowrap p-3">
                     {event.browserFamily && event.browserMajorVersion != null
