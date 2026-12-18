@@ -11232,7 +11232,7 @@ components:
       required: [status]
       properties:
         status: { type: string, enum: [ELIGIBLE, SKIPPED, REVIEW] }
-        reason: { type: string, enum: [BILLING_MONTH_NOT_ALLOWED, HISTORICAL_RECOVERY_DISABLED, LEASE_NOT_ACTIVATED, OUTSIDE_CONTRACT, VERIFY_CONTRACTUAL_TERMS, ZERO_CHARGE, ALREADY_BILLED, OVERLAPPING_POSTED_CHARGE] }
+        reason: { type: string, enum: [BILLING_MONTH_NOT_ALLOWED, HISTORICAL_RECOVERY_DISABLED, LEASE_NOT_ACTIVATED, LEASE_NOT_STARTED, OUTSIDE_CONTRACT, VERIFY_CONTRACTUAL_TERMS, ZERO_CHARGE, ALREADY_BILLED, OVERLAPPING_POSTED_CHARGE] }
         amount:
           $ref: '#/components/schemas/FinancialAmount'
         monthlyRent:
@@ -11243,6 +11243,16 @@ components:
         dueDate: { type: string, format: date }
         billableDays: { type: integer }
         monthDays: { type: integer }
+        prorationDivisor: { type: integer, enum: [30] }
+        moveIn:
+          type: object
+          description: Contractual move-in estimate for a new tenancy. Billing creates only the rent charge.
+          required: [depositAmount, total]
+          properties:
+            depositAmount:
+              $ref: '#/components/schemas/FinancialAmount'
+            total:
+              $ref: '#/components/schemas/FinancialAmount'
         policyVersion: { type: string }
     BillingPreview:
       type: object

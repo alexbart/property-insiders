@@ -12,12 +12,10 @@ export function billingMonth(month: string) {
   return { first, last: calendar(end), days: end.getUTCDate() };
 }
 
-export function prorate(
-  amount: bigint,
-  billableDays: number,
-  calendarDays: number,
-) {
-  const denominator = BigInt(calendarDays);
+const prorationDivisor = 30;
+
+export function prorate(amount: bigint, billableDays: number) {
+  const denominator = BigInt(prorationDivisor);
   return (
     (2n * amount * BigInt(billableDays) + denominator) / (2n * denominator)
   );
@@ -35,13 +33,15 @@ export function calculateRent(lease: Lease, month: string, today: string) {
   if (month < today.slice(0, 7))
     return skip('REVIEW', 'HISTORICAL_RECOVERY_DISABLED');
   if (first > today) return skip('SKIPPED', 'BILLING_MONTH_NOT_ALLOWED');
+  const startsThisMonth = start.slice(0, 7) === month;
+  const scheduled = lease.status === 'SCHEDULED' && startsThisMonth;
   if (
-    !lease.activatedAt ||
-    !['ACTIVE', 'TERMINATED', 'EXPIRED'].includes(lease.status)
+    !scheduled &&
+    (!lease.activatedAt ||
+      !['ACTIVE', 'TERMINATED', 'EXPIRED'].includes(lease.status))
   )
     return skip('SKIPPED', 'LEASE_NOT_ACTIVATED');
-  if (periodStart > periodEnd || periodStart > today)
-    return skip('SKIPPED', 'OUTSIDE_CONTRACT');
+  if (periodStart > periodEnd) return skip('SKIPPED', 'OUTSIDE_CONTRACT');
   if (
     !lease.signedDate ||
     calendar(lease.signedDate) > today ||
@@ -51,19 +51,22 @@ export function calculateRent(lease: Lease, month: string, today: string) {
   )
     return skip('REVIEW', 'VERIFY_CONTRACTUAL_TERMS');
   const monthlyRent = lease.monthlyRent.toFixed(2);
+  const monthlyRentMinor = BigInt(monthlyRent.replace('.', ''));
   const billableDays = days(periodStart, periodEnd);
-  const amount = prorate(
-    BigInt(monthlyRent.replace('.', '')),
-    billableDays,
-    monthDays,
-  );
+  const partialMonth = billableDays < monthDays;
+  const amount = partialMonth
+    ? prorate(monthlyRentMinor, billableDays)
+    : monthlyRentMinor;
   if (amount <= 0n) return skip('SKIPPED', 'ZERO_CHARGE');
   const normalDueDate =
     month +
     '-' +
     String(Math.min(monthDays, lease.rentDueDay)).padStart(2, '0');
-  return {
-    status: 'ELIGIBLE' as const,
+  const deposit =
+    startsThisMonth && !lease.previousLeaseId
+      ? lease.depositAmount.toFixed(2)
+      : null;
+  const calculation = {
     leaseId: lease.id,
     unitId: lease.unitId,
     month,
@@ -74,8 +77,30 @@ export function calculateRent(lease: Lease, month: string, today: string) {
     monthlyRent,
     dueDate: start > normalDueDate ? start : normalDueDate,
     amount: moneyString(amount),
-    policyVersion: 'calendar-days-half-up-v1',
+    ...(partialMonth ? { prorationDivisor } : {}),
+    ...(deposit === null
+      ? {}
+      : {
+          moveIn: {
+            depositAmount: deposit,
+            total: moneyString(amount + BigInt(deposit.replace('.', ''))),
+          },
+        }),
+    policyVersion: 'fixed-30-day-partial-month-half-up-v2',
     signedDate: calendar(lease.signedDate),
+  };
+  if (periodStart > today || scheduled || !lease.activatedAt) {
+    return {
+      ...calculation,
+      ...skip(
+        'SKIPPED',
+        periodStart > today ? 'LEASE_NOT_STARTED' : 'LEASE_NOT_ACTIVATED',
+      ),
+    };
+  }
+  return {
+    ...calculation,
+    status: 'ELIGIBLE' as const,
     activatedAt: lease.activatedAt.toISOString(),
   };
 }

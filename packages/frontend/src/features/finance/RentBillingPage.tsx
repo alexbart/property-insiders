@@ -25,7 +25,8 @@ type Calculation = {
   amount?: string;
   monthlyRent?: string;
   billableDays?: number;
-  monthDays?: number;
+  prorationDivisor?: number;
+  moveIn?: { depositAmount: string; total: string };
   periodStart?: string;
   periodEnd?: string;
   dueDate?: string;
@@ -254,8 +255,8 @@ export function RentBillingPage({ leaseId }: { leaseId?: string } = {}) {
         <>
           <p>
             Eligible {preview.eligible} · Already billed {preview.alreadyBilled}{' '}
-            · Skipped {preview.skipped} · Review {preview.review} · Proposed KES{' '}
-            {preview.total}
+            · Skipped {preview.skipped} · Review {preview.review} · Proposed
+            rent KES {preview.total}
           </p>
           {!preview.rows.length && <p>No matching leases.</p>}
           {!!preview.rows.length && (
@@ -278,7 +279,9 @@ export function RentBillingPage({ leaseId }: { leaseId?: string } = {}) {
                       'Billable period',
                       'Days',
                       'Due date',
-                      'Proposed KES',
+                      'Rent charge (KES)',
+                      'Move-in deposit (KES)',
+                      'Move-in total (KES)',
                       'Status',
                       'Reason',
                     ].map((column) => (
@@ -326,9 +329,20 @@ export function RentBillingPage({ leaseId }: { leaseId?: string } = {}) {
                           : '—',
                         calc.billableDays ?? '—',
                         calc.dueDate ?? '—',
-                        calc.amount ?? '—',
-                        calc.status === 'ELIGIBLE' &&
-                        calc.billableDays !== calc.monthDays
+                        calc.prorationDivisor ? (
+                          <>
+                            {calc.amount}
+                            <span className="block text-sm">
+                              {calc.monthlyRent} × {calc.billableDays} ÷{' '}
+                              {calc.prorationDivisor}
+                            </span>
+                          </>
+                        ) : (
+                          (calc.amount ?? '—')
+                        ),
+                        calc.moveIn?.depositAmount ?? '—',
+                        calc.moveIn?.total ?? '—',
+                        calc.status === 'ELIGIBLE' && calc.prorationDivisor
                           ? 'prorated'
                           : labels(calc.status),
                         labels(calc.reason),
@@ -458,8 +472,7 @@ function RunStatus({ run }: { run: Run }) {
       {run.counts['GENERATED'] ?? 0} generated · {run.counts['SKIPPED'] ?? 0}{' '}
       skipped · {run.counts['FAILED'] ?? 0} failed
       <span className="block text-sm">
-        {run.requesterId ?? 'Billing scheduler'} ·{' '}
-        {formatEat(run.createdAt)}{' '}
+        {run.requesterId ?? 'Billing scheduler'} · {formatEat(run.createdAt)}{' '}
         {run.completedAt && `– ${formatEat(run.completedAt)}`}
       </span>
     </p>

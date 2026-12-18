@@ -10,6 +10,7 @@ import { UnauthorizedError } from '../src/middleware/error-handler';
 import { auditService } from '../src/modules/audit/audit.service';
 import {
   billingMonth,
+  calculateRent,
   prorate,
 } from '../src/modules/finance/billing-calculation';
 import { postRent } from '../src/modules/finance/finance-posting';
@@ -92,15 +93,94 @@ async function fixture() {
 }
 
 it('prorates in exact minor units and clamps calendar boundaries', () => {
-  expect(prorate(1500000n, 15, 30)).toBe(750000n);
-  expect(prorate(15n, 1, 30)).toBe(1n);
-  expect(prorate(99999999999999n, 31, 31)).toBe(99999999999999n);
+  expect(prorate(1500000n, 15)).toBe(750000n);
+  expect(prorate(15n, 1)).toBe(1n);
   expect(billingMonth('2028-02')).toEqual({
     first: '2028-02-01',
     last: '2028-02-29',
     days: 29,
   });
   expect(billingMonth('2027-02').last).toBe('2027-02-28');
+});
+
+it('previews the KES 3,800 move-in before commencement without making it billable', async () => {
+  const { rental } = await fixture();
+  const start = new Date('2026-12-19');
+  await prisma.lease.update({
+    where: { id: rental.id },
+    data: {
+      startDate: start,
+      moveInDate: start,
+      signedDate: new Date('2026-12-18'),
+      activatedAt: null,
+      status: 'SCHEDULED',
+      monthlyRent: '3800.00',
+      depositAmount: '3800.00',
+      rentDueDay: 1,
+    },
+  });
+  const selection = { month: '2026-12', leaseIds: [rental.id] };
+  const breakdown = {
+    periodStart: '2026-12-19',
+    periodEnd: '2026-12-31',
+    billableDays: 13,
+    prorationDivisor: 30,
+    dueDate: '2026-12-19',
+    amount: '1646.67',
+    moveIn: { depositAmount: '3800.00', total: '5446.67' },
+  };
+  expect(await previewBilling(selection, '2026-12-18')).toMatchObject({
+    eligible: 0,
+    total: '0.00',
+    rows: [{ calculation: { ...breakdown, reason: 'LEASE_NOT_STARTED' } }],
+  });
+  await prisma.lease.update({
+    where: { id: rental.id },
+    data: { status: 'ACTIVE', activatedAt: start },
+  });
+  expect(await previewBilling(selection, '2026-12-19')).toMatchObject({
+    eligible: 1,
+    total: '1646.67',
+    rows: [{ calculation: breakdown }],
+  });
+  const nextMonth = await previewBilling(
+    { ...selection, month: '2027-01' },
+    '2027-01-01',
+  );
+  expect(nextMonth.total).toBe('3800.00');
+  expect(nextMonth.rows[0]?.calculation).not.toHaveProperty('moveIn');
+  expect(await prisma.rentCharge.count({ where: { leaseId: rental.id } })).toBe(
+    0,
+  );
+});
+
+it('counts calendar days across month lengths and prefers the actual lease end', async () => {
+  const { rental } = await fixture();
+  for (const [month, day, expectedDays, amount] of [
+    ['2027-02', 15, 14, '7000.00'],
+    ['2028-02', 15, 15, '7500.00'],
+    ['2026-09', 15, 16, '8000.00'],
+    ['2026-10', 31, 1, '500.00'],
+  ] as const) {
+    const date = `${month}-${day}`;
+    const start = new Date(date);
+    const lease = {
+      ...rental,
+      startDate: start,
+      moveInDate: start,
+      signedDate: start,
+    };
+    expect(calculateRent(lease, month, date)).toMatchObject({
+      billableDays: expectedDays,
+      amount,
+    });
+    expect(
+      calculateRent({ ...lease, actualEndDate: start }, month, date),
+    ).toMatchObject({
+      billableDays: 1,
+      amount: '500.00',
+    });
+  }
 });
 
 it('blocks administrator self-approval and retries of legacy historical runs', async () => {
@@ -299,75 +379,87 @@ it('distinguishes exhausted concurrency retries from unexpected errors', async (
   }
 }, 20000);
 
-it('previews, rejects staleness and posts the same obligation once through manual endpoints', async () => {
-  const { rental } = await fixture();
-  const admin = await account();
-  const manager = await account('PROPERTY_MANAGER');
-  const app = createApp();
-  const selection = { month, leaseIds: [rental.id] };
-  const path = '/api/finance/billing';
-  const post = (url: string, id: string) =>
-    request(app).post(url).set('x-test-user', id);
-  await post(path + '/preview', manager.id)
-    .send(selection)
-    .expect(403);
-  const { body: preview } = await post(path + '/preview', admin.id)
-    .send(selection)
-    .expect(200);
-  expect(preview).toMatchObject({ eligible: 1, total: '15000.00' });
-  expect(preview.rows[0].calculation).toMatchObject({
-    periodStart: first,
-    periodEnd: last,
-    dueDate: last,
-  });
-  expect(await prisma.rentCharge.count({ where: { leaseId: rental.id } })).toBe(
-    0,
-  );
-  const generate = () =>
-    post(`/api/leases/${rental.id}/rent-charges/generate`, admin.id).set(
-      'Idempotency-Key',
-      'manual',
-    );
-  await generate()
-    .send({ ...selection, verifiedTerms: true, fingerprint: '0'.repeat(64) })
-    .expect(409);
-  const { body: generated } = await generate()
-    .send({
-      ...selection,
-      verifiedTerms: true,
-      fingerprint: preview.fingerprint,
-    })
-    .expect(200);
-  expect(generated).toMatchObject({
-    status: 'COMPLETED',
-    total: '15000.00',
-    counts: { GENERATED: 1 },
-  });
-  expect(
-    (
-      await generate()
-        .send({
-          ...selection,
-          verifiedTerms: true,
-          fingerprint: preview.fingerprint,
-        })
-        .expect(200)
-    ).body.id,
-  ).toBe(generated.id);
-  const charge = await prisma.rentCharge.findFirstOrThrow({
-    where: { leaseId: rental.id },
-  });
-  expect(charge.billingSnapshot).toMatchObject({
-    billingRunId: generated.id,
-    monthlyRent: '15000.00',
-  });
-  expect(
-    await prisma.auditLog.count({
-      where: { entityId: charge.id, action: 'RENT_CHARGE_POSTED' },
-    }),
-  ).toBe(1);
-  await request(app).get('/api/internal/rent-billing/tick').expect(404);
-});
+it.each([
+  { period: 'full month', partial: false, total: '15000.00' },
+  { period: 'partial month', partial: true, total: '500.00' },
+])(
+  'previews and posts only rent once for a $period',
+  async ({ partial, total }) => {
+    const { rental } = await fixture();
+    if (partial) {
+      await prisma.lease.update({
+        where: { id: rental.id },
+        data: { endDate: new Date(first), depositAmount: '3800.00' },
+      });
+    }
+    const admin = await account();
+    const manager = await account('PROPERTY_MANAGER');
+    const app = createApp();
+    const selection = { month, leaseIds: [rental.id] };
+    const path = '/api/finance/billing';
+    const post = (url: string, id: string) =>
+      request(app).post(url).set('x-test-user', id);
+    await post(path + '/preview', manager.id)
+      .send(selection)
+      .expect(403);
+    const { body: preview } = await post(path + '/preview', admin.id)
+      .send(selection)
+      .expect(200);
+    expect(preview).toMatchObject({ eligible: 1, total });
+    expect(preview.rows[0].calculation).toMatchObject({
+      periodStart: first,
+      periodEnd: partial ? first : last,
+      dueDate: last,
+    });
+    expect(
+      await prisma.rentCharge.count({ where: { leaseId: rental.id } }),
+    ).toBe(0);
+    const generate = () =>
+      post(`/api/leases/${rental.id}/rent-charges/generate`, admin.id).set(
+        'Idempotency-Key',
+        'manual',
+      );
+    await generate()
+      .send({ ...selection, verifiedTerms: true, fingerprint: '0'.repeat(64) })
+      .expect(409);
+    const { body: generated } = await generate()
+      .send({
+        ...selection,
+        verifiedTerms: true,
+        fingerprint: preview.fingerprint,
+      })
+      .expect(200);
+    expect(generated).toMatchObject({
+      status: 'COMPLETED',
+      total,
+      counts: { GENERATED: 1 },
+    });
+    expect(
+      (
+        await generate()
+          .send({
+            ...selection,
+            verifiedTerms: true,
+            fingerprint: preview.fingerprint,
+          })
+          .expect(200)
+      ).body.id,
+    ).toBe(generated.id);
+    const charge = await prisma.rentCharge.findFirstOrThrow({
+      where: { leaseId: rental.id },
+    });
+    expect(charge.billingSnapshot).toMatchObject({
+      billingRunId: generated.id,
+      monthlyRent: '15000.00',
+    });
+    expect(
+      await prisma.auditLog.count({
+        where: { entityId: charge.id, action: 'RENT_CHARGE_POSTED' },
+      }),
+    ).toBe(1);
+    await request(app).get('/api/internal/rent-billing/tick').expect(404);
+  },
+);
 
 it('retries failed items without counting or reposting a rolled-back financial entry', async () => {
   const { rental } = await fixture();
