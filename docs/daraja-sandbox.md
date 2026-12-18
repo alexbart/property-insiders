@@ -87,3 +87,17 @@ VPS staging was rebuilt from merge commit `94a02d3d8ae917c368b85837fef6b02c462f1
 Synthetic receipt `UAT1700ED3616F` for **KES 17.00** was linked to payment `PAY-2026-000001` with statement evidence reference `SYNTHETIC-STAGING-PR172`. A post-deploy, read-only database check verified that the payment was **Confirmed** by an administrator other than both the capture author and the receipt verifier. Exactly one `PAYMENT_CONFIRMED` audit event matched that payment and confirmer. The payment had **zero rent allocations**.
 
 The organisation's Daraja app, live payments and all release gates remained unchanged.
+
+## PR #176 staging UAT acceptance
+
+On 18 December 2026, VPS staging ran the API from [PR #176](https://github.com/alexbart/property-insiders/pull/176), merge commit `486f24e1cb7eb17c716a217165caf9cabcdbb610`. The staging frontend was republished with `VITE_DARAJA_SANDBOX_ENABLED=true`.
+
+The direct HTTPS smoke test accepted validation for sandbox shortcode `600984` and rejected an unconfigured shortcode. Two identical synthetic confirmations produced one sandbox receipt and zero payment captures. The staging Daraja inbox showed **Callback received** for `UATB588B987D3DB20E2`, reference `PI-C2B-SMOKE-B588B987D3DB20E2`, amount **KES 17.00**, at **11:32 EAT**. It showed no matching lease and no existing payment capture.
+
+## Production cutover status for Paybill 4077521
+
+Production Daraja OAuth succeeded with HTTP 200. A read-only Daraja lookup showed `nyotarent.com` as the host for both production callback URLs. Nyota Rent remains live for Confirmation and Validation.
+
+Property Insiders sent Safaricom API Support a planning inquiry and is awaiting a reply. It asked whether both URLs can switch together, whether payments and confirmation delivery continue during the change, whether external validation is enabled and how it behaves during an outage, and how quickly both existing URLs can be restored.
+
+Keep the existing registration in place until Safaricom confirms the switch, payment continuity and rollback procedure. Before scheduling the cutover, verify the Property Insiders production receiver and agree on a low-volume window with Safaricom, Nyota Rent and finance. Reconcile the M-PESA statement against both systems around the switch by transaction code.
