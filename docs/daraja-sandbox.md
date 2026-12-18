@@ -23,6 +23,23 @@ The Daraja sandbox inbox under **Finance → M-Pesa payments → Daraja sandbox*
 4. Preserve the existing staging Auth/build settings and add `VITE_DARAJA_SANDBOX_ENABLED=true` to the frontend build. Publish the frontend and restart the staging API.
 5. Ensure Caddy and any upstream access logger omit or redact `/v1/api/webhooks/c2b/` URLs. The route path contains the callback token. The application returns generic callback errors and omits the URL and body from its callback logs. Rotate the token and re-register the callback URLs together if a token is disclosed.
 
+## Verify the Property Insiders callback URLs
+
+| Staging callback | HTTPS URL template |
+| --- | --- |
+| Validation | `https://staging.property-insiders.co.ke/v1/api/webhooks/c2b/<callback-token>/validation` |
+| Confirmation | `https://staging.property-insiders.co.ke/v1/api/webhooks/c2b/<callback-token>/confirmation` |
+
+From the backend directory on VPS staging, with the staging API's callback and database configuration loaded, run:
+
+```bash
+node scripts/daraja-sandbox-smoke.mjs --direct
+```
+
+Direct mode posts only to Property Insiders staging. It checks that validation rejects an unconfigured shortcode, accepts the configured sandbox shortcode, and creates no receipt. It sends two concurrent confirmations for the same synthetic KES 17.00 transaction and checks for one matching sandbox receipt and zero payment captures. `PROPERTY INSIDERS C2B STAGING VERIFIED` prints the synthetic transaction code so it can be located in the sandbox inbox. The synthetic receipt remains there with a `PI-C2B-SMOKE-` account reference. Direct mode requires the built backend and uses no Daraja credentials, URL registration, or simulator calls.
+
+Keep the production shortcode `4077521` and its existing Nyota Rent registration out of this rehearsal. The smoke script rejects that shortcode in both modes.
+
 ## Verify a Safaricom delivery
 
 From the deployed repository, using the staging service account and its Node installation, run:

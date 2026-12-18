@@ -119,6 +119,10 @@ function normaliseName(parts: Array<string | null | undefined>) {
 
 export const darajaCallbackRouter = Router();
 const jsonBody = express.json({ limit: '8kb' });
+darajaCallbackRouter.use(callbackBase, (_req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
 darajaCallbackRouter.post(
   callbackBase + '/:token/validation',
   authorisedCallback,
