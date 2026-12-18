@@ -69,9 +69,12 @@ it('gates both surfaces, rejects malformed or out-of-scope confirmations, and ne
   vi.stubEnv('CORS_ORIGIN', 'https://property-insiders.co.ke');
   await post().send(input).expect(404);
   vi.stubEnv('CORS_ORIGIN', 'https://staging.property-insiders.co.ke');
-  await post('/v1/api/webhooks/c2b/' + 'e'.repeat(64) + '/confirmation')
-    .send(input)
-    .expect(404);
+  for (const type of ['validation', 'confirmation']) {
+    await post('/v1/api/webhooks/c2b/' + 'e'.repeat(64) + '/' + type)
+      .send(input)
+      .expect('Cache-Control', 'no-store')
+      .expect(404);
+  }
   const invalid = await post()
     .set('content-type', 'application/json')
     .send('{bad')
@@ -105,6 +108,7 @@ it('acknowledges valid validation without storing it, deduplicates concurrent co
   await request(app)
     .post(callback + '/validation')
     .send(input)
+    .expect('Cache-Control', 'no-store')
     .expect(200, {
       ResultCode: '0',
       ResultDesc: 'Accepted',
@@ -120,7 +124,7 @@ it('acknowledges valid validation without storing it, deduplicates concurrent co
     }),
   ).toBe(0);
   const receipts = await Promise.all([
-    confirm().send(input).expect(200),
+    confirm().send(input).expect('Cache-Control', 'no-store').expect(200),
     confirm()
       .send({ ...input, BusinessShortCode: Number(shortcode), TransAmount: 17 })
       .expect(200),
