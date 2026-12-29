@@ -17,7 +17,7 @@ import { ActorType } from '@modules/audit/audit.types';
 import { authorizationService } from '@security/authorization-service';
 import { Permission, RoleName } from '@security/permissions';
 import { transact } from './finance-posting';
-import { garbageMonth, monthlyAmount, previewGarbageUnit } from './garbage-fee';
+import { garbageFeeUnits, garbageMonth, monthlyAmount, previewGarbageUnit } from './garbage-fee';
 
 const router = Router();
 const route = '/finance/garbage-fee';
@@ -194,7 +194,46 @@ async function calculatePreview(tx: Tx, { propertyId, month: selectedMonth }: Sc
     group.push(lease);
     byUnit.set(lease.unitId, group);
   }
+  // Compare effective dates, never property order. Keep other properties' data
+  // out of the snapshot.
+  const relatedTenants = [...new Set(leases.map((lease) => lease.tenantId))];
+  const otherLeases = await tx.lease.findMany({
+    where: {
+      ...occupancy,
+      // Include first-day replacements on related units so both properties
+      // agree on which tenants actually occupied a day in the month.
+      AND: [
+        { OR: [{ moveInDate: null }, { moveInDate: { lt: next } }] },
+        { OR: [
+          { tenantId: { in: relatedTenants } },
+          {
+            OR: [{ moveInDate: first }, { moveInDate: null, startDate: first }],
+            unit: { leases: { some: {
+              ...occupancy,
+              tenantId: { in: relatedTenants },
+              AND: [{ OR: [{ actualEndDate: first }, { actualEndDate: null, endDate: first }] }],
+            } } },
+          },
+        ] },
+      ],
+      unit: { property: {
+        id: { not: propertyId },
+        classification: 'RESIDENTIAL',
+        garbageFeeOptIn: { startMonth: { lte: selectedMonth } },
+      } },
+    },
+    select: {
+      tenantId: true, unitId: true, startDate: true, moveInDate: true,
+      actualEndDate: true, endDate: true,
+    },
+    take: 5001,
+  });
+  if (otherLeases.length > 5000)
+    throw new ValidationError('Too many related leases to check for transfers');
+
+  const billed = garbageFeeUnits(selectedMonth, [...leases, ...otherLeases]);
   const snapshot = {
+    policyVersion: 'flat-200-per-concurrent-unit-month-v6',
     propertyId,
     month: selectedMonth,
     monthDays,
@@ -213,6 +252,7 @@ async function calculatePreview(tx: Tx, { propertyId, month: selectedMonth }: Sc
       ...previewGarbageUnit(
         selectedMonth,
         (byUnit.get(unit.id) ?? []).map((lease) => ({
+          tenantId: lease.tenantId,
           reference: lease.reference,
           start: lease.moveInDate ?? lease.startDate,
           end: lease.actualEndDate ?? lease.endDate,
@@ -222,6 +262,9 @@ async function calculatePreview(tx: Tx, { propertyId, month: selectedMonth }: Sc
               !lease.actualEndDate &&
               !lease.endDate),
         })),
+        new Set((byUnit.get(unit.id) ?? [])
+          .filter(({ tenantId }) => billed.get(tenantId)?.has(unit.id) === false)
+          .map(({ tenantId }) => tenantId)),
       ),
     })),
   };
@@ -244,7 +287,7 @@ function reviewState(proposal: { id: string; preparedBy: string; approvedBy: str
 function canPrepare(snapshot: Awaited<ReturnType<typeof calculatePreview>>['snapshot'], now: Date) {
   return snapshot.month < nairobiDate(now).slice(0, 7) &&
     snapshot.rows.every((row) => !row.reviewReason) &&
-    snapshot.rows.some((row) => row.allocations.length > 0);
+    snapshot.rows.some((row) => row.allocations.some((item) => item.estimate === monthlyAmount));
 }
 
 router.get(

@@ -183,6 +183,10 @@ export function RentBillingPage({ leaseId }: { leaseId?: string } = {}) {
   return (
     <section className="space-y-4">
       <h1 className="text-xl font-semibold">Rent Billing</h1>
+      <p>
+        Full months use the agreed rent. For partial months, multiply monthly
+        rent by occupied calendar days and divide by 30, capped at monthly rent.
+      </p>
       {!leaseId && (
         <Link className="underline" to="/finance/billing/runs">
           Billing history

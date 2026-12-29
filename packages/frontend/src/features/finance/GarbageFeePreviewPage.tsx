@@ -152,8 +152,15 @@ export function GarbageFeePreviewPage() {
       </Link>
       <h1 className="text-2xl font-semibold">Garbage fee preview</h1>
       <p>
-        Estimate a separate KES 200.00 monthly fee on top of rent. Vacancy is shown
-        separately. No charges are posted.
+        Each tenant pays KES 200.00 per month, even for one day.
+        Renewals and transfers count once, including same-day handovers.
+        Units rented concurrently each incur the fee.
+        At turnover, each tenant pays separately. Vacant units incur no fee.
+        No charges are posted.
+      </p>
+      <p>
+        Discuss concerns with the tenant. Disputes never automatically reduce
+        or waive fees. Any negotiated adjustment must be authorised and audited.
       </p>
       <form
         className="flex flex-wrap items-end gap-4"
@@ -296,7 +303,6 @@ export function GarbageFeePreviewPage() {
                       'Lease and occupied days',
                       'Vacant days',
                       'Tenant estimate',
-                      'Unallocated vacancy',
                       'Review',
                     ].map((label) => (
                       <th scope="col" className="p-3" key={label}>
@@ -316,8 +322,10 @@ export function GarbageFeePreviewPage() {
                           <ul>
                             {row.allocations.map((item) => (
                               <li key={item.leaseReference}>
-                                {item.leaseReference} · {item.days} days ·{' '}
-                                {displayAmount(item.estimate)}
+                                {item.leaseReference} · {item.days} {item.days === 1 ? 'day' : 'days'} ·{' '}
+                                {item.estimate === '0.00'
+                                  ? 'Tenant already counted this month'
+                                  : displayAmount(item.estimate)}
                                 {item.startDate && <> · {item.startDate} to {item.endDate}</>}
                               </li>
                             ))}
@@ -329,9 +337,6 @@ export function GarbageFeePreviewPage() {
                       <td className="p-3">{row.vacantDays ?? '—'}</td>
                       <td className="p-3">
                         {displayAmount(row.tenantEstimate)}
-                      </td>
-                      <td className="p-3">
-                        {displayAmount(row.vacantEstimate)}
                       </td>
                       <td className="p-3">{row.reviewReason ?? '—'}</td>
                     </tr>
