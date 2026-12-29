@@ -94,6 +94,8 @@ async function fixture() {
 
 it('prorates in exact minor units and clamps calendar boundaries', () => {
   expect(prorate(1500000n, 15)).toBe(750000n);
+  expect(prorate(1500000n, 31)).toBe(1500000n);
+  expect(() => prorate(1500000n, 32)).toThrow(RangeError);
   expect(prorate(15n, 1)).toBe(1n);
   expect(billingMonth('2028-02')).toEqual({
     first: '2028-02-01',

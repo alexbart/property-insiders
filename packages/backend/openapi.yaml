@@ -2,7 +2,7 @@ openapi: 3.0.0
 info:
   title: Property Insiders API
   version: 0.0.1
-  description: API for Property Insiders Commercial Agency Ltd.
+  description: API for Property Insiders Commercial Agency Ltd. The landlord listing fee is one-off per approved listing contract. Listing fee posting is disabled.
   contact:
     name: Property Insiders
     email: api@propertyinsiders.com
@@ -6125,7 +6125,13 @@ paths:
           schema: { type: string, pattern: '^[2-9][0-9]{3}-(0[1-9]|1[0-2])$' }
       responses:
         '200':
-          description: Read-only unit estimates. Amounts are decimal strings in KES.
+          description: |
+            Each tenant incurs KES 200.00 times the peak number of units rented concurrently during the month.
+            Different tenants sharing a unit during turnover each incur the full fee.
+            Renewals and transfers, including same-day handovers, count once.
+            Vacancy incurs no fee. Disputes never automatically waive or reduce fees.
+            Staff negotiate concerns with tenants. Adjustments require authorisation
+            and an audit record. This preview posts no charges.
           content:
             application/json:
               schema:
@@ -6134,7 +6140,7 @@ paths:
                 properties:
                   month: { type: string }
                   monthDays: { type: integer }
-                  monthlyAmount: { type: string }
+                  monthlyAmount: { type: string, enum: ['200.00'] }
                   calculatedAt: { type: string, format: date-time }
                   provisional: { type: boolean }
                   fingerprint: { type: string }
@@ -6158,7 +6164,7 @@ paths:
                         unitReference: { type: string }
                         vacantDays: { type: integer, nullable: true }
                         tenantEstimate: { type: string, nullable: true }
-                        vacantEstimate: { type: string, nullable: true }
+                        vacantEstimate: { type: string, nullable: true, description: 'Always 0.00 unless occupancy needs review (null).' }
                         reviewReason: { type: string, nullable: true }
                         allocations:
                           type: array
@@ -6170,7 +6176,7 @@ paths:
                               days: { type: integer }
                               startDate: { type: string, format: date }
                               endDate: { type: string, format: date }
-                              estimate: { type: string }
+                              estimate: { type: string, enum: ['0.00', '200.00'], description: 'Zero means this tenant was already counted this month.' }
         '400':
           description: Invalid input, preview limit, or property has not opted in for this month
         '401':
@@ -11241,7 +11247,11 @@ components:
         periodStart: { type: string, format: date }
         periodEnd: { type: string, format: date }
         dueDate: { type: string, format: date }
-        billableDays: { type: integer }
+        billableDays:
+          type: integer
+          minimum: 1
+          maximum: 31
+          description: Inclusive occupied calendar days. Full months use the contractual rent. Partial months use monthly rent times occupied days divided by 30, rounded half up to cents and capped at monthly rent.
         monthDays: { type: integer }
         prorationDivisor: { type: integer, enum: [30] }
         moveIn:

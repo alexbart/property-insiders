@@ -6,7 +6,7 @@ import { createApp } from '../src/app';
 import { prisma } from '../src/lib/prisma';
 import { nairobiDate } from '../src/lib/yearly-reference';
 import { UnauthorizedError } from '../src/middleware/error-handler';
-import { previewGarbageUnit } from '../src/modules/finance/garbage-fee';
+import { garbageFeeUnits, previewGarbageUnit } from '../src/modules/finance/garbage-fee';
 import { authorizationService } from '../src/security/authorization-service';
 
 vi.mock('@middleware/authenticate', () => ({
@@ -19,34 +19,87 @@ vi.mock('@middleware/authenticate', () => ({
 }));
 
 const lease = (reference: string, start: string, end?: string) => ({
+  tenantId: reference,
   reference,
   start: new Date(start),
   end: end ? new Date(end) : null,
 });
 
-it('assigns the handover day to the incoming lease and separates vacancy', () => {
+it.each([
+  ['same-day handover', '2026-11-15', 1],
+  ['move after a gap', '2026-11-18', 1],
+  ['concurrent rentals', '2026-11-14', 2],
+] as const)('counts fees for %s independently of preview order', (_, move, expected) => {
+  const common = { tenantId: 'tenant', moveInDate: null, actualEndDate: null };
+  const a = { ...common, unitId: 'Z', startDate: new Date('2026-11-01'), endDate: new Date('2026-11-15') };
+  const b = { ...common, unitId: 'B', startDate: new Date(move), endDate: null };
+  const c = { ...common, unitId: 'C', startDate: new Date('2026-11-20'), endDate: null };
+  for (const leases of [[a, b], [b, a]]) {
+    const units = garbageFeeUnits('2026-11', leases).get('tenant')!;
+    expect(units.size).toBe(expected);
+    expect(units.has('Z')).toBe(true);
+    expect(garbageFeeUnits('2026-11', [...leases, c]).get('tenant')!.size).toBe(2);
+    expect(garbageFeeUnits('2026-12', leases).get('tenant')).toEqual(new Set(['B']));
+  }
+});
+
+it('distinguishes a continuous renewal from a handover to another unit', () => {
+  const common = { tenantId: 'T', moveInDate: null, actualEndDate: null };
+  const billed = garbageFeeUnits('2026-11', [
+    { ...common, unitId: 'A', startDate: new Date('2026-11-01'), endDate: new Date('2026-11-15') },
+    { ...common, unitId: 'B', startDate: new Date('2026-11-15'), endDate: new Date('2026-11-15') },
+    { ...common, unitId: 'A', startDate: new Date('2026-11-16'), endDate: null },
+  ]);
+  expect(billed.get('T')).toEqual(new Set(['A', 'B']));
+});
+
+it('charges nothing for a fully vacant unit', () => {
+  expect(previewGarbageUnit('2026-11', [])).toMatchObject({
+    vacantDays: 30, allocations: [], tenantEstimate: '0.00', vacantEstimate: '0.00',
+  });
+});
+
+it('charges a mid-month move-in in full', () => {
+  expect(previewGarbageUnit('2026-11', [lease('A', '2026-11-15')])).toMatchObject({
+    vacantDays: 14, tenantEstimate: '200.00', vacantEstimate: '0.00',
+  });
+});
+
+it('counts a tenant once across same-unit renewals, then resets next month', () => {
+  const renewal = { ...lease('B', '2026-11-11', '2026-11-20'), tenantId: 'A' };
+  const transfer = { ...lease('C', '2026-11-21'), tenantId: 'A' };
+  expect(previewGarbageUnit('2026-11', [
+    lease('A', '2026-11-01', '2026-11-10'), renewal,
+  ])).toMatchObject({
+    tenantEstimate: '200.00',
+    allocations: [{ estimate: '200.00' }, { estimate: '0.00' }],
+  });
+  expect(previewGarbageUnit('2026-12', [transfer]).tenantEstimate).toBe('200.00');
+});
+
+it('charges both tenants at turnover and assigns the handover day to the incoming tenant', () => {
   const result = previewGarbageUnit('2026-11', [
     lease('OUT', '2026-11-01', '2026-11-13'),
     lease('IN', '2026-11-13', '2026-11-27'),
   ]);
   expect(result).toEqual({
     allocations: expect.arrayContaining([
-      { leaseReference: 'OUT', days: 12, estimate: '80.00', startDate: '2026-11-01', endDate: '2026-11-12' },
-      { leaseReference: 'IN', days: 15, estimate: '100.00', startDate: '2026-11-13', endDate: '2026-11-27' },
+      { leaseReference: 'OUT', days: 12, estimate: '200.00', startDate: '2026-11-01', endDate: '2026-11-12' },
+      { leaseReference: 'IN', days: 15, estimate: '200.00', startDate: '2026-11-13', endDate: '2026-11-27' },
     ]),
-    tenantEstimate: '180.00',
+    tenantEstimate: '400.00',
     vacantDays: 3,
-    vacantEstimate: '20.00',
+    vacantEstimate: '0.00',
     reviewReason: null,
   });
 });
 
 it.each(['2027-02', '2028-02', '2026-11', '2026-12'])(
-  'reconciles cents and full vacancy in %s',
+  'charges the full fee even for one occupied day in %s',
   (month) => {
     expect(previewGarbageUnit(month, [])).toMatchObject({
       tenantEstimate: '0.00',
-      vacantEstimate: '200.00',
+      vacantEstimate: '0.00',
     });
     expect(
       previewGarbageUnit(month, [lease('FULL', month + '-01')]),
@@ -55,11 +108,9 @@ it.each(['2027-02', '2028-02', '2026-11', '2026-12'])(
       vacantEstimate: '0.00',
     });
     const result = previewGarbageUnit(month, [
-      lease('PART', month + '-03', month + '-17'),
+      lease('PART', month + '-03', month + '-03'),
     ]);
-    expect(
-      Number(result.tenantEstimate) + Number(result.vacantEstimate),
-    ).toBeCloseTo(200, 2);
+    expect(result).toMatchObject({ tenantEstimate: '200.00', vacantEstimate: '0.00' });
   },
 );
 
@@ -99,6 +150,56 @@ async function user(role: string) {
       },
     });
 }
+
+it.each([false, true])('bills both tenants on first-day turnover with a transfer (cross-property: %s)', async (crossProperty) => {
+  await authorizationService.seedRolesAndPermissions();
+  const admin = await user('ADMIN');
+  const month = '2020-11';
+  const first = new Date(month + '-01');
+  const property = () => prisma.property.create({ data: {
+    name: 'Handover', reference: randomUUID(), classification: 'RESIDENTIAL',
+    garbageFeeOptIn: { create: { startMonth: month } },
+  } });
+  const origin = await property();
+  const destination = crossProperty ? await property() : origin;
+  const unit = (propertyId: string) => prisma.unit.create({ data: {
+    propertyId, reference: randomUUID(), unitType: 'BEDSITTER', monthlyRent: 1000,
+  } });
+  const a = await unit(origin.id);
+  const b = await unit(destination.id);
+  const tenant = (firstName: string, phoneNumber: string) => prisma.tenant.create({ data: {
+    reference: randomUUID(), firstName, lastName: 'Transfer', phoneNumber,
+  } });
+  const moving = await tenant('Moving', '+254700000125');
+  const incoming = await tenant('Incoming', '+254700000126');
+  const terms = { leaseType: 'PERIODIC' as const, monthlyRent: 1000, depositAmount: 0, rentDueDay: 1 };
+  const replacement = randomUUID();
+  const transfer = randomUUID();
+  await prisma.lease.createMany({ data: [
+    { ...terms, reference: randomUUID(), tenantId: moving.id, unitId: a.id,
+      status: 'TERMINATED', startDate: new Date('2020-10-01'), actualEndDate: first },
+    { ...terms, reference: replacement, tenantId: incoming.id, unitId: a.id,
+      status: 'ACTIVE', startDate: first },
+    { ...terms, reference: transfer, tenantId: moving.id, unitId: b.id,
+      status: 'ACTIVE', startDate: first },
+  ] });
+  const api = request(createApp());
+  const preview = async (propertyId: string) => (await api.get('/v1/api/finance/garbage-fee/preview')
+    .query({ propertyId, month }).set('x-test-user', admin.id).expect(200)).body;
+  const before = await prisma.rentCharge.count();
+  const destinationPreview = await preview(destination.id);
+  const originPreview = await preview(origin.id);
+  for (const [result, unitId, leaseReference] of [
+    [destinationPreview, b.id, transfer], [originPreview, a.id, replacement],
+  ]) {
+    expect(result.rows).toContainEqual(expect.objectContaining({
+      unitId, tenantEstimate: '200.00', reviewReason: null,
+      allocations: [expect.objectContaining({ leaseReference, days: 30, estimate: '200.00' })],
+    }));
+  }
+  expect((await preview(destination.id)).fingerprint).toBe(destinationPreview.fingerprint);
+  expect(await prisma.rentCharge.count()).toBe(before);
+});
 
 it('authorises property opt-in once and recalculates without creating charges', async () => {
   await authorizationService.seedRolesAndPermissions();
@@ -205,6 +306,28 @@ it('authorises property opt-in once and recalculates without creating charges', 
     });
     expect(response.body.rows[0].unitId).not.toBe(unrelated.id);
   }
+  const incoming = await prisma.tenant.create({ data: {
+    reference: randomUUID(), firstName: 'Incoming', lastName: 'Tenant', phoneNumber: '+254700000124',
+  } });
+  await prisma.lease.updateMany({
+    where: { unitId: unit.id },
+    data: { status: 'TERMINATED', actualEndDate: new Date(month + '-10') },
+  });
+  const terms = {
+    unitId: unit.id, leaseType: 'PERIODIC' as const, monthlyRent: 1000,
+    depositAmount: 0, rentDueDay: 1,
+  };
+  await prisma.lease.createMany({ data: [
+    { ...terms, reference: randomUUID(), tenantId: tenant.id, status: 'TERMINATED',
+      startDate: new Date(month + '-11'), actualEndDate: new Date(month + '-20') },
+    { ...terms, reference: randomUUID(), tenantId: incoming.id, status: 'ACTIVE',
+      startDate: new Date(month + '-21') },
+  ] });
+  const turnover = await api.get(path + '/preview').set('x-test-user', admin.id).query(sample).expect(200);
+  expect(turnover.body.rows).toMatchObject([{
+    tenantEstimate: '400.00',
+    allocations: [{ estimate: '200.00' }, { estimate: '0.00' }, { estimate: '200.00' }],
+  }]);
   expect(await prisma.rentCharge.count()).toBe(charges);
   expect(
     await prisma.auditLog.count({
@@ -255,9 +378,9 @@ it('approves only an exact closed UAT proposal once and leaves the ledger untouc
     const quote = (await preview()).body;
     expect(quote.canPrepare).toBe(true);
     expect(quote.rows).toEqual(expect.arrayContaining([
-      expect.objectContaining({ unitId: occupied.id, tenantEstimate: '106.67', vacantDays: 14,
+      expect.objectContaining({ unitId: occupied.id, tenantEstimate: '200.00', vacantDays: 14,
         allocations: [expect.objectContaining({ days: 16, startDate: '2020-11-15', endDate: '2020-11-30' })] }),
-      expect.objectContaining({ unitId: vacant.id, tenantEstimate: '0.00', vacantEstimate: '200.00', allocations: [] }),
+      expect.objectContaining({ unitId: vacant.id, tenantEstimate: '0.00', vacantEstimate: '0.00', allocations: [] }),
     ]));
     await send(tenantUser.id, quote.fingerprint).expect(403);
     const [first, retry] = await Promise.all([
@@ -287,6 +410,49 @@ it('approves only an exact closed UAT proposal once and leaves the ledger untouc
       { action: 'GARBAGE_FEE_PROPOSAL_APPROVED', userId: reviewer.id },
     ]);
     await send(reviewer.id, revised.fingerprint, '/post').expect(404);
+
+    // Concurrent rentals remain billable across property boundaries.
+    const other = await prisma.property.create({ data: {
+      id: property.id + 'b', name: 'Transfer', reference: randomUUID(), classification: 'RESIDENTIAL',
+    } });
+    await prisma.garbageFeeOptIn.create({ data: { propertyId: other.id, startMonth: month } });
+    const transferred = await prisma.unit.create({ data: {
+      propertyId: other.id, reference: randomUUID(), unitType: 'BEDSITTER', monthlyRent: 1000,
+    } });
+    await prisma.lease.create({ data: {
+      reference: randomUUID(), tenantId: tenant.id, unitId: transferred.id, status: 'ACTIVE',
+      leaseType: 'PERIODIC', startDate: new Date(month + '-30'), monthlyRent: 1000,
+      depositAmount: 0, rentDueDay: 1,
+    } });
+    const duplicate = await api.get(root + '/preview').query({ propertyId: other.id, month })
+      .set('x-test-user', preparer.id).expect(200);
+    expect(duplicate.body).toMatchObject({
+      canPrepare: true,
+      rows: [{ tenantEstimate: '200.00', allocations: [{ days: 1, estimate: '200.00' }] }],
+    });
+    expect((await preview()).body.fingerprint).toBe(revised.fingerprint);
+    const additional = await makeUnit();
+    await prisma.lease.create({ data: {
+      reference: randomUUID(), tenantId: tenant.id, unitId: additional.id, status: 'ACTIVE',
+      leaseType: 'PERIODIC', startDate: new Date(month + '-17'), monthlyRent: 1000,
+      depositAmount: 0, rentDueDay: 1,
+    } });
+    const concurrent = (await preview()).body;
+    expect(concurrent.rows).toEqual(expect.arrayContaining(
+      [occupied, additional].map(({ id }) => expect.objectContaining({ unitId: id, tenantEstimate: '200.00' })),
+    ));
+    expect((await preview()).body.fingerprint).toBe(concurrent.fingerprint);
+
+    await prisma.lease.update({ where: { id: rental.id }, data: {
+      status: 'TERMINATED', actualEndDate: new Date(month + '-29'),
+    } });
+    const moved = await api.get(root + '/preview').query({ propertyId: other.id, month })
+      .set('x-test-user', preparer.id).expect(200);
+    expect(moved.body).toMatchObject({
+      canPrepare: false,
+      rows: [{ tenantEstimate: '0.00', reviewReason: null, allocations: [{ estimate: '0.00' }] }],
+    });
+    expect(moved.body.fingerprint).not.toBe(duplicate.body.fingerprint);
     expect(await prisma.rentCharge.count()).toBe(before);
   } finally {
     vi.unstubAllEnvs();

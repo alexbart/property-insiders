@@ -9,7 +9,7 @@ vi.mock('@/features/auth/AuthContext', () => ({
   useAuth: () => ({ hasPermission: () => true }),
 }));
 
-it('opts in an eligible property and shows tenant and vacant estimates separately', async () => {
+it('opts in an eligible property and shows turnover, duplicate prevention and free vacancy', async () => {
   api.get.mockResolvedValueOnce({
     data: {
       properties: [
@@ -34,14 +34,19 @@ it('opts in an eligible property and shows tenant and vacant estimates separatel
         {
           unitId: 'unit',
           unitReference: 'UAT-U',
-          vacantDays: 3,
-          vacantEstimate: '20.00',
-          tenantEstimate: '180.00',
+          vacantDays: 2,
+          vacantEstimate: '0.00',
+          tenantEstimate: '400.00',
           reviewReason: null,
           allocations: [
-            { leaseReference: 'OUT', days: 12, estimate: '80.00' },
-            { leaseReference: 'IN', days: 15, estimate: '100.00' },
+            { leaseReference: 'OUT', days: 12, estimate: '200.00' },
+            { leaseReference: 'IN', days: 15, estimate: '200.00' },
+            { leaseReference: 'RENEW', days: 1, estimate: '0.00' },
           ],
+        },
+        {
+          unitId: 'vacant', unitReference: 'EMPTY', vacantDays: 30,
+          vacantEstimate: '0.00', tenantEstimate: '0.00', reviewReason: null, allocations: [],
         },
       ],
     },
@@ -70,8 +75,11 @@ it('opts in an eligible property and shows tenant and vacant estimates separatel
     month: '2030-11',
   });
   fireEvent.click(screen.getByRole('button', { name: 'Preview fee' }));
-  expect(await screen.findByText('KES 180.00')).toBeInTheDocument();
-  expect(screen.getByText('KES 20.00')).toBeInTheDocument();
+  expect(await screen.findByText('KES 400.00')).toBeInTheDocument();
+  expect(screen.getByText(/RENEW .*1 day .*Tenant already counted/)).toBeInTheDocument();
+  expect(screen.getByText(/authorised and audited/)).toBeInTheDocument();
+  expect(screen.queryByText('Unallocated vacancy')).not.toBeInTheDocument();
+  expect(screen.getByText('KES 0.00')).toBeInTheDocument();
   expect(screen.getByText(/OUT .*12 days/)).toBeInTheDocument();
   expect(screen.getByText(/IN .*15 days/)).toBeInTheDocument();
   expect(
@@ -81,7 +89,7 @@ it('opts in an eligible property and shows tenant and vacant estimates separatel
     target: { value: '2030-10' },
   });
   await waitFor(() =>
-    expect(screen.queryByText('KES 180.00')).not.toBeInTheDocument(),
+    expect(screen.queryByText('KES 400.00')).not.toBeInTheDocument(),
   );
   expect(screen.getByRole('button', { name: 'Preview fee' })).toBeDisabled();
 });

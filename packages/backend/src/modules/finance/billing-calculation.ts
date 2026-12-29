@@ -15,6 +15,9 @@ export function billingMonth(month: string) {
 const prorationDivisor = 30;
 
 export function prorate(amount: bigint, billableDays: number) {
+  if (!Number.isInteger(billableDays) || billableDays < 0 || billableDays > 31)
+    throw new RangeError('Expected 0 to 31 occupied calendar days');
+  if (billableDays >= prorationDivisor) return amount;
   const denominator = BigInt(prorationDivisor);
   return (
     (2n * amount * BigInt(billableDays) + denominator) / (2n * denominator)
