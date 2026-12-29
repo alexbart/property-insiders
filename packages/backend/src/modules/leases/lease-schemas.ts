@@ -38,7 +38,17 @@ export const contract = contractFields.refine(
 export const draft = z.object({ tenantId: id, unitId: id }).and(contract);
 export const draftPatch = z
   .object({ tenantId: id, unitId: id })
-  .merge(contractFields)
+  // Zod 4 applies defaults even inside optional fields. A PATCH must leave
+  // omitted dates and contract text unchanged, including fixed-term end dates.
+  .extend({
+    ...contractFields.shape,
+    endDate: contractFields.shape.endDate.removeDefault(),
+    moveInDate: contractFields.shape.moveInDate.removeDefault(),
+    signedDate: contractFields.shape.signedDate.removeDefault(),
+    currency: contractFields.shape.currency.removeDefault(),
+    notes: contractFields.shape.notes.removeDefault(),
+    terms: contractFields.shape.terms.removeDefault(),
+  })
   .partial();
 export const reason = z.object({ reason: z.string().trim().min(1).max(1000) });
 export const availability = z.object({

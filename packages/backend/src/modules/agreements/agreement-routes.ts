@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '@lib/prisma';
 import { authenticate } from '@middleware/authenticate';
+import { hasLocalCookie, selfHosted } from '../auth/self-hosted';
 import { asyncHandler } from '@middleware/async-handler';
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from '@middleware/error-handler';
 import { authorizationService } from '@security/authorization-service';
@@ -109,7 +110,8 @@ async function hasPending(req: Request) {
   return Boolean(result?.pending);
 }
 export const requireAgreementAcknowledgement = asyncHandler(async (req, res, next) => {
-  if (!enabled() || !req.headers.authorization?.startsWith('Bearer ')) return next();
+  if (!enabled()) return next();
+  if (selfHosted() ? !hasLocalCookie(req) : !req.headers.authorization?.startsWith('Bearer ')) return next();
   // Existing authentication remains the source of the verified identity.
   await authenticate(req, res, () => {});
   if (await hasPending(req)) throw new AppError('AGREEMENT_ACKNOWLEDGEMENT_REQUIRED', 'Review your assigned agreements before continuing', 403);

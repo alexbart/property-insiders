@@ -643,7 +643,7 @@ it('keeps dashboard valid overdue identical to arrears at the same scope and cut
       allocatedAmountMinor: 200n,
     },
   });
-  await prisma.reversal.create({
+  const partialReversal = await prisma.reversal.create({
     data: {
       ...common,
       reference: randomUUID(),
@@ -653,7 +653,8 @@ it('keeps dashboard valid overdue identical to arrears at the same scope and cut
       reason: 'Legacy partial reversal fixture',
     },
   });
-  const recordedThrough = new Date().toISOString();
+  // Include the committed reversal even when PostgreSQL rounds up to the next millisecond.
+  const recordedThrough = partialReversal.recordedAt.toISOString();
   const mode = 'RESTATED_AS_OF_RECORDED_THROUGH';
   for (const scope of [
     { propertyId: own.property.id },

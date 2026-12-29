@@ -45,10 +45,6 @@ export async function updateUser(id: string, data: UpdateUserRequest): Promise<U
   return response.data;
 }
 
-export async function changeHostedPassword(id: string, password: string): Promise<void> {
-  const { apiClient } = await import('@/lib/api');
-  await apiClient.post(`/users/${id}/password`, { password });
-}
 
 export async function updateUserStatus(id: string, data: UpdateUserStatusRequest): Promise<User> {
   const { apiClient } = await import('@/lib/api');

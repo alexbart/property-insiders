@@ -109,6 +109,7 @@ function StaffApplication(): JSX.Element {
           {/* Public routes */}
           <Route element={<PublicOnlyRoute />}>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/auth/activate" element={<ForgotPasswordPage key="activate" purpose="activation" />} />
             <Route path="/auth/forgot-password" element={<ForgotPasswordPage />} />
           </Route>
 

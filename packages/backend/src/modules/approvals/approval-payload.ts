@@ -11,7 +11,7 @@ const landlord = z.object({
 }).strict().pipe(CreateLandlordRequestSchema);
 const tenant = z.object({
   firstName: z.string(), lastName: z.string(), phoneNumber: z.string(), email,
-}).strict().pipe(CreateTenantRequestSchema);
+}).strict().pipe(CreateTenantRequestSchema.safeExtend({ email }));
 
 export const approvalPayload = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('TENANT_ONBOARDING'), data: tenant }),

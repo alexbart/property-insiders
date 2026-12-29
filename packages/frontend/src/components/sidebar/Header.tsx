@@ -14,7 +14,7 @@ interface HeaderProps {
 }
 
 export function Header({ onMenuClick, darkTheme, onToggleTheme }: HeaderProps): JSX.Element {
-  const { user, logout, loading, hasPermission, hasRole } = useAuth();
+  const { user, logout, error, loading, hasPermission, hasRole } = useAuth();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
 
@@ -50,6 +50,7 @@ export function Header({ onMenuClick, darkTheme, onToggleTheme }: HeaderProps): 
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-800 bg-slate-950">
+      {error && <p role="alert" className="bg-red-50 p-2 text-red-800">{error.message}</p>}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between gap-2 h-16">
           {/* Left side - Mobile menu toggle & collapse toggle */}

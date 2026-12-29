@@ -1,10 +1,15 @@
 import { defineConfig } from 'vite';
+import { readFileSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const cert = process.env['PI_LOCAL_TLS_CERT'];
+const key = process.env['PI_LOCAL_TLS_KEY'];
+if (!!cert !== !!key) throw new Error('Provide both local TLS files');
 
 export default defineConfig({
   plugins: [react()],
@@ -18,7 +23,13 @@ export default defineConfig({
       '@routes': path.resolve(__dirname, 'src/routes'),
     },
   },
-  server: {
+  server: cert && key ? {
+    host: '127.0.0.1',
+    port: 3443,
+    strictPort: true,
+    https: { cert: readFileSync(cert), key: readFileSync(key) },
+    proxy: { '/v1/api': { target: 'http://127.0.0.1:3001', changeOrigin: true } },
+  } : {
     port: 5173,
     proxy: {
       '/api': {
@@ -29,7 +40,8 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    sourcemap: true,
+    // Keep maps for debugging without requesting unpublished files from the SPA fallback.
+    sourcemap: 'hidden',
     rollupOptions: {
       output: {
         manualChunks: {

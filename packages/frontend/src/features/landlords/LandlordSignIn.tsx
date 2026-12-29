@@ -4,17 +4,16 @@ import { Card } from '@/components/ui/Card';
 import { apiClient } from '@/lib/api';
 
 export function LandlordSignIn({ id, linked, onChange }: { id: string; linked: boolean; onChange: () => Promise<void> }): JSX.Element {
-  const [authUserId, setAuthUserId] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
-  async function change(action: 'PROVISION' | 'REVOKE' | 'RESTORE'): Promise<void> {
+  async function change(action: 'REVOKE' | 'RESTORE'): Promise<void> {
     setBusy(true);
     setMessage('');
     try {
       const { data } = await apiClient.post<{ status: string }>(
         `/landlords/${id}/sign-in`,
-        action === 'PROVISION' ? { action, authUserId: authUserId.trim() } : { action },
+        { action },
       );
       await onChange();
       setMessage(data.status === 'ACTIVE' ? 'Application sign-in is active.' : 'Application sign-in is revoked.');
@@ -35,12 +34,7 @@ export function LandlordSignIn({ id, linked, onChange }: { id: string; linked: b
         </div>
       ) : (
         <div className="mt-3 space-y-2">
-          <p>Create or invite the landlord in Supabase Auth first. After they confirm their email, link their account here.</p>
-          <label className="block">
-            Supabase Auth user UUID
-            <input className="block w-full rounded border p-2" value={authUserId} onChange={(event) => setAuthUserId(event.target.value)} />
-          </label>
-          <Button disabled={busy || !authUserId.trim()} onClick={() => void change('PROVISION')}>Provision sign-in</Button>
+          <p>Ask an administrator to link an active local profile before the landlord requests activation.</p>
         </div>
       )}
       <p aria-live="polite" className="mt-2">{message}</p>

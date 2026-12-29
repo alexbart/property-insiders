@@ -49,6 +49,7 @@ import { waterMeterRouter } from './modules/water-meters/water-meter-routes';
 import { agreements, requireAgreementAcknowledgement } from './modules/agreements/agreement-routes';
 import { approvalRouter } from './modules/approvals/approval-routes';
 import { buildingRouter } from './modules/buildings/building-routes';
+import { authSource, selfHosted } from './modules/auth/self-hosted';
 import { bulkImportRouter } from './modules/bulk-import/import-routes';
 import { unitRouter, buildingUnitRouter } from './modules/units/unit-routes';
 
@@ -56,6 +57,13 @@ export function createApp(): express.Application {
   const app = express();
 
   app.disable('x-powered-by');
+  // Deployed local APIs only accept requests from the paired loopback proxy.
+  if (process.env['PI_AUTH_TARGET'] && selfHosted()) {
+    app.use((req, _res, next) => {
+      authSource(req);
+      next();
+    });
+  }
 
   app.use(helmet({
     contentSecurityPolicy: false,

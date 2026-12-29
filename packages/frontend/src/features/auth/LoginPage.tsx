@@ -1,3 +1,5 @@
+import { NewPasswordFields, readPassword } from './NewPasswordFields';
+import { uatPasswordEnabled } from '@/lib/uat-password';
 import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from './AuthContext';
@@ -12,6 +14,8 @@ export function LoginPage(): JSX.Element {
   const location = useLocation();
   const { login, loading: authLoading } = useAuth();
 
+  const [mfa, setMfa] = useState(false);
+  const [rotate, setRotate] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -21,15 +25,27 @@ export function LoginPage(): JSX.Element {
 
   const from = (location.state as { from?: Location })?.from?.pathname || '/';
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError(null);
     setIsLoading(true);
 
     try {
-      await login(email, password);
+      const replacement = rotate ? readPassword(new FormData(e.currentTarget)) : undefined;
+      const otp = mfa ? String(new FormData(e.currentTarget).get('otp')) : undefined;
+      await login(email.trim(), password, replacement, otp);
       navigate(from, { replace: true });
     } catch (err) {
+      if ((err as { code?: string }).code === 'MFA_REQUIRED') {
+        setMfa(true);
+        setShowPassword(false);
+        return;
+      }
+      if ((err as { code?: string }).code === 'PASSWORD_CHANGE_REQUIRED') {
+        setShowPassword(false);
+        setRotate(true);
+        return;
+      }
       const errorMessage = err instanceof Error ? err.message : 'Login failed. Please try again.';
       setError(errorMessage);
     } finally {
@@ -56,11 +72,14 @@ export function LoginPage(): JSX.Element {
           )}
           <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">Sign in to Property Insiders</h2>
           <p className="mt-2 text-center text-sm text-gray-600">
-            Or{' '}
+            {!uatPasswordEnabled && <>
+            <a href="/auth/activate" className="font-medium text-primary-600 hover:text-primary-500">Activate account</a>
+            <span aria-hidden="true"> · </span>
             <a href="/auth/forgot-password" className="font-medium text-primary-600 hover:text-primary-500">
-              reset your password
+              Reset password
             </a>
             <span aria-hidden="true"> · </span>
+            </>}
             <a href="/browse" className="font-medium text-primary-600 hover:text-primary-500">Browse rentals and land</a>
           </p>
         </div>
@@ -83,7 +102,7 @@ export function LoginPage(): JSX.Element {
                   autoComplete="email"
                   required
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => { setEmail(e.target.value); setRotate(false); setMfa(false); }}
                   placeholder="Email address"
                   leftIcon={<Mail className="w-5 h-5 text-gray-400" />}
                   disabled={isLoading || authLoading}
@@ -121,6 +140,13 @@ export function LoginPage(): JSX.Element {
               </div>
             </div>
 
+            {rotate && <>
+              <p role="status">Replace your temporary password before signing in.</p>
+              <NewPasswordFields />
+            </>}
+            {mfa && <Input label="Authenticator code" name="otp" inputMode="numeric"
+              autoComplete="one-time-code" pattern="[0-9]{6}" required maxLength={6}
+              helperText="Enter the six digits from your authenticator app." />}
             <div>
               <Button
                 type="submit"
@@ -128,7 +154,7 @@ export function LoginPage(): JSX.Element {
                 size="lg"
                 loading={isLoading || authLoading}
               >
-                Sign in
+                {rotate ? 'Change password and sign in' : 'Sign in'}
               </Button>
             </div>
           </form>

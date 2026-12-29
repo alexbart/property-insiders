@@ -27,25 +27,27 @@
     "auth:provision": "tsx src/scripts/provision-account.ts"
   },
   "dependencies": {
-    "@anatine/zod-openapi": "^2.0.0",
+    "@node-rs/argon2": "2.0.2",
     "@prisma/client": "^5.7.0",
     "@supabase/supabase-js": "^2.119.2",
     "compression": "^1.7.4",
     "cors": "^2.8.5",
-    "csv-parse": "6.2.0",
+    "csv-parse": "7.0.2",
     "dotenv": "^18.0.10",
     "exceljs": "4.4.0",
     "express": "^4.18.2",
+    "handlebars": "4.7.10",
     "helmet": "^7.1.0",
     "pdf-lib": "1.17.1",
     "pdfkit": "0.17.2",
     "pino": "^8.17.2",
     "pino-pretty": "^10.3.1",
-    "sharp": "0.34.5",
+    "sharp": "0.35.5",
     "swagger-ui-dist": "5.36.0",
-    "uuid": "^9.0.1",
+    "uuid": "11.1.1",
     "yamljs": "^0.3.0",
-    "zod": "^3.22.4"
+    "zod": "4.6.6",
+    "otpauth": "^9.4.1"
   },
   "devDependencies": {
     "@types/compression": "^1.7.5",
@@ -54,13 +56,12 @@
     "@types/node": "^20.10.6",
     "@types/pdfkit": "0.17.5",
     "@types/supertest": "^6.0.2",
-    "@types/uuid": "^9.0.7",
     "@types/yamljs": "^0.2.31",
     "prisma": "^5.7.0",
     "supertest": "^6.3.3",
     "tsc-alias": "^1.8.8",
     "tsx": "^4.7.0",
     "typescript": "^5.3.3",
-    "vitest": "^1.1.0"
+    "vitest": "^4.1.0"
   }
 }

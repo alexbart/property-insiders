@@ -55,7 +55,26 @@ export async function lockTarget(tx: Prisma.TransactionClient, database: string,
     SELECT nspname AS schema FROM pg_namespace
     WHERE nspname NOT IN ('public', 'information_schema') AND nspname !~ '^pg_'
   `;
-  if (schemas.length) throw new Error('UAT database contains another schema');
+  if (schemas.some(({ schema }) => schema !== 'pi_auth')) {
+    throw new Error('UAT database contains another schema');
+  }
+  // The auth schema is not part of the demo dataset. Never reset a database
+  // with live credentials, sessions, counters or unexpected auth relations.
+  if (schemas.length) {
+    const auth = await tx.$queryRaw<Array<{ name: string }>>`
+      SELECT relname AS name FROM pg_class
+      WHERE relnamespace='pi_auth'::regnamespace AND relkind NOT IN ('i','I')
+      ORDER BY relname COLLATE "C"`;
+    if (auth.map(({ name }) => name).join(',') !== 'credentials,enrollments,login_limits,mail_queue,mfa_counters,sessions') {
+      throw new Error('Unexpected authentication inventory');
+    }
+    await tx.$executeRaw`LOCK TABLE pi_auth.credentials, pi_auth.sessions, pi_auth.login_limits, pi_auth.enrollments, pi_auth.mail_queue, pi_auth.mfa_counters IN ACCESS EXCLUSIVE MODE`;
+    const [state] = await tx.$queryRaw<Array<{ occupied: boolean }>>`
+      SELECT EXISTS(SELECT FROM pi_auth.credentials) OR EXISTS(SELECT FROM pi_auth.sessions)
+        OR EXISTS(SELECT FROM pi_auth.login_limits) OR EXISTS(SELECT FROM pi_auth.enrollments)
+        OR EXISTS(SELECT FROM pi_auth.mail_queue) OR EXISTS(SELECT FROM pi_auth.mfa_counters) AS occupied`;
+    if (!state || state.occupied) throw new Error('Refusing to modify authentication data');
+  }
   const rows = await tx.$queryRaw<Array<{ name: string }>>`
     SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename
   `;
@@ -99,5 +118,9 @@ export async function fingerprint(tx: Prisma.TransactionClient, tables: string[]
 
 export async function clearDataset(tx: Prisma.TransactionClient, tables: string[]): Promise<void> {
   // RESTRICT makes dependencies outside the verified inventory a hard stop.
-  await tx.$executeRaw(Prisma.sql`TRUNCATE ${tableList(tables)} RESTRICT`);
+  // lockTarget already locked and verified both FK dependents are empty.
+  const [auth] = await tx.$queryRaw<Array<{ present: boolean }>>`
+    SELECT to_regnamespace('pi_auth') IS NOT NULL AS present`;
+  const dependencies = auth?.present ? Prisma.sql`, pi_auth.credentials, pi_auth.sessions, pi_auth.enrollments, pi_auth.mfa_counters` : Prisma.empty;
+  await tx.$executeRaw(Prisma.sql`TRUNCATE ${tableList(tables)}${dependencies} RESTRICT`);
 }

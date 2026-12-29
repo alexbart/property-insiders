@@ -3,17 +3,15 @@ import { apiClient } from '@/lib/api';
 import { env } from '@/lib/api/env';
 import { clearLocalUatToken, localUatOrigin, setLocalUatToken, uatPasswordEnabled } from '@/lib/uat-password';
 import type { AuthMeResponse } from './types';
-import { fetchCurrentUser, logout as apiLogout, updateProfile as apiUpdateProfile } from './api';
-import { supabase, onAuthStateChange, signInWithPassword, signOut as supabaseSignOut } from '@/lib/supabase/client';
+import { fetchCurrentUser, logout as apiLogout } from './api';
 
 interface AuthContextValue {
   user: AuthMeResponse | null;
   loading: boolean;
   error: Error | null;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, newPassword?: string, otp?: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
-  updateProfile: (data: { email?: string; password?: string; currentPassword?: string }) => Promise<void>;
   isAuthenticated: boolean;
   hasRole: (role: string) => boolean;
   hasPermission: (permission: string) => boolean;
@@ -40,127 +38,59 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
     }
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
+  const login = useCallback(async (email: string, password: string, newPassword?: string, otp?: string) => {
+    setError(null);
+    if (uatPasswordEnabled) {
+      const origin = localUatOrigin(env.VITE_API_URL);
+      const { data } = await apiClient.post<{ accessToken: string }>('/auth/login', { email, password });
+      setLocalUatToken(data.accessToken, origin);
+    } else {
+      await apiClient.post('/auth/login', { email, password, newPassword, otp }, {
+        validateStatus: status => status === 204,
+      });
+    }
     try {
-      setLoading(true);
-      setError(null);
-      
-      if (uatPasswordEnabled) {
-        const origin = localUatOrigin(env.VITE_API_URL);
-        const { data } = await apiClient.post<{ accessToken: string }>('/auth/login', { email, password });
-        setLocalUatToken(data.accessToken, origin);
-        try {
-          setUser(await fetchCurrentUser());
-        } catch (err) {
-          clearLocalUatToken();
-          setUser(null);
-          throw err;
-        }
-        return;
-      }
-
-      // Sign in with Supabase
-      const { error: signInError } = await signInWithPassword(email, password);
-      
-      if (signInError) {
-        throw new Error(signInError.message);
-      }
-      
-      // Fetch user profile from backend
-      try {
-        const profile = await fetchCurrentUser();
-        setUser(profile);
-      } catch (err) {
-        await supabase?.auth.signOut({ scope: 'local' }).catch(() => undefined);
-        setUser(null);
-        throw err;
-      }
+      setUser(await fetchCurrentUser());
     } catch (err) {
-      setError(err as Error);
+      if (uatPasswordEnabled) clearLocalUatToken();
+      else await apiLogout().catch(() => undefined);
       throw err;
-    } finally {
-      setLoading(false);
     }
   }, []);
 
   const logout = useCallback(async () => {
     try {
-      setLoading(true);
-      // Record the logout while the access token is still available.
-      await apiLogout().catch(() => undefined);
-      if (uatPasswordEnabled) {
-        clearLocalUatToken();
-        setUser(null);
+      await apiLogout();
+    } catch (err) {
+      if (!uatPasswordEnabled && (err as { status?: number }).status !== 401) {
+        setError(new Error('Sign out failed. Please try again.'));
         return;
       }
-      const { error: signOutError } = await supabaseSignOut();
-      if (signOutError) throw signOutError;
-      setUser(null);
-    } catch (err) {
-      setError(err as Error);
-    } finally {
-      setLoading(false);
     }
-  }, []);
-
-  const updateProfile = useCallback(async (data: { email?: string; password?: string; currentPassword?: string }) => {
-    try {
-      setLoading(true);
-      setError(null);
-      if (uatPasswordEnabled) throw new Error('Local UAT credentials are managed by the seed operator');
-      const updatedUser = await apiUpdateProfile(data);
-      setUser(updatedUser);
-    } catch (err) {
-      setError(err as Error);
-      throw err;
-    } finally {
-      setLoading(false);
-    }
+    if (uatPasswordEnabled) clearLocalUatToken();
+    setUser(null);
+    setError(null);
   }, []);
 
   useEffect(() => {
-    if (uatPasswordEnabled) {
-      setLoading(false);
-      return;
-    }
-    // Initial session check
     let mounted = true;
-    
-    const initAuth = async () => {
-      try {
-        const session = await supabase?.auth.getSession();
-        if (session?.data?.session) {
-          await refreshUser();
-        } else {
-          setLoading(false);
-        }
-      } catch {
-        setLoading(false);
-      }
+    const expire = () => {
+      if (uatPasswordEnabled) clearLocalUatToken();
+      setUser(null);
     };
-
-    void initAuth();
-
-    // Listen for auth state changes
-    const { data: { subscription } } = onAuthStateChange((_event, session) => {
-      if (!mounted) return;
-      
-      if (session) {
-        // The HTTP interceptor reads the session. Run after Supabase releases its auth lock.
-        setTimeout(() => {
-          if (mounted) void refreshUser();
-        }, 0);
-      } else {
-        setUser(null);
-        setLoading(false);
-      }
-    });
-
+    window.addEventListener('session:expired', expire);
+    if (uatPasswordEnabled) setLoading(false);
+    else void fetchCurrentUser()
+      .then(profile => { if (mounted) setUser(profile); })
+      .catch((err: unknown) => {
+        if (mounted && err instanceof Error && (err as { status?: number }).status !== 401) setError(err);
+      })
+      .finally(() => { if (mounted) setLoading(false); });
     return () => {
       mounted = false;
-      subscription.unsubscribe();
+      window.removeEventListener('session:expired', expire);
     };
-  }, [refreshUser]);
+  }, []);
 
   const isAuthenticated = user !== null;
 
@@ -173,7 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
   }, [user]);
 
   return (
-    <AuthContext.Provider value={{ user, loading, error, login, logout, refreshUser, updateProfile, isAuthenticated, hasRole, hasPermission }}>
+    <AuthContext.Provider value={{ user, loading, error, login, logout, refreshUser, isAuthenticated, hasRole, hasPermission }}>
       {children}
     </AuthContext.Provider>
   );

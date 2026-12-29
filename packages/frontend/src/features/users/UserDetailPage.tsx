@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Input } from '@/components/ui/Input';
-import { uatPasswordEnabled } from '@/lib/uat-password';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -12,10 +11,9 @@ import { Spinner } from '@/components/ui/Spinner';
 import { Edit, Shield, Mail, Phone, AlertCircle, ArrowLeft, Calendar, User as UserIcon } from 'lucide-react';
 import type { User, Role } from './types';
 import { getUser, updateUserStatus, assignRoles, listRoles, updateUser } from './api';
-import { HostedPasswordModal } from './HostedPasswordModal';
 
 export function UserDetailPage(): JSX.Element {
-  const { hasPermission, hasRole } = useAuth();
+  const { hasPermission } = useAuth();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   
@@ -25,8 +23,6 @@ export function UserDetailPage(): JSX.Element {
   const [availableRoles, setAvailableRoles] = useState<Role[]>([]);
   const [showRolesModal, setShowRolesModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
-  const [showPasswordModal, setShowPasswordModal] = useState(false);
-  const [passwordChanged, setPasswordChanged] = useState(false);
   const [confirmModal, setConfirmModal] = useState<{ open: boolean; action: 'activate' | 'deactivate' } | null>(null);
   const [saving, setSaving] = useState(false);
   const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
@@ -191,7 +187,6 @@ export function UserDetailPage(): JSX.Element {
         </Alert>
       )}
 
-      {passwordChanged && <Alert variant="success" className="mb-6" dismissible onDismiss={() => setPasswordChanged(false)}>Password changed.</Alert>}
 
       {/* User Info Cards */}
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -213,12 +208,6 @@ export function UserDetailPage(): JSX.Element {
               <span className="font-medium">{user.email ? 'Yes' : 'No'}</span>
             </div>
           </div>
-          {!uatPasswordEnabled && hasRole('ADMIN') && canUpdate && user.status === 'ACTIVE' && (
-            <Button variant="outline" size="sm" className="mt-4 w-full"
-              onClick={() => { setPasswordChanged(false); setShowPasswordModal(true); }}>
-              Change password
-            </Button>
-          )}
           {(canActivate || canDeactivate) && user.status !== 'PENDING' && (
             <div className="mt-4 pt-4 border-t border-gray-200">
               <Button
@@ -335,10 +324,6 @@ export function UserDetailPage(): JSX.Element {
         loading={saving}
       />
 
-      {showPasswordModal && (
-        <HostedPasswordModal user={user} onClose={() => setShowPasswordModal(false)}
-          onSuccess={() => { setShowPasswordModal(false); setPasswordChanged(true); }} />
-      )}
 
       {/* Confirm Status Change Modal */}
       <ConfirmModal

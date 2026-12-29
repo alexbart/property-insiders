@@ -1,118 +1,73 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
 import { Card } from '@/components/ui/Card';
-import { Alert } from '@/components/ui/Alert';
-import { Mail, ArrowLeft } from 'lucide-react';
-import { requestPasswordRecovery } from './api';
+import { Input } from '@/components/ui/Input';
+import { apiClient } from '@/lib/api';
+import { NewPasswordFields, readPassword } from './NewPasswordFields';
 
-export function ForgotPasswordPage(): JSX.Element {
-  const navigate = useNavigate();
-  const [email, setEmail] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+export function ForgotPasswordPage({ purpose = 'recovery' }: { purpose?: 'activation' | 'recovery' }): JSX.Element {
+  const [step, setStep] = useState<'request' | 'confirm' | 'done'>('request');
+  const [outbox, setOutbox] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const activate = purpose === 'activation';
+  const path = '/auth/password/' + purpose;
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setIsLoading(true);
-
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    setBusy(true);
+    setError('');
     try {
-      await requestPasswordRecovery({ email });
-      setSuccess(true);
+      if (step === 'request') {
+        const { data: result } = await apiClient.post<{ delivery: string }>(path, { email: String(data.get('email')).trim() }, {
+          validateStatus: status => status === 202,
+        });
+        setOutbox(result.delivery === 'outbox');
+        setStep('confirm');
+      } else {
+        const token = String(data.get('token')).trim();
+        const password = readPassword(data);
+        await apiClient.post(path + '/confirm', { token, password }, {
+          validateStatus: status => status === 204,
+        });
+        setStep('done');
+      }
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Failed to send recovery email. Please try again.';
-      setError(errorMessage);
+      const { status } = err as { status?: number };
+      setError(status === 429 ? 'Too many requests. Please wait before trying again.'
+        : err instanceof Error ? err.message : 'Please try again.');
     } finally {
-      setIsLoading(false);
+      setBusy(false);
     }
-  };
+  }
 
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-md w-full space-y-8">
-        <div>
-          <button
-            type="button"
-            onClick={() => navigate('/login')}
-            className="text-gray-400 hover:text-gray-600 flex items-center gap-2 mb-6"
-          >
-            <ArrowLeft className="w-5 h-5" />
-            <span>Back to login</span>
-          </button>
-          <div className="mx-auto h-12 w-12 rounded-lg bg-primary-600 flex items-center justify-center">
-            <span className="text-white font-bold text-xl">PI</span>
-          </div>
-          <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">Forgot password?</h2>
-          <p className="mt-2 text-center text-sm text-gray-600">
-            Enter your email address and we'll send you a link to reset your password.
-          </p>
-        </div>
-
-        <Card className="p-8">
-          {success ? (
-            <div className="text-center">
-              <div className="mx-auto h-16 w-16 rounded-full bg-green-100 flex items-center justify-center mb-4">
-                <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                </svg>
-              </div>
-              <h3 className="text-xl font-semibold text-gray-900 mb-2">Check your email</h3>
-              <p className="text-gray-600">
-                We've sent a password reset link to <strong>{email}</strong>. Please check your inbox.
-              </p>
-              <Button
-                variant="secondary"
-                className="mt-6"
-                onClick={() => navigate('/login')}
-              >
-                Back to login
-              </Button>
-            </div>
-          ) : (
-            <form className="space-y-6" onSubmit={handleSubmit}>
-              {error && (
-                <Alert variant="danger" className="mb-4">
-                  {error}
-                </Alert>
-              )}
-
-              <div>
-                <label htmlFor="email" className="sr-only">Email address</label>
-                <Input
-                  id="email"
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Email address"
-                  leftIcon={<Mail className="w-5 h-5 text-gray-400" />}
-                  disabled={isLoading}
-                />
-              </div>
-
-              <div>
-                <Button
-                  type="submit"
-                  className="w-full"
-                  size="lg"
-                  loading={isLoading}
-                >
-                  Send reset link
-                </Button>
-              </div>
-            </form>
-          )}
-        </Card>
-
-        <p className="text-center text-sm text-gray-500">
-          Property Insiders Commercial Agency Ltd. &copy; {new Date().getFullYear()}
-        </p>
-      </div>
-    </div>
-  );
+  return <main className="min-h-screen flex items-center justify-center bg-gray-50 px-4 py-12">
+    <Card className="w-full max-w-md p-8 space-y-6">
+      <h1 className="text-2xl font-bold text-gray-900">{activate ? 'Activate your account' : 'Reset your password'}</h1>
+      {step === 'done' ? <p role="status">Your password is ready. Sign in with your new password.</p> :
+        <form key={step} onSubmit={submit} className="space-y-5">
+          {step === 'request' ? <>
+            <p>Enter your account email to request a one-time code.</p>
+            <Input label="Email address" type="email" name="email" autoComplete="email" required />
+          </> : <>
+            <p role="status">{outbox
+              ? 'If eligible, ask the rehearsal operator for the code in the private local outbox.'
+              : 'If eligible, check your email and spam folder for your one-time code.'} Only the latest code works. Codes expire after 15 minutes.</p>
+            <Input name="token" label="One-time code" required autoComplete="one-time-code" spellCheck={false} />
+            <NewPasswordFields />
+          </>}
+          {error && <p role="alert" className="text-red-700">{error}</p>}
+          <Button className="w-full" type="submit" loading={busy}>
+            {step === 'request' ? 'Request code' : activate ? 'Activate account' : 'Reset password'}
+          </Button>
+          <button type="button" disabled={busy} className="text-primary-700" onClick={() => {
+            setError('');
+            setStep(step === 'request' ? 'confirm' : 'request');
+          }}>{step === 'request' ? 'I already have a code' : 'Request another code'}</button>
+        </form>}
+      <Link className="block font-medium text-primary-700" to="/login">Back to sign in</Link>
+    </Card>
+  </main>;
 }

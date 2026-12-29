@@ -5,6 +5,7 @@ import { prisma } from '@lib/prisma';
 import { AppError, ConflictError, NotFoundError } from '@middleware/error-handler';
 import { auditService } from '../audit/audit.service';
 import { ActorType } from '../audit/audit.types';
+import { selfHosted } from '../auth/self-hosted';
 
 const inputSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('PROVISION'), authUserId: z.string().uuid() }).strict(),
@@ -13,6 +14,7 @@ const inputSchema = z.discriminatedUnion('action', [
 ]);
 
 async function verifiedEmail(id: string): Promise<string> {
+  if (selfHosted()) throw new NotFoundError('Hosted provisioning');
   const url = process.env['SUPABASE_URL'];
   const key = process.env['SUPABASE_SERVICE_ROLE_KEY'];
   if (!url || !key) {

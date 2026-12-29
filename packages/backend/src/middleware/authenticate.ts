@@ -5,6 +5,7 @@ import { logger } from './logger';
 import { prisma } from '@lib/prisma';
 
 import { localUatUser, uatPasswordMode } from '../modules/auth/uat-password';
+import { hasLocalCookie, localUser, selfHosted } from '../modules/auth/self-hosted';
 
 /// <reference path="../types/express.d.ts" />
 
@@ -38,6 +39,13 @@ export async function authenticate(
 ): Promise<void> {
   let stage = 'authorization_header';
   try {
+    if (selfHosted()) {
+      stage = 'application_profile';
+      req.user = await localUser(req);
+      _res.set('Cache-Control', 'private, no-store');
+      next();
+      return;
+    }
     const authHeader = req.headers.authorization;
 
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -97,7 +105,7 @@ export function optionalAuthenticate(
 ): void {
   const authHeader = req.headers.authorization;
 
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  if (!hasLocalCookie(req) && !authHeader?.startsWith('Bearer ')) {
     next();
     return;
   }

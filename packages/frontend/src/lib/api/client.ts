@@ -2,7 +2,6 @@ import type { AxiosInstance, AxiosError, AxiosRequestConfig, InternalAxiosReques
 import axios from 'axios';
 import { env } from './env';
 import { getLocalUatToken, localUatOrigin, uatPasswordEnabled } from '@/lib/uat-password';
-import { supabase } from '@/lib/supabase/client';
 
 export interface ApiErrorResponse {
   error: {
@@ -42,24 +41,23 @@ class ApiClient {
     this.client.defaults.baseURL = baseURL;
   }
 
-  private async getAccessToken(): Promise<string | null> {
-    if (!supabase) return null;
-    const { data: { session } } = await supabase.auth.getSession();
-    return session?.access_token ?? null;
-  }
-
   private setupInterceptors(): void {
     this.client.interceptors.request.use(
-      async (config: InternalAxiosRequestConfig) => {
+      (config: InternalAxiosRequestConfig) => {
+        if (!uatPasswordEnabled && config.url?.startsWith('/auth/')) {
+          if (new URL(config.baseURL ?? '/', window.location.origin).origin !== window.location.origin) {
+            throw new Error('Local authentication requires the same origin.');
+          }
+          config.headers['X-PI-Auth'] = 'local';
+        }
         // Add request ID if available
         if (this.requestId) {
           config.headers['X-Request-ID'] = this.requestId;
         }
 
-        // Add Supabase access token for authenticated requests
         const token = uatPasswordEnabled
           ? getLocalUatToken(localUatOrigin(new URL(config.url ?? '', config.baseURL).href))
-          : await this.getAccessToken();
+          : null;
         if (token) {
           config.headers.Authorization = `Bearer ${token}`;
         }
@@ -73,14 +71,14 @@ class ApiClient {
       (response) => response,
       (error: AxiosError<ApiErrorResponse>) => {
         // Handle 401 - Session expired
-        if (error.response?.status === 401) {
+        if (error.response?.status === 401 && !error.config?.url?.startsWith('/auth/')) {
           // Dispatch custom event for session expiration
           if (typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent('session:expired'));
           }
         }
 
-        if (error.response?.data.error) {
+        if (error.response?.data?.error) {
           const apiError = new Error(error.response.data.error.message) as Error & {
             code: string;
             status: number;
@@ -98,7 +96,7 @@ class ApiClient {
           error.message || 'Network error occurred'
         ) as Error & { code: string; status: number };
         networkError.code = 'NETWORK_ERROR';
-        networkError.status = 0;
+        networkError.status = error.response?.status ?? 0;
         return Promise.reject(networkError);
       }
     );

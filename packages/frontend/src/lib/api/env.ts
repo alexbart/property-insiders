@@ -1,4 +1,6 @@
-const configuredApiUrl = (import.meta.env.VITE_API_URL || '').trim();
+const localHttps = import.meta.env.DEV && window.location.protocol === 'https:' &&
+  ['localhost', '127.0.0.1'].includes(window.location.hostname);
+const configuredApiUrl = localHttps ? window.location.origin : (import.meta.env.VITE_API_URL || '').trim();
 const apiOrigin = (configuredApiUrl || (import.meta.env.DEV ? 'http://localhost:3001' : ''))
   .replace(/\/+$/, '')
   .replace(/\/(?:v1\/api|api(?:\/v1)?)$/, '');

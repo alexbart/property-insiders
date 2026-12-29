@@ -30,5 +30,13 @@
   "engines": {
     "node": ">=22.0.0"
   },
-  "packageManager": "pnpm@9.0.0"
+  "packageManager": "pnpm@9.0.0",
+  "pnpm": {
+    "overrides": {
+      "exceljs>unzipper": "0.12.5",
+      "exceljs>uuid": "11.1.1",
+      "minimatch@9.0.3": "11.0.10",
+      "cross-spawn@7.0.6": "7.1.1"
+    }
+  }
 }

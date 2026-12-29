@@ -140,6 +140,8 @@ describe('Lease lifecycle on PostgreSQL', () => {
         .send({ notes: 'Updated draft' })
         .expect(200);
       expect(edited.body.notes).toBe('Updated draft');
+      expect(edited.body.endDate).toEqual(a.body.endDate);
+      expect(edited.body.terms).toEqual(a.body.terms);
       expect(await occupancy()).toBe('AVAILABLE');
       const attempts = await Promise.all([
         action(String(a.body.id), 'activate'),

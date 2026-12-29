@@ -61,6 +61,16 @@ it.skipIf(!fixture)('seeds once, verifies relationships, resets only the untouch
     // The changed table inventory must block reset, even when the table is empty.
     await expect(applyDataset(db, 'reset', target, bridgeAddress)).rejects.toThrow(/inventory changed/);
     await db.$executeRaw`DROP TABLE public."UAT identifier ""probe"`;
+    await db.$executeRaw`CREATE TABLE pi_auth.unexpected(value integer)`;
+    await expect(applyDataset(db, 'reset', target, bridgeAddress)).rejects.toThrow(/Unexpected authentication/);
+    await db.$executeRaw`DROP TABLE pi_auth.unexpected`;
+    await db.$executeRaw`INSERT INTO pi_auth.login_limits VALUES ('fixture',1,now())`;
+    await expect(applyDataset(db, 'reset', target, bridgeAddress)).rejects.toThrow(/authentication data/);
+    expect(await db.property.count()).toBe(5);
+    await db.$executeRaw`DELETE FROM pi_auth.login_limits WHERE bucket='fixture'`;
+    await db.$executeRaw`INSERT INTO pi_auth.mail_queue(id,token_hash,payload) VALUES(gen_random_uuid(),'fixture','')`;
+    await expect(applyDataset(db, 'reset', target, bridgeAddress)).rejects.toThrow(/authentication data/);
+    await db.$executeRaw`DELETE FROM pi_auth.mail_queue WHERE token_hash='fixture'`;
     await applyDataset(db, 'reset', target, bridgeAddress);
     expect(await db.property.count()).toBe(0);
     expect(await db.auditLog.count()).toBe(0);

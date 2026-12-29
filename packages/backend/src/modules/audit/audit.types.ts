@@ -96,9 +96,9 @@ export const AuditLogParamsSchema = z.object({
   action: z.string().min(1).max(100),
   entity: z.string().min(1).max(100),
   entityId: z.string().optional(),
-  oldValues: z.record(z.unknown()).optional(),
-  newValues: z.record(z.unknown()).optional(),
-  metadata: z.record(z.unknown()).optional(),
+  oldValues: z.record(z.string(), z.unknown()).optional(),
+  newValues: z.record(z.string(), z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 export type AuditLogParamsInput = z.input<typeof AuditLogParamsSchema>;

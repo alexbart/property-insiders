@@ -6906,9 +6906,22 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object }
+            schema:
+              type: object
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+                newPassword: { type: string, minLength: 8, maxLength: 256, format: password }
+                otp:
+                  type: string
+                  pattern: '^[0-9]{6}$'
+                  description: Local administrator authenticator code
       responses:
-        '200': { description: Successful operation }
+        '200': { description: Hosted or UAT credentials }
+        '204': { description: Local sign-in sets a Secure HttpOnly session cookie }
+        '401': { description: Invalid credentials }
+        '403': { description: Invalid origin or MFA_REQUIRED or initial password change required }
+        '429': { description: Request limit reached }
         '400': { description: Invalid request }
   /auth/logout:
     post:
@@ -6916,6 +6929,7 @@ paths:
       tags: [auth]
       security:
         - bearerAuth: []
+        - localSession: []
       responses:
         '204': { description: Successful operation }
         '401': { description: Authentication required }
@@ -6926,21 +6940,73 @@ paths:
       tags: [auth]
       security:
         - bearerAuth: []
+        - localSession: []
       responses:
         '200': { description: Successful operation }
         '401': { description: Authentication required }
-  /auth/password/recovery:
+  /auth/password/activation:
     post:
-      operationId: passwordRecovery
+      operationId: passwordActivation
       tags: [auth]
+      description: Local requests require the configured HTTPS Origin and JSON content.
       requestBody:
         required: true
         content:
           application/json:
-            schema: { type: object }
+            schema: { $ref: '#/components/schemas/PasswordRequest' }
       responses:
-        '200': { description: Successful operation }
-        '400': { description: Invalid request }
+        '202': { description: Generic acknowledgement regardless of eligibility }
+        '503': { description: Delivery unavailable }
+        '400': { description: Invalid request or expired code }
+        '403': { description: Invalid origin }
+        '429': { description: Request limit reached }
+  /auth/password/activation/confirm:
+    post:
+      operationId: confirmPasswordActivation
+      tags: [auth]
+      description: Local requests require the configured HTTPS Origin and JSON content.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PasswordConfirmation' }
+      responses:
+        '204': { description: Password saved. Sign in again. }
+        '400': { description: Invalid request or expired code }
+        '403': { description: Invalid origin }
+        '429': { description: Request limit reached }
+  /auth/password/recovery:
+    post:
+      operationId: passwordRecovery
+      tags: [auth]
+      description: Local requests require the configured HTTPS Origin and JSON content.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PasswordRequest' }
+      responses:
+        '200': { description: Hosted recovery request }
+        '202': { description: Generic acknowledgement regardless of eligibility }
+        '503': { description: Delivery unavailable }
+        '400': { description: Invalid request or expired code }
+        '403': { description: Invalid origin }
+        '429': { description: Request limit reached }
+  /auth/password/recovery/confirm:
+    post:
+      operationId: confirmPasswordRecovery
+      tags: [auth]
+      description: Local requests require the configured HTTPS Origin and JSON content.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PasswordConfirmation' }
+      responses:
+        '204': { description: Password saved. Sign in again. }
+        '400': { description: Invalid request or expired code }
+        '403': { description: Invalid origin }
+        '429': { description: Request limit reached }
   /audit-logs:
     get:
       summary: List administrator audit event metadata
@@ -9189,6 +9255,10 @@ paths:
 
 components:
   securitySchemes:
+    localSession:
+      type: apiKey
+      in: cookie
+      name: __Host-pi_session
     billingSchedulerAuth:
       type: http
       scheme: bearer
@@ -9197,6 +9267,19 @@ components:
       type: http
       scheme: bearer
   schemas:
+    PasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+    PasswordConfirmation:
+      type: object
+      additionalProperties: false
+      required: [token, password]
+      properties:
+        token: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
+        password: { type: string, format: password, minLength: 8, maxLength: 256, writeOnly: true }
     WaterReadingAlertTarget:
       type: object
       required: [id, propertyId, unitId]

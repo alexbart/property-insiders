@@ -5,6 +5,8 @@ import { logger } from './middleware/logger';
 import { disconnectPrisma } from './lib/prisma';
 
 import { uatPasswordMode } from './modules/auth/uat-password';
+import { startPasswordDelivery } from './modules/auth/mail-queue';
+import { selfHosted } from './modules/auth/self-hosted';
 
 let server: ReturnType<typeof app.listen> | null = null;
 
@@ -13,7 +15,8 @@ async function start(): Promise<void> {
     logger.info('Starting Property Insiders API server...');
     logger.info({ env: env.NODE_ENV, port: env.PORT }, 'Configuration loaded');
 
-    const loopbackOnly = uatPasswordMode() || process.env['AUDIT_TRUST_LOCAL_CADDY'] === '1';
+    const loopbackOnly = selfHosted() || uatPasswordMode() || process.env['AUDIT_TRUST_LOCAL_CADDY'] === '1';
+    if (selfHosted() && process.env['PI_AUTH_TARGET'] === 'production') startPasswordDelivery();
     server = app.listen({ port: env.PORT, ...(loopbackOnly ? { host: '127.0.0.1' } : {}) }, () => {
       logger.info({ port: env.PORT, env: env.NODE_ENV }, `Server listening on port ${env.PORT}`);
     });

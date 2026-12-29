@@ -7,6 +7,7 @@ import { userController } from './user-controller';
 
 import { NotFoundError } from '@middleware/error-handler';
 import { uatPasswordMode } from '@modules/auth/uat-password';
+import { selfHosted } from '@modules/auth/self-hosted';
 import { activateUatPassword } from './uat-password-activation';
 import { changeHostedPassword } from './hosted-password';
 import { linkHostedUatIdentity } from './hosted-uat-activation';
@@ -20,12 +21,15 @@ router.post('/:id/uat-password', asyncHandler(async (_req, _res, next) => {
   asyncHandler(authorizePermission(Permission.USER_ACTIVATE)), asyncHandler(activateUatPassword));
 
 router.post('/:id/password', asyncHandler(async (_req, _res, next) => {
-  if (uatPasswordMode()) throw new NotFoundError('Route');
+  if (selfHosted() || uatPasswordMode()) throw new NotFoundError('Route');
   next();
 }), asyncHandler(authenticate), asyncHandler(authorizeAdmin()),
   asyncHandler(authorizePermission(Permission.USER_UPDATE)), asyncHandler(changeHostedPassword));
 
-router.post('/:id/hosted-uat-activation', asyncHandler(authenticate), asyncHandler(authorizeAdmin()),
+router.post('/:id/hosted-uat-activation', asyncHandler(async (_req, _res, next) => {
+  if (selfHosted()) throw new NotFoundError('Route');
+  next();
+}), asyncHandler(authenticate), asyncHandler(authorizeAdmin()),
   asyncHandler(authorizePermission(Permission.USER_ACTIVATE)), asyncHandler(linkHostedUatIdentity));
 
 router.get('/', asyncHandler(authenticate), asyncHandler(authorizePermission(Permission.USER_LIST)), asyncHandler(userController.listUsers.bind(userController)));

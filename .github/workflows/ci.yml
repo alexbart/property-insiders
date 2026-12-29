@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'ci/m012-s8']
   pull_request:
     branches: [main]
   workflow_call:
@@ -113,7 +113,20 @@ jobs:
       - name: Run frontend and backend tests
         run: |
           pnpm --filter frontend test
-          pnpm --filter backend exec vitest run --exclude tests/landlord-reporting.test.ts
+          pnpm --filter backend exec node --test scripts/daraja-sandbox-response.test.mjs
+          # Isolate native Prisma and Argon2 modules between test files.
+          pnpm --filter backend exec vitest run --pool=forks --exclude tests/landlord-reporting.test.ts
+      - name: Verify local cookie login and dashboard access for all roles
+        env:
+          PI_SESSION_TEST: '1'
+        run: |
+          umask 077
+          export PI_TEST_CERT="$RUNNER_TEMP/pi-session.crt"
+          export PI_TEST_KEY="$RUNNER_TEMP/pi-session.key"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+            -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' \
+            -keyout "$PI_TEST_KEY" -out "$PI_TEST_CERT"
+          pnpm --filter backend exec vitest run tests/frontend-session.test.ts
       # Disclosure completeness inspects potentially relevant obligations across properties.
       # Run these append-only fixtures in a separate database from the billing tests.
       - name: Run landlord reporting tests on isolated PostgreSQL
