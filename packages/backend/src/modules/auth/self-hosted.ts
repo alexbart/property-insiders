@@ -148,6 +148,11 @@ export async function reserveAttempt(bucket: string, limit: number) {
   if (!row || row.attempts > limit) throw new AppError('LOGIN_LIMIT', 'Try again later', 429);
 }
 
+// Only isolated tests may omit the administrator factor.
+export function requiresAdminMfa() {
+  return process.env['NODE_ENV'] !== 'test' || Boolean(process.env['PI_ADMIN_TOTP']);
+}
+
 export async function localLogin(req: Request, res: Response) {
   checkOrigin(req);
   if (!req.is('application/json') || req.headers.authorization) throw new ForbiddenError();
@@ -170,8 +175,7 @@ export async function localLogin(req: Request, res: Response) {
     throw new AppError('PASSWORD_CHANGE_REQUIRED', 'Choose a different password before signing in', 403);
   }
   if (!account.rotate && newPassword) throw new ForbiddenError('Initial password already changed');
-  const requireMfa = process.env['NODE_ENV'] === 'production' || process.env['NODE_ENV'] === 'test' && !!process.env['PI_ADMIN_TOTP'];
-  const admin = requireMfa && await prisma.userRole.findFirst({
+  const admin = requiresAdminMfa() && await prisma.userRole.findFirst({
     where: { userId: account.id, role: { name: 'ADMIN' } }, select: { id: true },
   });
   let counter: number | undefined;
@@ -231,7 +235,7 @@ export async function localUser(req: Request) {
     FROM pi_auth.sessions s JOIN public.users u ON u.id=s.user_id
     WHERE s.token_hash=${sessionDigest(req)} AND s.expires_at > now() AND u.status='ACTIVE'`;
   if (!user) throw new UnauthorizedError();
-  if (process.env['NODE_ENV'] === 'production' || (process.env['NODE_ENV'] === 'test' && process.env['PI_ADMIN_TOTP'])) {
+  if (requiresAdminMfa()) {
     if (user.admin && (!user.verified || !adminFactors()[user.id])) throw new UnauthorizedError();
   }
   return { id: user.id, email: user.email, supabaseId: user.supabaseId };

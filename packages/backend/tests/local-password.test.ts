@@ -8,7 +8,7 @@ import request from 'supertest';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 import { prisma } from '../src/lib/prisma';
-import { authSource, digest, enrollLocalCredential, selfHosted } from '../src/modules/auth/self-hosted';
+import { authSource, requiresAdminMfa, digest, enrollLocalCredential, selfHosted } from '../src/modules/auth/self-hosted';
 import { authorizationService } from '../src/security/authorization-service';
 import { getAllRoles, getAllPermissions, getPermissionsForRole, RoleName } from '../src/security/permissions';
 
@@ -294,4 +294,10 @@ it('uses distinct proxy-supplied addresses and rejects forged or forwarded clien
   expect(() => source('192.0.2.1', 'spoof')).toThrow();
   expect(() => source('192.0.2.1', undefined, { 'x-forwarded-for': '192.0.2.2' })).toThrow();
   expect(() => source('192.0.2.1', undefined, {}, '192.0.2.2')).toThrow();
+});
+
+it('requires administrator MFA on a development clone even when the factor file is missing', () => {
+  vi.stubEnv('NODE_ENV', 'development');
+  vi.stubEnv('PI_ADMIN_TOTP', '');
+  expect(requiresAdminMfa()).toBe(true);
 });
